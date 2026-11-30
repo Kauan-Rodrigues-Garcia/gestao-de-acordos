@@ -10,6 +10,8 @@
  * regra: as linhas que importam são o cabeçalho («Saldo Banco em», «HRBH102 …
  * dd/mm/aaaa - hh:mm … Usuário»), a empresa, o setor, a pessoa («Saldo BH:»),
  * cada vencimento («Vencendo em:») e a hierarquia («1.2.3, …»).
+ *
+ * Também entra o «Cartão Ponto» (`lerCartaoPonto`), só com o saldo atual.
  */
 import { unzipSync } from 'fflate';
 import type { PessoaDP, PosicaoBH, SetorDP } from './tipos';
@@ -17,7 +19,7 @@ import type { PessoaDP, PosicaoBH, SetorDP } from './tipos';
 export type GrupoLido = Omit<SetorDP, 'arquivo' | 'gerado' | 'usuario'>;
 
 export type Leitura =
-  | { ok: true; arquivo: string; data: string; gerado: string | null; usuario: string | null; grupos: GrupoLido[] }
+  | { ok: true; arquivo: string; data: string; gerado: string | null; usuario: string | null; grupos: GrupoLido[]; aviso?: string }
   | { ok: false; arquivo: string; motivo: string };
 
 const isoBR = (s: string | undefined): string | null => {
@@ -41,7 +43,114 @@ export function decodificar(buf: ArrayBuffer | Uint8Array): string {
   catch { return new TextDecoder('windows-1252').decode(u8); }
 }
 
+/** Quebra uma linha de CSV respeitando aspas («"a, b"» é uma célula só). */
+function celulas(linha: string, sep: string): string[] {
+  const out: string[] = [];
+  let atual = '';
+  let aspas = false;
+  for (let i = 0; i < linha.length; i++) {
+    const ch = linha[i];
+    if (ch === '"') {
+      if (aspas && linha[i + 1] === '"') { atual += '"'; i++; } else aspas = !aspas;
+    } else if (ch === sep && !aspas) { out.push(atual.trim()); atual = ''; }
+    else atual += ch;
+  }
+  out.push(atual.trim());
+  return out;
+}
+
+const ehCartaoPonto = (texto: string) => {
+  const primeira = texto.split(/\r?\n/).find(l => l.trim()) ?? '';
+  return /Cart.o\s+Ponto/i.test(primeira) && /Per.odo\s*:/i.test(primeira);
+};
+
+/**
+ * O «Cartão Ponto» do DP (27/11/2026): as marcações dia a dia, uma pessoa
+ * depois da outra, com o rodapé «Saldo Atual Banco.:» de cada uma. Separado
+ * por `,` (às vezes `;`), cp1252.
+ *
+ * Dele sai só o saldo de cada pessoa na data final do período. Ele não diz
+ * quando as horas vencem, então a pessoa entra sem vencimentos: as abas
+ * Vencimentos e Situação → «vence» ficam vazias para ela até chegar o HRBH102.
+ *
+ * Linhas usadas: «Cartão Ponto, Período :, dd/mm/aaaa, a, dd/mm/aaaa»,
+ * «Empregador:, 0003, NOME», «Empregado:, matrícula, NOME»,
+ * «Localização:, 1.1.1.01, SETOR» e a célula «Saldo Atual Banco.:».
+ */
+export function lerCartaoPonto(texto: string, arquivo: string): Leitura {
+  const linhas = texto.split(/\r?\n/).filter(l => l.trim());
+  const primeira = linhas[0] ?? '';
+  const sep = (primeira.match(/;/g)?.length ?? 0) > (primeira.match(/,/g)?.length ?? 0) ? ';' : ',';
+  let data: string | null = null;
+  let empresa: string | null = null;
+  let empresaCode = '';
+  let cur: { mat: string; nome: string; setor: string | null; hierarquia: string | null } | null = null;
+  const grupos = new Map<string, GrupoLido>();
+  const semSaldo: string[] = [];
+  const setorDoArquivo = (arquivo || 'Sem setor').replace(/\.[^.]+$/, '').replace(/\s*-?\s*BH\s*$/i, '') || 'Sem setor';
+
+  for (const raw of linhas) {
+    const c = celulas(raw, sep);
+    const i = (re: RegExp) => c.findIndex(x => re.test(x));
+
+    const iPer = i(/^Per.odo\s*:$/i);
+    if (iPer >= 0) {
+      // «Período :, 01/01/2000, a, 31/10/2026»: o saldo é o do fim do período.
+      const datas = c.slice(iPer + 1).map(isoBR).filter((d): d is string => !!d);
+      const fim = datas[datas.length - 1];
+      if (fim && (!data || fim > data)) data = fim;
+      continue;
+    }
+    const iEmp = i(/^Empregador:$/i);
+    if (iEmp >= 0) {
+      if (/^\d+$/.test(c[iEmp + 1] || '')) empresaCode = String(+c[iEmp + 1]);
+      if (c[iEmp + 2]) empresa = c[iEmp + 2];
+      continue;
+    }
+    const iPes = i(/^Empregado:$/i);
+    if (iPes >= 0) {
+      if (cur) semSaldo.push(cur.nome);
+      cur = { mat: c[iPes + 1] || '', nome: c[iPes + 2] || '', setor: null, hierarquia: null };
+      continue;
+    }
+    const iLoc = i(/^Localiza..o:$/i);
+    if (iLoc >= 0 && cur) {
+      cur.hierarquia = c[iLoc + 1] || null;
+      cur.setor = c[iLoc + 2] || null;
+      continue;
+    }
+    const iSaldo = i(/^Saldo\s+Atual\s+Banco/i);
+    if (iSaldo >= 0 && cur) {
+      const saldo = lerHora(c[iSaldo + 1]);
+      if (saldo === null || !cur.mat) { semSaldo.push(cur.nome); cur = null; continue; }
+      const setor = cur.setor || setorDoArquivo;
+      const k = `${empresaCode}|${setor}`;
+      let g = grupos.get(k);
+      if (!g) {
+        g = { setor, depto: null, hierarquia: cur.hierarquia, empresa, empresaCode, people: [] };
+        grupos.set(k, g);
+      }
+      g.people.push({ mat: cur.mat, nome: cur.nome, saldo, em: data, venc: [] });
+      cur = null;
+    }
+  }
+  if (cur) semSaldo.push(cur.nome);
+
+  const lista = [...grupos.values()];
+  const pessoas = lista.reduce((t, x) => t + x.people.length, 0);
+  if (!data || !pessoas) {
+    return { ok: false, arquivo, motivo: !data ? 'é um Cartão Ponto, mas sem a linha «Período» com a data final' : 'é um Cartão Ponto, mas nenhuma pessoa tinha «Saldo Atual Banco»' };
+  }
+  // A data do saldo vale para todas, mesmo as lidas antes da linha do período.
+  for (const g of lista) for (const p of g.people) p.em = data;
+  const aviso = 'Cartão Ponto: entrou só o saldo atual de cada pessoa, sem as datas de vencimento. '
+    + 'Para ver o que vence, importe o HRBH102 desse setor.'
+    + (semSaldo.length ? ` Sem saldo no arquivo, ficaram de fora: ${semSaldo.join(', ')}.` : '');
+  return { ok: true, arquivo, data, gerado: null, usuario: null, grupos: lista, aviso };
+}
+
 export function lerRelatorio(texto: string, arquivo: string): Leitura {
+  if (ehCartaoPonto(texto)) return lerCartaoPonto(texto, arquivo);
   let data: string | null = null;
   let gerado: string | null = null;
   let usuario: string | null = null;

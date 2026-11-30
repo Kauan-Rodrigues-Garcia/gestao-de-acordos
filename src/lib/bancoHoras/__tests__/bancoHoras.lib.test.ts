@@ -74,6 +74,59 @@ describe('leitura do HRBH102', () => {
   });
 });
 
+/** Um «Cartão Ponto» como o DP exporta (`,`, rodapé com o saldo de cada pessoa). */
+function cartaoPonto(sep = ',') {
+  const linhas = [
+    ',Cartão Ponto,Período :,01/01/2000,a,31/10/2026,Pág.:,1',
+    'Empregador:,0003,BOOK PLAY COMERCIO DE LIVROS LTDA',
+    'CGC:,00.000.000/0001-00,Atividade:,Comércio',
+    ',Empregado:,30355,FULANA DE TAL',
+    'Cargo:,ANALISTA,CTPS:,000,-,0,001',
+    'Localização:,1.1.1.01,RECURSOS HUMANOS,Categoria:,Mensalista',
+    ',,,Data,Sem,Hor,Marcações,Trab.   HE 60 HE100 H.DECL  Faltas  Atest  Atraso  BH 60  BH100  H.Comp',
+    ',,,22/07,TER,0007,07:40 13:09 14:00 17:33  Hora Extra  60% B.Horas,08:48,,,,,,,00:14,,',
+    'Trabalho:,648:21,Ad. Noturno:,000:50,Horas Atrasos/Saídas:,000:00,Horas Positivas 100%:,000:00,Saldo Ant.   Banco.:,000:00',
+    'Faltas:,000:00,Atestado:,000:00,Horas Positivas 60%:,077:50,Horas Comp. Banco.:,079:39,Saldo Atual  Banco.:,002:00',
+    ',"Estou de pleno acordo com o que demonstram as marcações acima, sendo que representam o ocorrido neste período."',
+    ',Cartão Ponto,Período :,01/01/2000,a,31/10/2026,Pág.:,2',
+    'Empregador:,0003,BOOK PLAY COMERCIO DE LIVROS LTDA',
+    ',Empregado:,30356,CICLANO SOUZA',
+    'Localização:,1.1.1.01,RECURSOS HUMANOS,Categoria:,Mensalista',
+    ',Trabalho:,147:23,Ad. Noturno:,000:00,Horas Atrasos/Saídas:,000:00,Horas Positivas 100%:,000:00,Saldo Ant.   Banco.:,000:00',
+    'Faltas:,000:00,Atestado:,028:01,Horas Positivas 60%:,106:40,Horas Comp. Banco.:,077:56,Saldo Atual  Banco.:,005:45-',
+  ];
+  return linhas.map(l => (sep === ',' ? l : l.replace(/,/g, sep))).join('\r\n');
+}
+
+describe('leitura do Cartão Ponto', () => {
+  it('lê o saldo atual de cada pessoa, o setor da Localização e a data final do período', () => {
+    const r = lerRelatorio(cartaoPonto(), 'BH.csv');
+    expect(r.ok).toBe(true);
+    if (!('grupos' in r)) return;
+    expect(r).toMatchObject({ data: '2026-10-31', gerado: null, usuario: null, aviso: expect.stringContaining('sem as datas de vencimento') });
+    expect(r.grupos).toHaveLength(1);
+    expect(r.grupos[0]).toMatchObject({ setor: 'RECURSOS HUMANOS', empresaCode: '3', empresa: 'BOOK PLAY COMERCIO DE LIVROS LTDA', hierarquia: '1.1.1.01' });
+    expect(r.grupos[0].people).toEqual([
+      { mat: '30355', nome: 'FULANA DE TAL', saldo: 120, em: '2026-10-31', venc: [] },
+      { mat: '30356', nome: 'CICLANO SOUZA', saldo: -345, em: '2026-10-31', venc: [] },
+    ]);
+  });
+
+  it('também com `;` e em cp1252', async () => {
+    const latin1 = Uint8Array.from(cartaoPonto(';'), ch => ch.charCodeAt(0));
+    const r = await lerArquivos([arquivo('BH.csv', latin1)]);
+    expect(r.erros).toEqual([]);
+    expect(r.lidos[0].grupos[0].people.map(p => p.saldo)).toEqual([120, -345]);
+  });
+
+  it('o lote leva o aviso de que entrou sem vencimentos', async () => {
+    const lote = montarLote(await lerArquivos([arquivo('BH.csv', cartaoPonto())]), new Set());
+    expect(lote.gravar).toHaveLength(1);
+    expect(lote.gravar[0]).toMatchObject({ date: '2026-10-31', setor: 'RECURSOS HUMANOS' });
+    expect(lote.avisos).toEqual([expect.objectContaining({ arquivo: 'BH.csv' })]);
+  });
+});
+
 describe('montar o lote', () => {
   it('setor repetido com o mesmo conteúdo conta uma vez; versão diferente fica a mais nova', async () => {
     const lidos = await lerArquivos([

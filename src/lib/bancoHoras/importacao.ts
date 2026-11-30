@@ -31,10 +31,12 @@ export interface Lote {
   repetidos: { arquivo: string; igual: string }[];
   conflitos: { setor: string; ficou: string; saiu: string; gerado: string | null; empate: boolean }[];
   erros: { arquivo: string; motivo: string }[];
+  /** Entrou, mas com ressalva (o Cartão Ponto, sem vencimentos). */
+  avisos: { arquivo: string; motivo: string }[];
 }
 
 export function montarLote(lidos: ArquivosLidos, datasExistentes: Set<string>): Lote {
-  const lote: Lote = { gravar: [], datas: new Map(), repetidos: [], conflitos: [], erros: [...lidos.erros] };
+  const lote: Lote = { gravar: [], datas: new Map(), repetidos: [], conflitos: [], erros: [...lidos.erros], avisos: [] };
 
   if (lidos.backup) {
     for (const p of lidos.backup.posicoes) {
@@ -70,6 +72,7 @@ export function montarLote(lidos: ArquivosLidos, datasExistentes: Set<string>): 
   }
 
   for (const [dt, rs] of porData) {
+    for (const r of rs) if (r.aviso) lote.avisos.push({ arquivo: r.arquivo, motivo: r.aviso });
     const doLote = new Map<string, { arquivo: string; gerado: string | null; ass: string; setor: SetorParaGravar }>();
     for (const r of rs) {
       for (const g of r.grupos) {

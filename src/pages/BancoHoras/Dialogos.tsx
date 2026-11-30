@@ -245,10 +245,13 @@ function ResumoImportacao({ r, posicaoPessoas }: { r: ResultadoDoLote; posicaoPe
             ? `as duas versões têm a mesma data de geração; fiquei com ${x.ficou} e deixei de fora ${x.saiu}. Vale conferir com o DP.`
             : `fiquei com ${x.ficou}${x.gerado ? ` (gerado em ${fmtData(x.gerado)} ${x.gerado.slice(11)})` : ''}, a mais nova; deixei de fora ${x.saiu}.`}`)} />
       )}
+      {lote.avisos.length > 0 && (
+        <Bloco titulo={`Entrou com ressalva (${lote.avisos.length})`} alerta linhas={lote.avisos.map(e => `${e.arquivo}: ${e.motivo}`)} />
+      )}
       {lote.erros.length > 0 && (
         <Bloco titulo={`Ficaram de fora (${lote.erros.length})`} alerta linhas={lote.erros.map(e => `${e.arquivo}: ${e.motivo}`)} />
       )}
-      {!linhas.length && !lote.erros.length && <p className="text-muted-foreground">Nenhum arquivo era o relatório de banco de horas (HRBH102).</p>}
+      {!linhas.length && !lote.erros.length && <p className="text-muted-foreground">Nenhum arquivo era o relatório de banco de horas (HRBH102 ou Cartão Ponto).</p>}
     </div>
   );
 }
