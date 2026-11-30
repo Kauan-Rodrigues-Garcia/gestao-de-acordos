@@ -12,7 +12,10 @@
  * direito ao dobro.
  */
 import { describe, it, expect } from 'vitest';
-import { premiacaoDoOperador, painelPremiacoes, pertoDeDobrar, totalDoPainel } from './pixPremiacao';
+import {
+  acordosDaPremiacao, confereComExtrato, premiacaoDoOperador, painelPremiacoes, pertoDeDobrar,
+  premiacaoQuitada, situacaoDaPremiacao, totalDoPainel,
+} from './pixPremiacao';
 import type { PixAutoAcordo } from '@/services/pix_automatico.service';
 
 const MES = '2026-09';
@@ -372,5 +375,141 @@ describe('pertoDeDobrar — quem está a um passo', () => {
       metaPorOperador: { ana: META_LONGE, bruno: { metaValor: 1000, recebidoMes: 900 } },
     });
     expect(lista.map(q => q.operadorId)).toEqual(['ana', 'bruno']);
+  });
+});
+
+/*
+ * ── Conferência (30/11/2026) ──────────────────────────────────────────────
+ *
+ * Os três defeitos que faziam a aba discordar de si mesma e do card do
+ * operador. Ver «Conferência» no cabeçalho de `pixPremiacao.ts`.
+ */
+describe('conferência — o recorte decide QUEM, não a conta', () => {
+  const vinte = Array.from({ length: 20 }, (_, i) =>
+    acordo({ id: `a-${i}`, valor: 5000, pago: i < 4 }));
+  const pendente = acordo({ id: 'p-1', valor: 5000, status: 'pendente' });
+  const itens = [...vinte, pendente];
+
+  it('filtrar «Pendentes» em Registros não zera a premiação', () => {
+    // Antes o painel recebia a lista filtrada: só a linha pendente chegava,
+    // a comissão aprovada era zero e a pessoa nem aparecia.
+    const linhas = painelPremiacoes({
+      itens, recorte: [pendente], pctPorSetor: PCT, mes: MES,
+      metaPorOperador: { ana: META_BATIDA },
+    });
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0].comissao).toBe(1000);
+    expect(linhas[0].premiacao).toBe(2000);
+    expect(linhas[0].pagoNasLinhas).toBe(200);
+    expect(linhas[0].falta).toBe(1800);
+  });
+
+  it('quem não está no recorte não aparece, mesmo dobrando', () => {
+    const bia = Array.from({ length: 20 }, (_, i) =>
+      acordo({ id: `b-${i}`, valor: 5000, operador_id: 'bia', operador_nome: 'Bia' }));
+    const linhas = painelPremiacoes({
+      itens: [...itens, ...bia], recorte: bia, pctPorSetor: PCT, mes: MES,
+      metaPorOperador: { ana: META_BATIDA, bia: META_BATIDA },
+    });
+    expect(linhas.map(l => l.nome)).toEqual(['Bia']);
+  });
+
+  it('a premiação bate com o card do operador (mesma base)', () => {
+    const [l] = painelPremiacoes({
+      itens, recorte: [pendente], pctPorSetor: PCT, mes: MES,
+      metaPorOperador: { ana: META_BATIDA },
+    });
+    const card = premiacaoDoOperador({
+      operadorId: 'ana', nome: 'Ana', itens, pctPorSetor: PCT, mes: MES,
+      metaRecebimento: META_BATIDA,
+    });
+    expect(l.premiacao).toBe(card.premiacao);
+    expect(l.feitos).toBe(21); // 20 aprovados + 1 pendente contam como feitos
+  });
+});
+
+describe('conferência — pago com diferença', () => {
+  const vinte = Array.from({ length: 20 }, (_, i) => acordo({ id: `a-${i}`, valor: 5000 }));
+
+  it('carimbo menor que a premiação de hoje: «diferenca», e não quitada', () => {
+    // Pagou R$ 1.900,00 quando eram 19 aprovados; o 20º foi aprovado depois.
+    const r = premiacaoDoOperador({
+      operadorId: 'ana', nome: 'Ana', itens: vinte, pctPorSetor: PCT, mes: MES,
+      metaRecebimento: META_BATIDA, pagamentoMensal: { pago: true, valorPago: 1900 },
+    });
+    expect(r.premiacao).toBe(2000);
+    expect(r.falta).toBe(100);
+    expect(r.situacao).toBe('diferenca');
+    expect(premiacaoQuitada(r)).toBe(false);
+    expect(r.alertas.some(a => a.tom === 'alerta' && /cresceu depois/.test(a.texto))).toBe(true);
+  });
+
+  it('carimbo que cobre tudo: quitada, sem alerta', () => {
+    const r = premiacaoDoOperador({
+      operadorId: 'ana', nome: 'Ana', itens: vinte, pctPorSetor: PCT, mes: MES,
+      metaRecebimento: META_BATIDA, pagamentoMensal: { pago: true, valorPago: 2000 },
+    });
+    expect(r.situacao).toBe('quitada');
+    expect(premiacaoQuitada(r)).toBe(true);
+    expect(r.alertas.filter(a => a.tom === 'alerta')).toEqual([]);
+  });
+
+  it('sem carimbo e com saldo: «a_pagar»', () => {
+    const r = premiacaoDoOperador({
+      operadorId: 'ana', nome: 'Ana', itens: vinte, pctPorSetor: PCT, mes: MES,
+      metaRecebimento: META_BATIDA,
+    });
+    expect(situacaoDaPremiacao(r)).toBe('a_pagar');
+  });
+});
+
+describe('conferência — totais', () => {
+  it('quem recebeu a mais não desconta do «falta pagar» dos outros', () => {
+    const base = { comissao: 0, dobrou: true, bonus: 0, jaPago: 0, ajustesPagos: 0 };
+    const linha = (falta: number, premiacao: number) => ({
+      ...base, premiacao, falta,
+    }) as unknown as Parameters<typeof totalDoPainel>[0][number];
+    const t = totalDoPainel([
+      { ...linha(100, 100), pagoNasLinhas: 0, pagoNaPremiacao: 0 },
+      { ...linha(-30, 50), pagoNasLinhas: 0, pagoNaPremiacao: 80 },
+    ]);
+    expect(t.falta).toBe(100);
+    expect(t.pagoAMais).toBe(30);
+  });
+});
+
+describe('conferência — alertas e extrato', () => {
+  it('pago e depois desaprovado vira alerta; pendente vira observação', () => {
+    const itens = [
+      ...Array.from({ length: 19 }, (_, i) => acordo({ id: `a-${i}`, valor: 5000 })),
+      acordo({ id: 'd-1', valor: 5000, status: 'desaprovado', pago: true }),
+      acordo({ id: 'p-1', valor: 5000, status: 'pendente' }),
+    ];
+    const r = premiacaoDoOperador({
+      operadorId: 'ana', nome: 'Ana', itens, pctPorSetor: PCT, mes: MES,
+      metaRecebimento: META_BATIDA,
+    });
+    expect(r.pagasDesaprovadas).toEqual({ qtd: 1, comissao: 50 });
+    expect(r.pendentes).toEqual({ qtd: 1, comissao: 50 });
+    expect(r.alertas.find(a => a.tom === 'alerta')?.texto).toMatch(/pago e depois desaprovado/);
+    expect(r.alertas.find(a => a.tom === 'info')?.texto).toMatch(/pendente/);
+  });
+
+  it('o extrato somado de novo confere com a conta', () => {
+    const itens = [
+      ...Array.from({ length: 20 }, (_, i) => acordo({ id: `a-${i}`, valor: 3333.33, pago: i % 3 === 0 })),
+      acordo({ id: 'd-1', valor: 1000, status: 'desaprovado', pago: true }),
+      acordo({ id: 'x', valor: 9999, operador_id: 'bia' }),
+      acordo({ id: 'velho', valor: 9999, criado_em: '2026-08-20T10:00:00Z', pago: true }),
+    ];
+    const r = premiacaoDoOperador({
+      operadorId: 'ana', nome: 'Ana', itens, pctPorSetor: PCT, mes: MES,
+      metaRecebimento: META_BATIDA,
+    });
+    const extrato = acordosDaPremiacao(itens, 'ana', PCT, MES);
+    expect(extrato).toHaveLength(21);
+    expect(confereComExtrato(r, extrato)).toBe(true);
+    // E acusa quando não bate.
+    expect(confereComExtrato({ ...r, comissao: r.comissao + 1 }, extrato)).toBe(false);
   });
 });

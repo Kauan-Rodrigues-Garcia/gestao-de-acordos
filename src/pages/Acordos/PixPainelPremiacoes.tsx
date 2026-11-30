@@ -68,14 +68,29 @@
  * ## Quem vê
  *
  * Só quem já podia ver o Pix dos outros. O painel é uma leitura do que já está
- * na tela — ele não busca nada por conta própria, recebe a mesma lista que a
- * tabela usa. Filtrou por equipe? O painel fala daquela equipe.
+ * na tela — ele não busca nada por conta própria. Filtrou por equipe? O painel
+ * fala daquela equipe.
+ *
+ * ## Conferência e arquivos (30/11/2026)
+ *
+ * O recorte (`recorte`) decide só QUEM aparece; a conta usa o mês inteiro de
+ * cada pessoa (`itens`) — antes o painel recebia a lista filtrada de Registros
+ * e um filtro de status zerava a premiação. Ver «Conferência» em
+ * `pixPremiacao.ts`.
+ *
+ * Embaixo do resumo, o bloco «Conferência» diz se está tudo batendo ou lista o
+ * que olhar antes de pagar (diferença depois do pagamento, pago a mais, pago e
+ * desaprovado). Marcada como paga e com a premiação maior depois, a pessoa
+ * volta para «A pagar» e o botão paga só a diferença.
+ *
+ * «Excel para conferir» e «Baixar página» saem das mesmas linhas da tela
+ * (`onBaixar`); quem monta os arquivos é `services/pixPremiacao`.
  */
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Trophy, Check, Search, Loader2, Wallet, Undo2, X, CircleCheck, Circle,
-  TrendingUp, Users,
+  TrendingUp, Users, AlertTriangle, ShieldCheck, FileSpreadsheet, FileDown,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -86,13 +101,19 @@ import { AvatarParticipante } from '@/pages/Analitico/Desafios/AvatarParticipant
 import type { PixAutoAcordo } from '@/services/pix_automatico.service';
 import type { MetaRecebimentoDobra } from './pixAutomaticoView';
 import {
-  painelPremiacoes, pertoDeDobrar, totalDoPainel, type Premiacao, type QuaseDobra,
+  acordosDaPremiacao, confereComExtrato, painelPremiacoes, pertoDeDobrar, premiacaoQuitada,
+  totalDoPainel, type Premiacao, type QuaseDobra,
 } from './pixPremiacao';
 import type { MesRef } from '@/lib/mesReferencia';
 import type { PixPremiacaoPagamento } from '@/services/pix_automatico.service';
 
+export type FormatoArquivoPremiacao = 'xlsx' | 'html';
+
 interface Props {
+  /** TODAS as linhas carregadas: a conta de cada pessoa usa o mês inteiro dela. */
   itens: PixAutoAcordo[];
+  /** O recorte da barra (setor, equipe, operador) — decide só quem aparece. */
+  recorte?: PixAutoAcordo[];
   pctPorSetor: Record<string, number>;
   mes: MesRef;
   nomePorOperador?: Record<string, string>;
@@ -117,11 +138,20 @@ interface Props {
   onMarcarPago?: (
     operadorId: string, pago: boolean, valorPago: number,
   ) => void | Promise<void>;
+  /** Baixar os arquivos com as linhas que a tela está mostrando. */
+  onBaixar?: (
+    formato: FormatoArquivoPremiacao,
+    conteudo: { linhas: readonly Premiacao[]; quase: readonly QuaseDobra[] },
+  ) => void;
+  /** O formato sendo gerado agora, para o botão girar. */
+  baixando?: FormatoArquivoPremiacao | null;
 }
 
 type Recorte = 'a_pagar' | 'quitados' | 'todos';
 
-const quitada = (l: Premiacao) => Math.abs(l.falta) < 0.005 || l.premiacaoPaga;
+/* Pago com diferença (a premiação cresceu depois do clique) NÃO é quitada:
+   antes bastava o carimbo, e o cartão dizia «quitada» com falta a pagar. */
+const quitada = premiacaoQuitada;
 
 /** Um número grande do resumo. */
 function Kpi({
@@ -172,10 +202,12 @@ function CartaoPremiacao({
   /** Esperando o segundo clique do «Pagar». */
   const [confirmando, setConfirmando] = useState(false);
 
-  const deve = l.falta < -0.005;
+  const deve = l.situacao === 'pago_a_mais';
   // O estado vem da conta, não do carimbo cru: é ela que já sabe ler a linha
   // antiga sem valor gravado.
   const pago = l.premiacaoPaga;
+  /** Marcada como paga, mas a premiação cresceu depois do clique. */
+  const diferenca = l.situacao === 'diferenca';
   const ok = quitada(l);
   const pctPago = l.premiacao > 0
     ? Math.min(Math.max((l.jaPago / l.premiacao) * 100, 0), 100)
@@ -183,6 +215,10 @@ function CartaoPremiacao({
   /* Marcar quita o que falta AGORA; negativo (pagou demais) vira zero — esse
      acerto é do saldo de divergência, não daqui. */
   const valorAPagar = Math.max(l.falta, 0);
+  /* O carimbo guarda o TOTAL pago na premiação (a RPC sobrescreve): pagar a
+     diferença grava o que já tinha saído mais a diferença. */
+  const valorGravado = diferenca ? l.pagoNaPremiacao + valorAPagar : valorAPagar;
+  const alerta = l.alertas.find(a => a.tom === 'alerta');
 
   return (
     <motion.div
@@ -192,9 +228,13 @@ function CartaoPremiacao({
       transition={{ duration: 0.25 }}
       className={cn(
         'flex flex-col gap-3 rounded-xl border p-4 transition-colors',
-        ok
-          ? 'border-success/25 bg-success/[0.03]'
-          : 'border-border bg-card hover:border-foreground/20',
+        deve
+          ? 'border-destructive/30 bg-destructive/[0.03]'
+          : diferenca
+            ? 'border-warning/40 bg-warning/[0.04]'
+            : ok
+              ? 'border-success/25 bg-success/[0.03]'
+              : 'border-border bg-card hover:border-foreground/20',
       )}
     >
       {/* ── Quem, e em que pé está ── */}
@@ -203,18 +243,23 @@ function CartaoPremiacao({
           <AvatarParticipante nome={l.nome} fotoUrl={foto} className="h-11 w-11" />
           <span className={cn(
             'absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full ring-2 ring-card',
-            ok ? 'bg-success text-success-foreground' : 'bg-muted text-muted-foreground',
+            deve ? 'bg-destructive text-destructive-foreground'
+              : ok ? 'bg-success text-success-foreground' : 'bg-muted text-muted-foreground',
           )}>
-            {ok ? <Check className="h-3 w-3" /> : <Trophy className="h-2.5 w-2.5" />}
+            {deve ? <AlertTriangle className="h-2.5 w-2.5" />
+              : ok ? <Check className="h-3 w-3" /> : <Trophy className="h-2.5 w-2.5" />}
           </span>
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-foreground">{l.nome}</p>
           <p className={cn(
             'text-[11px] tabular-nums',
-            deve ? 'text-destructive' : ok ? 'text-success' : 'text-muted-foreground',
+            deve ? 'text-destructive' : diferenca ? 'text-warning' : ok ? 'text-success' : 'text-muted-foreground',
           )}>
-            {ok ? 'Premiação quitada' : deve ? 'Saiu a mais que o devido' : `${Math.round(pctPago)}% já pago`}
+            {deve ? 'Saiu a mais que o devido'
+              : diferenca ? 'Paga, com diferença a pagar'
+              : ok ? 'Premiação quitada'
+              : `${Math.round(pctPago)}% já pago`}
           </p>
         </div>
         <div className="shrink-0 text-right" title={`Comissão de ${formatCurrency(l.comissao)} dobrada por bater os dois requisitos`}>
@@ -263,18 +308,26 @@ function CartaoPremiacao({
         />
       </div>
 
+      {/* O que a conferência pede para olhar antes de pagar. */}
+      {alerta && (
+        <p className="flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning/[0.06] px-2.5 py-1.5 text-[10.5px] leading-snug text-foreground">
+          <AlertTriangle className="mt-px h-3 w-3 shrink-0 text-warning" />
+          {alerta.texto}
+        </p>
+      )}
+
       {/* ── Ação ──────────────────────────────────────────────────────────
           O botão diz o valor; a confirmação diz para quem. Pago, o cartão
           mostra quem pagou e quando — por escrito, e não só no passar do mouse. */}
       <div className="mt-auto">
-        {podeMarcarPago && !pago ? (
+        {podeMarcarPago && (!pago || diferenca) ? (
           confirmando ? (
             <div className="flex items-center gap-1.5">
               <Button
                 size="sm"
                 disabled={alterando}
                 onClick={async () => {
-                  await onMarcarPago?.(l.operadorId, true, valorAPagar);
+                  await onMarcarPago?.(l.operadorId, true, valorGravado);
                   setConfirmando(false);
                 }}
                 aria-label={`Confirmar o pagamento da premiação de ${l.nome}`}
@@ -298,13 +351,15 @@ function CartaoPremiacao({
               size="sm" variant="outline"
               disabled={alterando}
               onClick={() => setConfirmando(true)}
-              aria-label={`Marcar a premiação de ${l.nome} como paga`}
+              aria-label={diferenca
+                ? `Pagar a diferença da premiação de ${l.nome}`
+                : `Marcar a premiação de ${l.nome} como paga`}
               className="h-8 w-full gap-1.5 text-xs"
             >
               {alterando
                 ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 : <Wallet className="h-3.5 w-3.5 text-muted-foreground" />}
-              Pagar {formatCurrency(valorAPagar)}
+              {diferenca ? 'Pagar diferença' : 'Pagar'} {formatCurrency(valorAPagar)}
             </Button>
           )
         ) : (
@@ -392,6 +447,7 @@ export function PixPainelPremiacoes({
   itens, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor,
   pagamentos = [], podeMarcarPago = false, alterandoOperadorId,
   fotoPorOperador = {}, rotuloMes, chaveEstado = 'pix-premiacoes', onMarcarPago,
+  recorte: recorteLinhas, onBaixar, baixando = null,
 }: Props) {
   const [busca, setBusca] = useEstadoLembrado(`${chaveEstado}|busca`, '');
   const [recorte, setRecorte] = useEstadoLembrado<Recorte>(`${chaveEstado}|recorte`, 'a_pagar');
@@ -415,16 +471,34 @@ export function PixPainelPremiacoes({
 
   const linhas = useMemo(
     () => painelPremiacoes({
-      itens, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor,
+      itens, recorte: recorteLinhas, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor,
       pagamentoPorOperador: carimbos,
     }),
-    [itens, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor, carimbos],
+    [itens, recorteLinhas, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor, carimbos],
   );
 
   const quase = useMemo(
-    () => pertoDeDobrar({ itens, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor }),
-    [itens, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor],
+    () => pertoDeDobrar({ itens, recorte: recorteLinhas, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor }),
+    [itens, recorteLinhas, pctPorSetor, mes, nomePorOperador, metaPorOperador, metaPorSetor],
   );
+
+  /**
+   * A conferência: o extrato de cada pessoa somado de novo bate com a conta?
+   * E o que cada uma pede para olhar antes de pagar.
+   */
+  const conferencia = useMemo(() => {
+    const naoBate = linhas.filter(l =>
+      !confereComExtrato(l, acordosDaPremiacao(itens, l.operadorId, pctPorSetor, mes)));
+    const pontos = [
+      ...naoBate.map(l => ({
+        nome: l.nome, tom: 'alerta' as const,
+        texto: 'o extrato somado não bate com a conta — baixe o Excel e confira a aba Acordos.',
+      })),
+      ...linhas.flatMap(l => l.alertas.map(a => ({ nome: l.nome, ...a }))),
+    ].sort((a, b) => (a.tom === b.tom ? 0 : a.tom === 'alerta' ? -1 : 1));
+    return { pontos, alertas: pontos.filter(p => p.tom === 'alerta').length };
+  }, [linhas, itens, pctPorSetor, mes]);
+  const [verTodosPontos, setVerTodosPontos] = useState(false);
 
   const total = useMemo(() => totalDoPainel(linhas), [linhas]);
   // O «falta» de cada linha já desconta o carimbo mensal — somar é o bastante.
@@ -473,6 +547,32 @@ export function PixPainelPremiacoes({
               Quem não dobrou é pago pela lista de Registros.
             </p>
           </div>
+          {onBaixar && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Button
+                variant="outline" size="sm" className="h-8 gap-1.5 text-xs"
+                disabled={baixando !== null}
+                onClick={() => onBaixar('xlsx', { linhas, quase })}
+                title="Planilha com quem dobrou, o extrato de cada um e a coluna «Confere» que refaz a conta por fórmula"
+              >
+                {baixando === 'xlsx'
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                Excel para conferir
+              </Button>
+              <Button
+                variant="outline" size="sm" className="h-8 gap-1.5 text-xs"
+                disabled={baixando !== null}
+                onClick={() => onBaixar('html', { linhas, quase })}
+                title="Esta página num arquivo que abre sem internet e imprime"
+              >
+                {baixando === 'html'
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  : <FileDown className="h-3.5 w-3.5" />}
+                Baixar página
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-px border-t border-border bg-border lg:grid-cols-4">
@@ -480,7 +580,10 @@ export function PixPainelPremiacoes({
             rotulo="Falta pagar" destaque
             valor={formatCurrency(faltaPagar)}
             cls={faltaPagar > 0.005 ? 'text-foreground' : 'text-muted-foreground'}
-            nota={nAPagar > 0 ? `${nAPagar} ${nAPagar === 1 ? 'pessoa' : 'pessoas'} a pagar` : 'nada pendente'}
+            nota={[
+              nAPagar > 0 ? `${nAPagar} ${nAPagar === 1 ? 'pessoa' : 'pessoas'} a pagar` : 'nada pendente',
+              total.pagoAMais > 0.005 ? `${formatCurrency(total.pagoAMais)} pago a mais, à parte` : null,
+            ].filter(Boolean).join(' · ')}
           />
           <Kpi
             rotulo="Já pago"
@@ -512,6 +615,51 @@ export function PixPainelPremiacoes({
           </div>
         )}
       </Card>
+
+      {/* ── Conferência ─────────────────────────────────────────────────── */}
+      {linhas.length > 0 && (
+        conferencia.pontos.length === 0 ? (
+          <div className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/[0.05] px-4 py-2.5 text-xs text-success">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span>
+              <strong>Valores conferidos:</strong> as {linhas.length} premiações batem com o extrato
+              (comissão × 2 − já pago), sem diferença nem pagamento a mais.
+            </span>
+          </div>
+        ) : (
+          <div className={cn(
+            'rounded-xl border px-4 py-3',
+            conferencia.alertas > 0 ? 'border-warning/40 bg-warning/[0.05]' : 'border-success/30 bg-success/[0.04]',
+          )}>
+            <p className={cn('flex items-center gap-2 text-xs font-semibold',
+              conferencia.alertas > 0 ? 'text-foreground' : 'text-success')}>
+              {conferencia.alertas > 0
+                ? <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+                : <ShieldCheck className="h-4 w-4 shrink-0" />}
+              {conferencia.alertas > 0
+                ? `Conferência: ${conferencia.alertas} ${conferencia.alertas === 1 ? 'ponto pede' : 'pontos pedem'} atenção antes de pagar`
+                : 'Valores conferidos — só observações'}
+            </p>
+            <ul className="mt-1.5 space-y-1 pl-6">
+              {(verTodosPontos ? conferencia.pontos : conferencia.pontos.slice(0, 4)).map((p, i) => (
+                <li key={i} className={cn('list-disc text-[11px] leading-snug',
+                  p.tom === 'alerta' ? 'text-foreground' : 'text-muted-foreground')}>
+                  <strong className="font-semibold text-foreground">{p.nome}:</strong> {p.texto}
+                </li>
+              ))}
+            </ul>
+            {conferencia.pontos.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setVerTodosPontos(v => !v)}
+                className="mt-1.5 pl-6 text-[11px] font-medium text-primary hover:underline"
+              >
+                {verTodosPontos ? 'Mostrar menos' : `Ver todos (${conferencia.pontos.length})`}
+              </button>
+            )}
+          </div>
+        )
+      )}
 
       {/* ── As pessoas que dobraram ─────────────────────────────────────── */}
       {linhas.length === 0 ? (

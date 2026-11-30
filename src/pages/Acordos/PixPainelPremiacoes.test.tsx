@@ -232,3 +232,56 @@ describe('PixPainelPremiacoes — status de pagamento', () => {
     expect(onMarcarPago).toHaveBeenCalledWith('operador-1', false, 0);
   });
 });
+
+describe('PixPainelPremiacoes — conferência e arquivos (30/11/2026)', () => {
+  it('paga, mas a premiação cresceu depois: volta a «A pagar» e paga só a diferença', async () => {
+    const user = userEvent.setup();
+    const onMarcarPago = vi.fn();
+    render(
+      <PixPainelPremiacoes
+        {...base}
+        // Pagou R$ 3.000,00 quando a premiação era essa; hoje é R$ 4.000,00.
+        pagamentos={[{ ...pagamento, valor_pago: 3_000 }]}
+        podeMarcarPago
+        onMarcarPago={onMarcarPago}
+        chaveEstado={chaveNova()}
+      />,
+    );
+
+    expect(screen.getByText('Paga, com diferença a pagar')).toBeInTheDocument();
+    const botao = screen.getByRole('button', { name: /pagar a diferença da premiação de Ana Operadora/i });
+    expect(botao).toHaveTextContent('Pagar diferença R$ 1.000,00');
+    await user.click(botao);
+    await user.click(screen.getByRole('button', { name: /confirmar o pagamento da premiação de Ana Operadora/i }));
+    // A RPC sobrescreve o carimbo: grava o TOTAL da premiação, não só a diferença.
+    expect(onMarcarPago).toHaveBeenCalledWith('operador-1', true, 4_000);
+    expect(screen.getByText(/Conferência: 1 ponto pede atenção/)).toBeInTheDocument();
+  });
+
+  it('tudo batendo: diz que os valores foram conferidos', () => {
+    render(<PixPainelPremiacoes {...base} chaveEstado={chaveNova()} />);
+    expect(screen.getByText(/Valores conferidos:/)).toBeInTheDocument();
+  });
+
+  it('a lista filtrada de Registros não entra na conta — só no recorte', () => {
+    // Só a primeira linha no recorte (como se Registros estivesse filtrado):
+    // a premiação continua a do mês inteiro.
+    render(
+      <PixPainelPremiacoes {...base} recorte={[VINTE_ACORDOS[0]]} chaveEstado={chaveNova()} />,
+    );
+    expect(within(faltaPagarDoResumo()).getByText('R$ 4.000,00')).toBeInTheDocument();
+  });
+
+  it('os botões de baixar entregam as linhas da tela', async () => {
+    const user = userEvent.setup();
+    const onBaixar = vi.fn();
+    render(<PixPainelPremiacoes {...base} onBaixar={onBaixar} chaveEstado={chaveNova()} />);
+
+    await user.click(screen.getByRole('button', { name: /excel para conferir/i }));
+    expect(onBaixar).toHaveBeenCalledWith('xlsx', expect.objectContaining({
+      linhas: [expect.objectContaining({ operadorId: 'operador-1', premiacao: 4_000 })],
+    }));
+    await user.click(screen.getByRole('button', { name: /baixar página/i }));
+    expect(onBaixar).toHaveBeenLastCalledWith('html', expect.anything());
+  });
+});

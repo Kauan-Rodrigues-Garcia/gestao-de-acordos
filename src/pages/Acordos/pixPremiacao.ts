@@ -58,6 +58,29 @@
  * acerto aparece separado em `ajustesPagos`. A premiação passa a fechar com a
  * regra que a operação enuncia: comissão do mês, dobrada quando dobra, menos o
  * que já saiu por ela.
+ *
+ * ## Conferência (30/11/2026)
+ *
+ * Três defeitos faziam a aba discordar de si mesma e do card do operador:
+ *
+ *   1. **A conta seguia os filtros de Registros.** O painel recebia a lista já
+ *      filtrada por status, pagamento, período e busca. Filtrar «Pendentes» em
+ *      Registros e abrir a Premiação zerava a comissão de todo mundo; filtrar
+ *      «Pagos» sumia com quem ainda não tinha recebido. Agora o recorte (setor,
+ *      equipe, operador) só decide QUEM aparece; a conta de cada pessoa usa o
+ *      mês inteiro dela — a mesma base do card «Comissão dobrada» que ela vê.
+ *   2. **«Pago» escondia diferença.** Marcada a premiação, a pessoa ia para
+ *      «Quitados» mesmo quando um acordo aprovado DEPOIS do clique aumentava a
+ *      premiação. O cartão dizia «Premiação quitada» e «Falta pagar R$ 40,00»
+ *      lado a lado. Agora isso é a situação `diferenca`, conta como «a pagar» e
+ *      o botão paga só a diferença.
+ *   3. **O total de «Falta pagar» descontava quem recebeu a mais.** Um negativo
+ *      de uma pessoa reduzia o que falta pagar às outras. Agora o total soma só
+ *      o que falta, e o que saiu a mais vem à parte (`pagoAMais`).
+ *
+ * Cada linha traz também os `alertas` da conferência — o que alguém precisa
+ * olhar antes de pagar — e `acordosDaPremiacao` dá o extrato linha a linha que
+ * o Excel usa para refazer a conta por fórmula.
  */
 import type { PixAutoAcordo } from '@/services/pix_automatico.service';
 import { comissaoDe } from '@/services/pix_automatico.service';
@@ -84,9 +107,42 @@ export interface PagamentoMensalPremiacao {
   valorPago?: number | null;
 }
 
+/**
+ * Em que pé está a premiação de uma pessoa.
+ *
+ *   a_pagar ..... ainda não marcada, e há o que pagar
+ *   diferenca ... marcada como paga, mas a premiação cresceu depois do clique
+ *   quitada ..... o que saiu é o que era devido
+ *   pago_a_mais . saiu mais do que a premiação (acerto pelo saldo de divergência)
+ */
+export type SituacaoPremiacao = 'a_pagar' | 'diferenca' | 'quitada' | 'pago_a_mais';
+
+export const ROTULO_SITUACAO: Record<SituacaoPremiacao, string> = {
+  a_pagar: 'A pagar',
+  diferenca: 'Diferença a pagar',
+  quitada: 'Quitada',
+  pago_a_mais: 'Pago a mais',
+};
+
+/** Um ponto da conferência: `alerta` pede ação antes de pagar; `info` só explica. */
+export interface AlertaPremiacao {
+  tom: 'alerta' | 'info';
+  texto: string;
+}
+
 export interface Premiacao {
   operadorId: string;
   nome: string;
+
+  // ── Os dois requisitos, para quem confere ──
+  /** Acordos Pix feitos no mês (pendente + aprovado). */
+  feitos: number;
+  /** Quantos acordos o setor exige. */
+  metaAcordos: number;
+  /** Meta de recebimento do mês. `null` = não definida. */
+  metaValor: number | null;
+  /** Recebido no mês pelo analítico. `null` = não carregou. */
+  recebidoMes: number | null;
 
   /** Comissão aprovada do mês, SEM dobra. É a base da conta. */
   comissao: number;
@@ -120,11 +176,17 @@ export interface Premiacao {
    */
   ajustesPagos: number;
 
+  /** A comissão das linhas marcadas como pagas em Registros. */
+  pagoNasLinhas: number;
+
   /** Só a parte paga pelo carimbo mensal da premiação. */
   pagoNaPremiacao: number;
 
   /** A premiação do mês está marcada como paga? */
   premiacaoPaga: boolean;
+
+  /** O carimbo é anterior ao valor gravado: lido como quitação do que faltava. */
+  carimboSemValor: boolean;
 
   /**
    * O que ainda sai: premiação − já pago.
@@ -133,6 +195,80 @@ export interface Premiacao {
    * devido. Zerar aqui esconderia justamente o caso que precisa de decisão.
    */
   falta: number;
+
+  /** Ver `SituacaoPremiacao`. */
+  situacao: SituacaoPremiacao;
+
+  /** Acordos do mês ainda sem avaliação — se aprovados, a premiação sobe. */
+  pendentes: { qtd: number; comissao: number };
+
+  /** Linhas pagas e depois desaprovadas: o dinheiro saiu, a comissão não conta. */
+  pagasDesaprovadas: { qtd: number; comissao: number };
+
+  /** O que conferir antes de pagar. Ver `alertasDaPremiacao`. */
+  alertas: AlertaPremiacao[];
+}
+
+/** Tolerância de meio centavo, a mesma do painel. */
+const MEIO_CENTAVO = 0.005;
+
+export function situacaoDaPremiacao(
+  l: Pick<Premiacao, 'falta' | 'premiacaoPaga'>,
+): SituacaoPremiacao {
+  if (l.falta > MEIO_CENTAVO) return l.premiacaoPaga ? 'diferenca' : 'a_pagar';
+  if (l.falta < -MEIO_CENTAVO) return 'pago_a_mais';
+  return 'quitada';
+}
+
+/** Nada mais a pagar (quitada, ou já saiu a mais). */
+export function premiacaoQuitada(l: Pick<Premiacao, 'situacao'>): boolean {
+  return l.situacao === 'quitada' || l.situacao === 'pago_a_mais';
+}
+
+const brl = (v: number) =>
+  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+/** O que a conferência aponta numa linha da premiação. */
+function alertasDaPremiacao(l: Omit<Premiacao, 'alertas'>): AlertaPremiacao[] {
+  const a: AlertaPremiacao[] = [];
+  if (l.situacao === 'diferenca') {
+    a.push({
+      tom: 'alerta',
+      texto: `Marcada como paga com ${brl(l.pagoNaPremiacao)}, mas a premiação cresceu depois: falta ${brl(l.falta)}.`,
+    });
+  }
+  if (l.situacao === 'pago_a_mais') {
+    a.push({
+      tom: 'alerta',
+      texto: `Saiu ${brl(-l.falta)} a mais que a premiação — acertar pelo saldo de divergência.`,
+    });
+  }
+  if (l.pagasDesaprovadas.qtd > 0) {
+    a.push({
+      tom: 'alerta',
+      texto: `${plural(l.pagasDesaprovadas.qtd, 'acordo pago e depois desaprovado', 'acordos pagos e depois desaprovados')}: ${brl(l.pagasDesaprovadas.comissao)} contam no já pago.`,
+    });
+  }
+  if (l.pendentes.qtd > 0) {
+    a.push({
+      tom: 'info',
+      texto: `${plural(l.pendentes.qtd, 'acordo pendente', 'acordos pendentes')}: aprovados, a premiação sobe até ${brl(l.pendentes.comissao * 2)}.`,
+    });
+  }
+  if (l.carimboSemValor) {
+    a.push({
+      tom: 'info',
+      texto: 'Pagamento antigo, sem valor gravado — lido como quitação do que faltava.',
+    });
+  }
+  if (Math.abs(l.ajustesPagos) >= MEIO_CENTAVO) {
+    a.push({
+      tom: 'info',
+      texto: `Acerto de divergência de ${l.ajustesPagos > 0 ? '+' : '−'}${brl(Math.abs(l.ajustesPagos))} pago junto, fora da premiação.`,
+    });
+  }
+  return a;
 }
 
 /**
@@ -193,26 +329,68 @@ export function premiacaoDoOperador(p: {
    * único significado que não inventa número nem reabre pagamento feito.
    */
   const premiacaoPaga = p.pagamentoMensal?.pago === true;
+  const carimboSemValor = premiacaoPaga && p.pagamentoMensal?.valorPago == null;
   const pagoNaPremiacao = premiacaoPaga
     ? centavos(p.pagamentoMensal?.valorPago
         ?? Math.max(premiacao - pagoNasLinhas, 0))
     : 0;
 
   const jaPago = centavos(pagoNasLinhas + pagoNaPremiacao);
+  const falta = centavos(premiacao - jaPago);
 
-  return {
+  const pendentesLinhas = doMes.filter(i => i.status === 'pendente');
+  const pagasDesaprovadasLinhas = pagas.filter(i => i.status === 'desaprovado');
+
+  const semAlertas: Omit<Premiacao, 'alertas'> = {
     operadorId: p.operadorId,
     nome: p.nome,
+    feitos: dobra.feitos,
+    metaAcordos: dobra.meta,
+    metaValor: dobra.metaValor,
+    recebidoMes: dobra.recebidoMes,
     comissao,
     dobrou: dobra.atingiu,
     bonus,
     premiacao,
     jaPago,
     ajustesPagos,
+    pagoNasLinhas,
     pagoNaPremiacao,
     premiacaoPaga,
-    falta: centavos(premiacao - jaPago),
+    carimboSemValor,
+    falta,
+    situacao: situacaoDaPremiacao({ falta, premiacaoPaga }),
+    pendentes: {
+      qtd: pendentesLinhas.length,
+      comissao: centavos(pendentesLinhas.reduce((s, i) => s + comissaoDe(i, p.pctPorSetor), 0)),
+    },
+    pagasDesaprovadas: {
+      qtd: pagasDesaprovadasLinhas.length,
+      comissao: centavos(pagasDesaprovadasLinhas.reduce((s, i) => s + comissaoDe(i, p.pctPorSetor), 0)),
+    },
   };
+  return { ...semAlertas, alertas: alertasDaPremiacao(semAlertas) };
+}
+
+/**
+ * Quem aparece num recorte: as pessoas com linha no mês dentro de `recorte`.
+ *
+ * Separado da conta de propósito — ver «Conferência» no cabeçalho. O recorte
+ * diz QUEM; a conta de cada um usa o mês inteiro dele.
+ */
+function pessoasDoRecorte(
+  recorte: readonly PixAutoAcordo[],
+  mes: MesRef,
+  nomePorOperador?: Record<string, string>,
+): Map<string, string> {
+  const ids = new Map<string, string>();
+  for (const i of recorte) {
+    if (!noMesPix(i.criado_em, mes)) continue;
+    if (!ids.has(i.operador_id)) {
+      ids.set(i.operador_id, nomePorOperador?.[i.operador_id] ?? i.operador_nome ?? '—');
+    }
+  }
+  return ids;
 }
 
 /**
@@ -239,7 +417,14 @@ export function premiacaoDoOperador(p: {
  * zerados obriga a rolar para achar o trabalho.
  */
 export function painelPremiacoes(p: {
+  /** TODAS as linhas carregadas: a conta de cada pessoa usa o mês inteiro dela. */
   itens: readonly PixAutoAcordo[];
+  /**
+   * As linhas do recorte da tela (setor, equipe, operador) — decidem só QUEM
+   * aparece. Omitido = `itens`. Nunca passe aqui a lista com filtro de status,
+   * pagamento ou período: ver «Conferência» no cabeçalho.
+   */
+  recorte?: readonly PixAutoAcordo[];
   pctPorSetor: Record<string, number>;
   mes: MesRef;
   nomePorOperador?: Record<string, string>;
@@ -249,13 +434,7 @@ export function painelPremiacoes(p: {
   /** Carimbo mensal por operador. Ausente = premiação ainda não paga. */
   pagamentoPorOperador?: Record<string, PagamentoMensalPremiacao>;
 }): Premiacao[] {
-  const ids = new Map<string, string>();
-  for (const i of p.itens) {
-    if (!noMesPix(i.criado_em, p.mes)) continue;
-    if (!ids.has(i.operador_id)) {
-      ids.set(i.operador_id, p.nomePorOperador?.[i.operador_id] ?? i.operador_nome ?? '—');
-    }
-  }
+  const ids = pessoasDoRecorte(p.recorte ?? p.itens, p.mes, p.nomePorOperador);
 
   return [...ids.entries()]
     .map(([operadorId, nome]) => premiacaoDoOperador({
@@ -270,20 +449,100 @@ export function painelPremiacoes(p: {
     .sort((a, b) => b.falta - a.falta || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
-/** O total do painel, para o cabeçalho não obrigar a somar de cabeça. */
+/**
+ * O total do painel, para o cabeçalho não obrigar a somar de cabeça.
+ *
+ * `falta` soma só o que FALTA: quem recebeu a mais não desconta da dívida com
+ * os outros. O que saiu a mais vem à parte, em `pagoAMais`. Por isso
+ * `premiacao − jaPago = falta − pagoAMais`, e não `falta`.
+ */
 export function totalDoPainel(linhas: readonly Premiacao[]): {
-  premiacao: number; jaPago: number; pagoNaPremiacao: number; ajustesPagos: number;
-  falta: number; bonus: number; comDobra: number;
+  premiacao: number; comissao: number; jaPago: number; pagoNasLinhas: number;
+  pagoNaPremiacao: number; ajustesPagos: number;
+  falta: number; pagoAMais: number; bonus: number; comDobra: number;
 } {
+  const soma = (f: (l: Premiacao) => number) => centavos(linhas.reduce((s, l) => s + f(l), 0));
   return {
-    premiacao: centavos(linhas.reduce((s, l) => s + l.premiacao, 0)),
-    jaPago:    centavos(linhas.reduce((s, l) => s + l.jaPago, 0)),
-    ajustesPagos: centavos(linhas.reduce((s, l) => s + l.ajustesPagos, 0)),
-    pagoNaPremiacao: centavos(linhas.reduce((s, l) => s + l.pagoNaPremiacao, 0)),
-    falta:     centavos(linhas.reduce((s, l) => s + l.falta, 0)),
-    bonus:     centavos(linhas.reduce((s, l) => s + l.bonus, 0)),
+    premiacao: soma(l => l.premiacao),
+    comissao:  soma(l => l.comissao),
+    jaPago:    soma(l => l.jaPago),
+    pagoNasLinhas: soma(l => l.pagoNasLinhas),
+    ajustesPagos: soma(l => l.ajustesPagos),
+    pagoNaPremiacao: soma(l => l.pagoNaPremiacao),
+    falta:     soma(l => Math.max(l.falta, 0)),
+    pagoAMais: soma(l => Math.max(-l.falta, 0)),
+    bonus:     soma(l => l.bonus),
     comDobra:  linhas.filter(l => l.dobrou).length,
   };
+}
+
+/** Uma linha do extrato de quem dobrou — o que o Excel usa para refazer a conta. */
+export interface AcordoDaPremiacao {
+  id: string;
+  operadorId: string;
+  nr: string;
+  criadoEm: string;
+  valor: number;
+  status: PixAutoAcordo['status'];
+  /** `comissaoDe`: % travado na aprovação, ou o valor fixo do setor. */
+  comissao: number;
+  /** Entra na comissão que dobra (aprovado). */
+  contaNaPremiacao: boolean;
+  pago: boolean;
+  pagoEm: string | null;
+  pagoPorNome: string | null;
+  /** Acerto de divergência carimbado no pagamento — fora da premiação. */
+  acerto: number;
+  extra: boolean;
+}
+
+/**
+ * O extrato do mês de UMA pessoa, linha a linha, na ordem em que entrou.
+ *
+ * As mesmas linhas de `premiacaoDoOperador`: a soma de `comissao` onde
+ * `contaNaPremiacao` é a comissão da dobra, e onde `pago` é o `pagoNasLinhas`.
+ */
+export function acordosDaPremiacao(
+  itens: readonly PixAutoAcordo[],
+  operadorId: string,
+  pctPorSetor: Record<string, number>,
+  mes: MesRef,
+): AcordoDaPremiacao[] {
+  return itens
+    .filter(i => i.operador_id === operadorId && noMesPix(i.criado_em, mes))
+    .sort((a, b) => a.criado_em.localeCompare(b.criado_em))
+    .map(i => ({
+      id: i.id,
+      operadorId: i.operador_id,
+      nr: i.nr_cliente,
+      criadoEm: i.criado_em,
+      valor: Number(i.valor) || 0,
+      status: i.status,
+      comissao: comissaoDe(i, pctPorSetor),
+      contaNaPremiacao: i.status === 'aprovado',
+      pago: i.pago,
+      pagoEm: i.pago_em,
+      pagoPorNome: i.pago_por_nome,
+      acerto: Number(i.ajuste_valor) || 0,
+      extra: i.extra,
+    }));
+}
+
+/**
+ * A prova da conta: refaz comissão e «pago nas linhas» pelo extrato e compara.
+ *
+ * São dois caminhos de código (`calcularDobraComissao` e o extrato) chegando
+ * ao mesmo número. É a mesma verificação que a coluna «Confere» do Excel faz
+ * com fórmula, para o arquivo e a tela dizerem a mesma coisa.
+ */
+export function confereComExtrato(
+  l: Pick<Premiacao, 'comissao' | 'pagoNasLinhas'>,
+  extrato: readonly AcordoDaPremiacao[],
+): boolean {
+  const comissao = centavos(extrato.filter(a => a.contaNaPremiacao).reduce((s, a) => s + a.comissao, 0));
+  const pago = centavos(extrato.filter(a => a.pago).reduce((s, a) => s + a.comissao, 0));
+  return Math.abs(comissao - l.comissao) < MEIO_CENTAVO
+      && Math.abs(pago - l.pagoNasLinhas) < MEIO_CENTAVO;
 }
 
 /** Quem ainda não dobrou, mas está perto — o que falta para cada um. */
@@ -299,6 +558,10 @@ export interface QuaseDobra {
   pctAcordos: number;
   metaDefinida: boolean;
   metaOk: boolean;
+  /** Meta de recebimento do mês. `null` = não definida. */
+  metaValor: number | null;
+  /** Recebido no mês. `null` = não carregou. */
+  recebidoMes: number | null;
   faltaMeta: number;
   pctMeta: number;
   requisitosOk: number;
@@ -321,19 +584,15 @@ export interface QuaseDobra {
  */
 export function pertoDeDobrar(p: {
   itens: readonly PixAutoAcordo[];
+  /** Quem aparece — ver `painelPremiacoes`. Omitido = `itens`. */
+  recorte?: readonly PixAutoAcordo[];
   pctPorSetor: Record<string, number>;
   mes: MesRef;
   nomePorOperador?: Record<string, string>;
   metaPorOperador?: Record<string, MetaRecebimentoDobra>;
   metaPorSetor?: Record<string, number>;
 }): QuaseDobra[] {
-  const ids = new Map<string, string>();
-  for (const i of p.itens) {
-    if (!noMesPix(i.criado_em, p.mes)) continue;
-    if (!ids.has(i.operador_id)) {
-      ids.set(i.operador_id, p.nomePorOperador?.[i.operador_id] ?? i.operador_nome ?? '—');
-    }
-  }
+  const ids = pessoasDoRecorte(p.recorte ?? p.itens, p.mes, p.nomePorOperador);
 
   return [...ids.entries()]
     .map(([operadorId, nome]) => {
@@ -347,6 +606,7 @@ export function pertoDeDobrar(p: {
         feitos: d.feitos, meta: d.meta, faltamAcordos: d.faltam,
         acordosOk: d.acordosOk, pctAcordos: d.pctAcordos,
         metaDefinida: d.metaDefinida, metaOk: d.metaOk,
+        metaValor: d.metaValor, recebidoMes: d.recebidoMes,
         faltaMeta: centavos(d.faltaMeta), pctMeta: d.pctMeta,
         requisitosOk: d.requisitosOk,
         dobrou: d.atingiu,

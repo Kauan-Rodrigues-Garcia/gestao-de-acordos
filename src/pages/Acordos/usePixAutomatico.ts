@@ -83,7 +83,7 @@ import {
   type PixAutoStatus, type PixAutoMeta, type PixAutoSaldo, type PixPremiacaoPagamento,
 } from '@/services/pix_automatico.service';
 import { SUB_ABAS_PIX, type SubAbaPix } from './subAbasPix';
-import { painelPremiacoes, totalDoPainel } from './pixPremiacao';
+import { painelPremiacoes, premiacaoQuitada, totalDoPainel } from './pixPremiacao';
 import { useSubAbaUso } from '@/providers/RastreioUsoProvider';
 import { reconciliarLista, reconciliarMapa } from '@/lib/dadosVivos';
 import { chaveDeCache, gravarInstantaneo, valorInstantaneo } from '@/lib/cacheInstantaneo';
@@ -1449,6 +1449,26 @@ export function usePixAutomatico() {
    */
   const divergenciasAbertas = pedidosNr.length + acordosSemPix.length;
 
+  /**
+   * QUEM entra na premiação: o recorte de setor, equipe e operador da barra,
+   * no mês — e só isso.
+   *
+   * Não é `visiveis`. Status, pagamento, período e busca são filtros da LISTA
+   * de Registros, e a premiação é a conta do mês inteiro da pessoa: com
+   * «Pendentes» filtrado em Registros, a aba de Premiação zerava a comissão de
+   * todo mundo (30/11/2026). A conta em si roda sobre `itens`, a mesma base do
+   * card «Comissão dobrada» que o operador vê.
+   */
+  const recortePremiacao = useMemo(
+    () => filtrarItensPix(
+      itens,
+      { operadorId: filtroOperador, equipeId: filtroEquipe, setorId: setorEscopo ?? setorFoco, mes },
+      { porEquipe: operadorEquipe, porSetor: operadorSetor, setoresDaPessoa },
+    ),
+    [itens, filtroOperador, filtroEquipe, setorEscopo, setorFoco, mes,
+     operadorEquipe, operadorSetor, setoresDaPessoa],
+  );
+
   /** O resumo da premiação para o rótulo da aba — a mesma conta do painel. */
   const resumoPremiacao = useMemo(() => {
     if (!podeVerDeOutros) return null;
@@ -1460,15 +1480,17 @@ export function usePixAutomatico() {
       };
     }
     const linhas = painelPremiacoes({
-      itens: visiveis, pctPorSetor, mes, metaPorOperador, metaPorSetor,
+      itens, recorte: recortePremiacao, pctPorSetor, mes, metaPorOperador, metaPorSetor,
       pagamentoPorOperador: carimbos,
     });
     return {
       pessoas: linhas.length,
-      aPagar: linhas.filter(l => l.falta >= 0.005).length,
+      // A mesma régua do recorte «A pagar» do painel — inclui a diferença
+      // de quem já foi marcado como pago e teve a premiação aumentada.
+      aPagar: linhas.filter(l => !premiacaoQuitada(l)).length,
       falta: totalDoPainel(linhas).falta,
     };
-  }, [podeVerDeOutros, pagamentosPremiacao, visiveis, pctPorSetor, mes, metaPorOperador, metaPorSetor]);
+  }, [podeVerDeOutros, pagamentosPremiacao, itens, recortePremiacao, pctPorSetor, mes, metaPorOperador, metaPorSetor]);
 
   return {
     perfil, empresa, temPermissao, podeAprovar,
@@ -1496,6 +1518,7 @@ export function usePixAutomatico() {
     bonusMeta, metaPorSetor, dobra, abasRanking, pedidosDoFoco,
     fotoPorOperador, nomePorSetor, resumoPorSetor, pedidosSemSetor, blocosMetaPix,
     selecionados, setSelecionados, quemExclui, divergenciasAbertas, resumoPremiacao,
+    recortePremiacao, operadorSetor, nomePorOperador,
   };
 }
 
