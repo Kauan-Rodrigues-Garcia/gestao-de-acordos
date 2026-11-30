@@ -46,7 +46,12 @@ export type CampoOpcao = Condicao & (
   /** Um dia, «YYYY-MM-DD». */
   | { chave: string; rotulo: string; tipo: 'data'; padrao: string }
   /** A cena livre inteira (`livre/cena.ts`), montada no estúdio. */
-  | { chave: string; rotulo: string; tipo: 'cena'; padrao: null });
+  | { chave: string; rotulo: string; tipo: 'cena'; padrao: null }
+  /**
+   * O valor de partida e os lançamentos da «Contagem manual» (`regressiva.ts`).
+   * Vão para a TV na hora, sem «Publicar»: é o líder dando baixa, não edição.
+   */
+  | { chave: string; rotulo: string; tipo: 'lancamentos'; padrao: null });
 
 /**
  * Imagem e vídeo menores que a tela (16/11/2026): em volta aparece o fundo do
@@ -97,6 +102,19 @@ export const TEMPLATES: Template[] = [
     nome: 'Contagem regressiva',
     descricao: 'Quanto falta para a meta, em número gigante. Diminui a cada relatório que entra.',
     campos: [TITULO('Faltam para a meta'), MOSTRAR_META],
+  },
+  {
+    // 30/11/2026: a regressiva em que o número é do líder. Ele põe o valor de
+    // partida e vai lançando o que sai; a TV desce na hora. Ver `regressiva.ts`.
+    id: 'regressiva', categoria: 'meta',
+    nome: 'Contagem manual',
+    descricao: 'Você põe o valor de partida (ex.: R$ 60.000,00) e vai lançando o que sai (−R$ 5.000,00). A TV desce na hora.',
+    campos: [
+      TITULO('Faltam'),
+      { chave: 'lancamentos', rotulo: 'Valores', tipo: 'lancamentos', padrao: null },
+      { chave: 'mostrar_inicial', rotulo: 'Mostrar o valor de partida e quanto já saiu', tipo: 'liga', padrao: true },
+      { chave: 'mostrar_historico', rotulo: 'Mostrar os últimos lançamentos', tipo: 'liga', padrao: true },
+    ],
   },
   {
     id: 'barra', categoria: 'meta',
@@ -329,6 +347,9 @@ export function opcao<T extends string | number | boolean | null | string[]>(
       return (typeof bruto === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(bruto) ? bruto : campo.padrao) as T;
     case 'cena':
       // Quem lê é `cenaValida`, que saneia o objeto inteiro.
+      return (bruto ?? null) as T;
+    case 'lancamentos':
+      // Quem lê é `estadoRegressiva`, que saneia a lista e o valor de partida.
       return (bruto ?? null) as T;
   }
 }

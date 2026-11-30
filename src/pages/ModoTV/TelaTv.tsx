@@ -27,6 +27,7 @@ import { Destaque } from './destaque/Destaque';
 import { CenaLivre } from './livre/CenaLivre';
 import { cenaValida } from './livre/cena';
 import { TelaDesafioCobrancaTv } from '@/components/DesafioCobranca/DesafioCobrancaTv';
+import { estadoRegressiva, type Lancamento } from './regressiva';
 
 export const LARGURA = 1920;
 export const ALTURA = 1080;
@@ -302,6 +303,110 @@ function Contagem({ v, tela, c }: { v: VisaoTv; tela: TelaDoPainel; c: Cores }) 
         {!mostrarMeta && <span><b style={{ color: c.texto }}><Percentual fracao={v.fracao} /></b> do caminho</span>}
         <span><b style={{ color: c.destaque }}>{v.diasRestantes}</b> {v.diasRestantes === 1 ? 'dia útil' : 'dias úteis'} pela frente</span>
       </div>
+    </div>
+  );
+}
+
+// ── Contagem manual ──────────────────────────────────────────────────────────
+
+/** «−R$ 5.000,00» / «+R$ 1.000,00»: o sinal é o que importa na parede. */
+const moedaComSinal = (v: number) => `${v < 0 ? '−' : '+'}${moedaTv(Math.abs(v))}`;
+
+/** «14:32», ou «28/11 14:32» quando não foi hoje. */
+function horaDoLancamento(em: string): string {
+  const d = new Date(em);
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? hora
+    : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hora}`;
+}
+
+function SeloLancamento({ l, c, grande }: { l: Lancamento; c: Cores; grande?: boolean }) {
+  const cor = l.valor < 0 ? c.ok : c.alerta;
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'baseline', gap: grande ? 18 : 12, whiteSpace: 'nowrap',
+      padding: grande ? '14px 34px' : '8px 22px', borderRadius: 999,
+      background: c.fundo2, border: `${grande ? 3 : 2}px solid ${grande ? cor : c.linha}`,
+      fontSize: grande ? 48 : 30, color: c.suave,
+    }}>
+      <b style={{ color: cor, fontWeight: 800 }}>{moedaComSinal(l.valor)}</b>
+      {l.nota && <span style={{ color: c.texto, maxWidth: grande ? 640 : 300, overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.nota}</span>}
+      <span style={{ fontSize: grande ? 34 : 24 }}>{horaDoLancamento(l.em)}</span>
+    </span>
+  );
+}
+
+/**
+ * O número é do líder (`regressiva.ts`): o valor de partida menos o que ele
+ * lançou. O total desce no mesmo compasso das outras telas (`Moeda`), e o
+ * lançamento novo entra com um salto — a sala vê que acabou de sair dinheiro.
+ */
+function Regressiva({ tela, c }: { tela: TelaDoPainel; c: Cores }) {
+  const e = estadoRegressiva(tela);
+  const mostrarInicial = opcao<boolean>(tela, 'mostrar_inicial');
+  const mostrarHistorico = opcao<boolean>(tela, 'mostrar_historico');
+  const selo = useRef<HTMLDivElement>(null);
+  // `undefined` = ainda não desenhou: o lançamento que já existia não pula.
+  const visto = useRef<string | null | undefined>(undefined);
+  const ultimoId = e.ultimo?.id ?? null;
+
+  useEffect(() => {
+    const antes = visto.current;
+    visto.current = ultimoId;
+    if (antes === undefined || !ultimoId || ultimoId === antes) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    selo.current?.animate(
+      [
+        { opacity: 0, transform: 'translateY(-60px) scale(1.5)' },
+        { opacity: 1, transform: 'translateY(0) scale(1.12)', offset: 0.55 },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 1400, easing: 'cubic-bezier(.2, .9, .3, 1)' },
+    );
+  }, [ultimoId]);
+
+  if (e.inicial == null) {
+    return <Aviso texto="Falta o valor de partida. Coloque na montagem do painel, em «Valores»." c={c} />;
+  }
+
+  const anteriores = e.lancamentos.slice(0, -1).slice(-4).reverse();
+
+  if (e.zerou) {
+    return (
+      <div style={centro}>
+        <div style={{ fontSize: 60, fontWeight: 700, color: c.ok, letterSpacing: 6 }}>ZERAMOS!</div>
+        <Moeda v={e.abatido} caber={1600} style={{ fontSize: 210, fontWeight: 800, lineHeight: 1, margin: '20px 0 28px', letterSpacing: -4, color: c.ok }} />
+        <div style={{ fontSize: 44, color: c.suave }}>
+          {mostrarInicial ? <>de {moedaTv(e.inicial)}</> : 'Tudo baixado'}
+          {e.atual < 0 && <> · <b style={{ color: c.texto }}>{moedaTv(-e.atual)}</b> além</>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={centro}>
+      <Titulo texto={opcao<string>(tela, 'titulo')} c={c} />
+      <Moeda v={e.atual} bomQuando="desce" caber={1600} style={{ fontSize: 250, fontWeight: 800, lineHeight: 1, letterSpacing: -6 }} />
+      <div ref={selo} style={{ marginTop: 40, minHeight: 84 }}>
+        {e.ultimo && <SeloLancamento l={e.ultimo} c={c} grande />}
+      </div>
+      <div style={{ width: 1200, margin: '36px 0 30px' }}>
+        <Barra fracao={e.fracao} c={c} altura={18} />
+      </div>
+      {mostrarInicial && (
+        <div style={{ display: 'flex', gap: 72, fontSize: 38, color: c.suave }}>
+          <span>Partida <b style={{ color: c.texto }}>{moedaTv(e.inicial)}</b></span>
+          <span>Já saiu <b style={{ color: c.texto }}><Moeda v={Math.max(0, e.abatido)} /></b></span>
+          <span><b style={{ color: c.destaque }}><Percentual fracao={e.fracao} /></b> do caminho</span>
+        </div>
+      )}
+      {mostrarHistorico && anteriores.length > 0 && (
+        <div style={{ display: 'flex', gap: 16, marginTop: 34, flexWrap: 'nowrap', overflow: 'hidden', maxWidth: 1680, justifyContent: 'center' }}>
+          {anteriores.map(l => <SeloLancamento key={l.id} l={l} c={c} />)}
+        </div>
+      )}
     </div>
   );
 }
@@ -1149,6 +1254,8 @@ export function TelaTv({ tela, tema, visao, midiaUrl, posicao, atualizadoEm, mes
   else if (tela.template === 'video') corpo = <Video tela={tela} c={c} url={midiaUrl} parada={parada} semSom={semSom} />;
   else if (tela.template === 'recado') corpo = <Recado tela={tela} c={c} />;
   else if (tela.template === 'desafio_cobranca') corpo = <TelaDesafioCobrancaTv />;
+  // Os números são do líder: não espera o pacote do relatório.
+  else if (tela.template === 'regressiva') corpo = <Regressiva tela={tela} c={c} />;
   else if (!visao) corpo = <Aviso texto="Carregando os números…" c={c} />;
   else {
     const P = { v: visao, tela, c };
@@ -1167,7 +1274,7 @@ export function TelaTv({ tela, tema, visao, midiaUrl, posicao, atualizadoEm, mes
       {!ehMidia && (
         <div style={{ position: 'absolute', top: 64, left: 120, right: 120, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: 34, fontWeight: 700, color: c.suave, letterSpacing: 3, textTransform: 'uppercase' }}>
-            {visao?.alvoNome}{nomeMes ? ` · ${nomeMes}` : ''}
+            {[visao?.alvoNome, nomeMes].filter(Boolean).join(' · ')}
           </span>
           <Relogio c={c} />
         </div>
@@ -1186,8 +1293,9 @@ export function TelaTv({ tela, tema, visao, midiaUrl, posicao, atualizadoEm, mes
           </div>
           <span>
             {/* A quitação é o recebido no mês dos acordos quitados, que não tem H.O. */}
-            {visao?.unidade === 'ho' && tela.template !== 'quitacao' ? 'Valores em H.O. · ' : ''}
-            {atualizadoEm ? `Atualizado às ${new Date(atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}
+            {visao?.unidade === 'ho' && tela.template !== 'quitacao' && tela.template !== 'regressiva' ? 'Valores em H.O. · ' : ''}
+            {/* Na contagem manual, a hora é a do lançamento (no selo), não a do relatório. */}
+            {atualizadoEm && tela.template !== 'regressiva' ? `Atualizado às ${new Date(atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}
           </span>
         </div>
       )}

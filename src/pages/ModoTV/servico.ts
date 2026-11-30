@@ -111,6 +111,33 @@ export async function fixarTela(painelId: string, telaId: string | null): Promis
   if (error) throw new Error(mensagemAmigavel(error));
 }
 
+/**
+ * Muda as opções de UMA tela já publicada e manda para a TV na hora, sem
+ * passar pelo rascunho (a «Contagem manual», 30/11/2026).
+ *
+ * Lê as telas do banco antes e aplica a mudança sobre elas: o rascunho de quem
+ * está editando não vai junto, e o lançamento de outro líder, feito no meio
+ * tempo, não se perde. Devolve as opções como ficaram gravadas.
+ */
+export async function mudarOpcoesPublicadas(
+  painelId: string, telaId: string,
+  mudar: (opcoes: Record<string, unknown>) => Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const { data, error } = await db('tv_paineis').select('telas').eq('id', painelId).single();
+  if (error) throw new Error(mensagemAmigavel(error));
+  const bruto = (data as { telas?: unknown } | null)?.telas;
+  const telas = Array.isArray(bruto) ? bruto as Record<string, unknown>[] : [];
+  const i = telas.findIndex(t => t && t.id === telaId);
+  if (i < 0) throw new Error('Esta tela não está publicada. Publique o painel primeiro.');
+  const atuais = telas[i].opcoes && typeof telas[i].opcoes === 'object' ? telas[i].opcoes as Record<string, unknown> : {};
+  const novas = mudar(atuais);
+  const { error: e2 } = await db('tv_paineis')
+    .update({ telas: telas.map((t, j) => (j === i ? { ...t, opcoes: novas } : t)) })
+    .eq('id', painelId);
+  if (e2) throw new Error(mensagemAmigavel(e2));
+  return novas;
+}
+
 export async function excluirPainel(id: string): Promise<void> {
   const { error } = await db('tv_paineis').delete().eq('id', id);
   if (error) throw new Error(mensagemAmigavel(error));

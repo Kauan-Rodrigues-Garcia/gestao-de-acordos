@@ -44,8 +44,10 @@ import { numerosDemo } from './demo';
 import { montarVisao } from './numeros';
 import { Estudio } from './livre/Estudio';
 import {
-  conectarTv, desconectarTv, enviarMidia, excluirPainel, fixarTela, previa, salvarPainel,
+  conectarTv, desconectarTv, enviarMidia, excluirPainel, fixarTela, mudarOpcoesPublicadas, previa, salvarPainel,
 } from './servico';
+import { RegressivaValores } from './RegressivaValores';
+import { AMOSTRA_REGRESSIVA, type MudancaRegressiva } from './regressiva';
 import { estadoDaTv, horaCurta, rotuloAlvo, situacaoDoPainel, type EstadoTv } from './apoio';
 import { diferencaDoServidor, telaNoInstante } from './relogio';
 import { baixarAtalhoDaTv } from './telaCheia';
@@ -190,6 +192,30 @@ export function Editor({ painel, alvo, conexoes, aoMudar, aoMudarConexoes }: {
       toast.error(e instanceof Error ? e.message : 'Não deu para publicar.');
     } finally {
       setSalvando(false);
+    }
+  };
+
+  /**
+   * Os números da «Contagem manual». Tela publicada: vai para a TV na hora,
+   * aplicada sobre a versão do banco, e o rascunho pega o que ficou gravado
+   * (com o lançamento de outro líder, se houve). Tela nova: só o rascunho.
+   */
+  const mudarRegressiva = async (telaId: string, m: MudancaRegressiva): Promise<boolean> => {
+    if (!publicadas.has(telaId)) {
+      mudarTelaPorId(telaId, t => ({ ...t, opcoes: m(t.opcoes) }));
+      return true;
+    }
+    try {
+      const salvas = await mudarOpcoesPublicadas(painel.id, telaId, m);
+      mudarTelaPorId(telaId, t => ({
+        ...t, opcoes: { ...t.opcoes, valor_inicial: salvas.valor_inicial, lancamentos: salvas.lancamentos },
+      }));
+      await aoMudar();
+      acompanharTv();
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não deu para mandar para a TV.');
+      return false;
     }
   };
 
@@ -434,6 +460,9 @@ export function Editor({ painel, alvo, conexoes, aoMudar, aoMudarConexoes }: {
                       Monte a tela do seu jeito. «Aplicar» traz para cá; a TV recebe quando você publicar.
                     </p>
                   </div>
+                ) : campo.tipo === 'lancamentos' ? (
+                  <RegressivaValores key={`${campo.chave}-${telaSel.id}`} tela={telaSel} publicada={publicadas.has(telaSel.id)}
+                    aoMudar={m => mudarRegressiva(telaSel.id, m)} />
                 ) : (
                   <CampoDaTela key={campo.chave} campo={campo} tela={telaSel} painelId={painel.id}
                     aoMudar={v => mudarOpcao(sel, { [campo.chave]: v })}
@@ -1017,6 +1046,9 @@ function CampoDaTela({ campo, tela, painelId, aoMudar, aoEnviarVideo, equipes = 
     case 'cena':
       // O estúdio abre pelo botão do painel de opções (`Editor`).
       return null;
+    case 'lancamentos':
+      // Desenhado por `RegressivaValores`, direto no `Editor`.
+      return null;
   }
 }
 
@@ -1047,7 +1079,7 @@ function Galeria({ aberto, tema, numeros, aoFechar, aoEscolher }: {
                 <button key={t.id} onClick={() => aoEscolher(t.id)}
                   className="text-left rounded-xl border overflow-hidden hover:ring-2 hover:ring-primary transition-shadow">
                   <Rodizio
-                    painel={{ id: `amostra-${t.id}`, nome: '', tema, unidade: 'bruto', segundos_por_tela: 20, tela_fixa: null, telas: [{ id: t.id, template: t.id, opcoes: {} }] }}
+                    painel={{ id: `amostra-${t.id}`, nome: '', tema, unidade: 'bruto', segundos_por_tela: 20, tela_fixa: null, telas: [{ id: t.id, template: t.id, opcoes: t.id === 'regressiva' ? AMOSTRA_REGRESSIVA : {} }] }}
                     numeros={amostra}
                     parado
                     style={{ width: '100%', aspectRatio: '16 / 9' }}

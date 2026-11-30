@@ -11,7 +11,7 @@ export type TemaId = 'noite' | 'grafite' | 'oceano' | 'floresta' | 'vinho' | 'cl
 export type Unidade = 'ho' | 'bruto';
 
 export type TemplateId =
-  | 'contagem' | 'barra' | 'anel' | 'hoje' | 'ritmo' | 'placar' | 'grafico'
+  | 'contagem' | 'regressiva' | 'barra' | 'anel' | 'hoje' | 'ritmo' | 'placar' | 'grafico'
   | 'podio' | 'lista' | 'equipes' | 'destaque' | 'quitacao' | 'desafio_cobranca'
   | 'imagem' | 'video' | 'recado' | 'livre';
 
