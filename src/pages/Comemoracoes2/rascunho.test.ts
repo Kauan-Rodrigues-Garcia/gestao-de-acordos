@@ -76,6 +76,38 @@ describe('contarPlateia', () => {
   it('pessoa sem setor ainda conta ela mesma', () => {
     expect(contarPlateia({ ...base, escolhidos: [pessoa('caio')] }, pessoas, equipes)).toBe(1);
   });
+
+  /**
+   * Setor alternativo (30/11/2026): «dig» não tem ninguém de cadastro; a
+   * equipe «dig-rec» tem ana e bia de clone, «dig-ati» tem edu.
+   */
+  describe('com clones', () => {
+    const equipesDig = [...equipes, { id: 'dig-rec', setor_id: 'dig' }, { id: 'dig-ati', setor_id: 'dig' }];
+    const clones = [
+      { operador_id: 'ana', equipe_id: 'dig-rec' },
+      { operador_id: 'bia', equipe_id: 'dig-rec' },
+      { operador_id: 'edu', equipe_id: 'dig-ati' },
+      { operador_id: 'saiu', equipe_id: 'dig-ati' },   // desligado: fora de `pessoas`
+    ];
+
+    it('equipe do alternativo = o setor alternativo inteiro, contando os clones', () => {
+      expect(contarPlateia({ ...base, alvoTipo: 'equipe', equipeId: 'dig-rec' }, pessoas, equipesDig, clones)).toBe(3);
+    });
+
+    it('equipe do alternativo com «só a equipe» = os clones daquela equipe', () => {
+      expect(contarPlateia({ ...base, alvoTipo: 'equipe', equipeId: 'dig-rec', somenteEquipe: true }, pessoas, equipesDig, clones)).toBe(2);
+    });
+
+    it('equipe de origem soma quem é clone nela', () => {
+      expect(contarPlateia({ ...base, alvoTipo: 'equipe', equipeId: 'gama', somenteEquipe: true }, pessoas, equipesDig, [
+        { operador_id: 'joao', equipe_id: 'gama' },
+      ])).toBe(2);
+    });
+
+    it('sem clones, nada muda', () => {
+      expect(contarPlateia({ ...base, alvoTipo: 'equipe', equipeId: 'alfa' }, pessoas, equipesDig)).toBe(3);
+    });
+  });
 });
 
 describe('rascunhoDeComemoracao (Duplicar)', () => {

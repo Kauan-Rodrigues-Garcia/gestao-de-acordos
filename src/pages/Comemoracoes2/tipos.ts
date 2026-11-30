@@ -14,7 +14,8 @@ export interface PessoaEstudio extends PessoaComemoracao {
 export interface DadosEstudio {
   pessoas:  PessoaEstudio[];
   equipes:  { id: string; nome: string; setor_id: string | null }[];
-  setores:  { id: string; nome: string }[];
+  /** `alternativo` = setor feito de clones (Marília Digital, Treinamento). */
+  setores:  { id: string; nome: string; alternativo?: boolean | null }[];
   clones:   CloneVinculo[];
   /** Músicas da empresa. null = biblioteca indisponível neste banco. */
   musicas:  MidiaComemoracao[] | null;

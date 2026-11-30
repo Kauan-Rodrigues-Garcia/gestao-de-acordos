@@ -15,7 +15,7 @@ import { reconciliarLista, iguaisProfundo } from '@/lib/dadosVivos';
 import {
   buscarComemoracoes, buscarParabens, parabenizar, finalizarComemoracao,
   buscarMinhasEquipes,
-  type Comemoracao, type ParabensComemoracao,
+  type Comemoracao, type ParabensComemoracao, type MinhasEquipes,
 } from '@/services/comemoracoes.service';
 import { sortearFrase } from '@/pages/Comemoracoes/frases';
 import {
@@ -103,30 +103,31 @@ export function useComemoracoes(
 // ── Minhas equipes ───────────────────────────────────────────────────────────
 
 /**
- * As equipes a que pertenço, incluindo aquelas em que sou clone.
+ * As equipes a que pertenço, incluindo aquelas em que sou clone, e os setores
+ * dessas equipes clonadas (plateia do setor alternativo — ver `escopo.ts`).
  *
- * Uma consulta por sessão, e só para cruzar com `equipes_alvo`. Começa com a
- * equipe do perfil já preenchida: enquanto os clones não chegam, o caso comum
- * (quem não é clone de ninguém) já está certo e a comemoração não pisca.
+ * Uma consulta por sessão. Começa com a equipe do perfil já preenchida:
+ * enquanto os clones não chegam, o caso comum (quem não é clone de ninguém) já
+ * está certo e a comemoração não pisca.
  */
 export function useMinhasEquipes(
   usuarioId: string | null,
   equipeDoPerfil: string | null,
-): string[] {
-  const [equipes, setEquipes] = useState<string[]>(
-    () => (equipeDoPerfil ? [equipeDoPerfil] : []),
+): MinhasEquipes {
+  const [minhas, setMinhas] = useState<MinhasEquipes>(
+    () => ({ equipes: equipeDoPerfil ? [equipeDoPerfil] : [], setoresClone: [] }),
   );
 
   useEffect(() => {
     let ativo = true;
     void (async () => {
       const lista = await buscarMinhasEquipes(usuarioId, equipeDoPerfil);
-      if (ativo) setEquipes(lista);
+      if (ativo) setMinhas(lista);
     })();
     return () => { ativo = false; };
   }, [usuarioId, equipeDoPerfil]);
 
-  return equipes;
+  return minhas;
 }
 
 // ── Qual está no ar ──────────────────────────────────────────────────────────
@@ -143,10 +144,13 @@ export function useComemoracaoNoAr(params: {
   meuUsuarioId:   string | null;
   /** Para as comemorações estreitadas por equipe (20260810a). */
   minhasEquipes?: readonly string[];
+  /** Setores onde sou clone — plateia do setor alternativo (`escopo.ts`). */
+  setoresClone?:  readonly string[];
   agoraCorrigido: () => number;
 }) {
   const { comemoracoes, meuSetorId, meuUsuarioId, agoraCorrigido } = params;
   const minhasEquipes = params.minhasEquipes ?? VAZIO;
+  const setoresClone  = params.setoresClone ?? VAZIO;
 
   const [atual, setAtual] = useState<Comemoracao | null>(null);
   /**
@@ -173,9 +177,9 @@ export function useComemoracaoNoAr(params: {
   // setor — ver `escopo.ts`.
   const minhas = useMemo(
     () => comemoracoes.filter(
-      (c) => !estaEncerrada(c) && deveExplodir(c, meuSetorId, meuUsuarioId, minhasEquipes),
+      (c) => !estaEncerrada(c) && deveExplodir(c, meuSetorId, meuUsuarioId, minhasEquipes, setoresClone),
     ),
-    [comemoracoes, meuSetorId, meuUsuarioId, minhasEquipes],
+    [comemoracoes, meuSetorId, meuUsuarioId, minhasEquipes, setoresClone],
   );
 
   useEffect(() => {

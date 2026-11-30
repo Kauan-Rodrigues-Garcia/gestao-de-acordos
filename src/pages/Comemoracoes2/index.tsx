@@ -77,7 +77,7 @@ export default function Comemoracoes2() {
           .select('id, nome, foto_url, setor_id, equipe_id, ativo, situacao, arquivado')
           .eq('empresa_id', empresaId).order('nome'),
         supabase.from('equipes').select('id, nome, setor_id').eq('empresa_id', empresaId).order('nome'),
-        supabase.from('setores').select('id, nome').eq('ativo', true).order('nome'),
+        supabase.from('setores').select('id, nome, alternativo').eq('ativo', true).order('nome'),
         supabase.from('equipe_operadores_clones').select('operador_id, equipe_id').eq('empresa_id', empresaId),
         listarMidias(empresaId),
       ]);

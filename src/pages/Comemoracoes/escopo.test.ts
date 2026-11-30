@@ -140,3 +140,37 @@ describe('exibir apenas para a equipe (20260810a)', () => {
     )).toBe(true);
   });
 });
+
+/**
+ * Setor alternativo (30/11/2026): o Marília Digital é feito de clones — o
+ * cadastro deles é Play 5, Play Mix Marília, Play Night. A festa do Digital
+ * tem que chegar a eles.
+ */
+describe('deveExplodir — clone é plateia do setor onde é clone', () => {
+  const DIGITAL = 's-digital';
+  const PLAY5   = 's-play5';
+  const OUTRO   = 'u-outro';
+
+  it('clone no Digital vê a festa do Digital, mesmo com cadastro no Play 5', () => {
+    expect(deveExplodir({ criado_por: OUTRO, setores_alvo: [DIGITAL] }, PLAY5, EU, [], [DIGITAL])).toBe(true);
+  });
+
+  it('continua vendo a festa do setor do cadastro', () => {
+    expect(deveExplodir({ criado_por: OUTRO, setores_alvo: [PLAY5] }, PLAY5, EU, [], [DIGITAL])).toBe(true);
+  });
+
+  it('quem não é clone no Digital não vê a festa do Digital', () => {
+    expect(deveExplodir({ criado_por: OUTRO, setores_alvo: [DIGITAL] }, PLAY5, EU, [], [])).toBe(false);
+  });
+
+  it('clone sem setor de cadastro ainda vê pelo setor do clone', () => {
+    expect(deveExplodir({ criado_por: OUTRO, setores_alvo: [DIGITAL] }, null, EU, [], [DIGITAL])).toBe(true);
+  });
+
+  it('recorte por equipe continua mandando: setor do clone não fura o «só a equipe vê»', () => {
+    expect(deveExplodir(
+      { criado_por: OUTRO, setores_alvo: [DIGITAL], equipes_alvo: ['eq-outra'] },
+      PLAY5, EU, ['eq-minha'], [DIGITAL],
+    )).toBe(false);
+  });
+});

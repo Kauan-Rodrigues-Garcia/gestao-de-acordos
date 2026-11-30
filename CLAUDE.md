@@ -71,6 +71,23 @@ Na prática:
   (conciliação, metas, Analítico). Isso é onde o dado mora, não qual regra se
   aplica.
 
+## Regra de negócio: clones e setor alternativo
+
+Decisão do Cleber, 30/11/2026. Clone é recurso válido e em uso, e todo código
+novo tem que funcionar com ele.
+
+- Clone (`equipe_operadores_clones`) é a pessoa trabalhando numa segunda equipe
+  sem sair do cadastro (`perfis.setor_id`/`equipe_id`). Só existe na BookPlay; na
+  PaguePlay o mecanismo é o fantasma de transferência.
+- Setor alternativo (`setores.alternativo`, ex.: Marília Digital, Treinamento) é
+  feito quase só de clones. Quem pergunta «quem é do setor X?» para mostrar ou
+  avisar algo precisa somar **cadastro + clones** (`setoresDoOperador` no front);
+  olhar só `perfis.setor_id` deixa o alternativo vazio.
+- O dinheiro continua sendo do setor de origem: o alternativo só replica
+  (seção 4.1 e 5.3 de `docs/REGRAS-DE-NEGOCIO.md`).
+- Equipes podem ter o mesmo nome em setores diferentes: em qualquer seletor de
+  equipe, mostre o setor junto.
+
 ## Migrations
 
 O histórico em `supabase_migrations.schema_migrations` está **defasado** em

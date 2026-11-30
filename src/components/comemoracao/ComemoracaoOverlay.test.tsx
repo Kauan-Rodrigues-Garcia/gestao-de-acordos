@@ -53,7 +53,7 @@ vi.mock('@/services/comemoracoes.service', () => ({
   // Migration 20260810a: as equipes de quem está vendo, para as comemorações
   // estreitadas. Aqui ninguém é clone, então basta a do perfil.
   buscarMinhasEquipes: (_id: string | null, doPerfil: string | null) =>
-    Promise.resolve(doPerfil ? [doPerfil] : []),
+    Promise.resolve({ equipes: doPerfil ? [doPerfil] : [], setoresClone: [] }),
   buscarNomeDoAlvo: () => Promise.resolve('Águias'),
 }));
 

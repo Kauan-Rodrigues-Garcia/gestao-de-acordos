@@ -325,12 +325,27 @@ export async function buscarNomeDoAlvo(tipo: 'equipe' | 'setor', id: string): Pr
   }, { guardarSe: (nome) => !!nome });
 }
 
+/** Onde eu trabalho além do cadastro — ver `buscarMinhasEquipes`. */
+export interface MinhasEquipes {
+  /** A equipe do perfil mais aquelas em que sou clone. */
+  equipes: string[];
+  /** Os setores das equipes em que sou clone (sem o setor do cadastro). */
+  setoresClone: string[];
+}
+
 /**
- * Minhas equipes — a do perfil mais aquelas em que sou clone.
+ * Minhas equipes — a do perfil mais aquelas em que sou clone — e os setores
+ * dessas equipes clonadas.
  *
- * É o que `deveExplodir` cruza com `equipes_alvo` para decidir se a
- * comemoração estreitada aparece na minha tela. Espelha
+ * As equipes são o que `deveExplodir` cruza com `equipes_alvo` para decidir se
+ * a comemoração estreitada aparece na minha tela. Espelha
  * `fn_equipes_do_operador` (20260810a) do lado do navegador.
+ *
+ * Os setores são a plateia do setor alternativo (30/11/2026): o Marília
+ * Digital é feito só de clones (cadastro em Play 5, Play Mix Marília, Play
+ * Night), e festa mandada para ele chegava a 1 pessoa em vez de 27. Quem é
+ * clone num setor é plateia desse setor — mesma regra da policy
+ * `comemoracoes_select` (`fn_meus_setores_plateia`).
  *
  * Falha em silêncio devolvendo só a equipe do perfil: o pior caso é um clone
  * não ver a festa do time em que é clone, e isso é bem melhor que a tela
@@ -339,21 +354,25 @@ export async function buscarNomeDoAlvo(tipo: 'equipe' | 'setor', id: string): Pr
 export async function buscarMinhasEquipes(
   usuarioId: string | null,
   equipeDoPerfil: string | null,
-): Promise<string[]> {
+): Promise<MinhasEquipes> {
   const proprias = equipeDoPerfil ? [equipeDoPerfil] : [];
-  if (!usuarioId) return proprias;
+  if (!usuarioId) return { equipes: proprias, setoresClone: [] };
 
   const { data, error } = await supabase
     .from('equipe_operadores_clones')
-    .select('equipe_id')
+    .select('equipe_id, equipes(setor_id)')
     .eq('operador_id', usuarioId);
 
   if (error) {
     logger.warn('[comemoracoes] erro ao listar minhas equipes:', error.message);
-    return proprias;
+    return { equipes: proprias, setoresClone: [] };
   }
-  const clonadas = ((data ?? []) as { equipe_id: string }[]).map((c) => c.equipe_id);
-  return [...new Set([...proprias, ...clonadas])];
+  type Linha = { equipe_id: string; equipes: { setor_id: string | null } | null };
+  const linhas = (data ?? []) as unknown as Linha[];
+  return {
+    equipes:      [...new Set([...proprias, ...linhas.map((c) => c.equipe_id)])],
+    setoresClone: [...new Set(linhas.map((c) => c.equipes?.setor_id).filter((s): s is string => !!s))],
+  };
 }
 
 // ── Escrita ──────────────────────────────────────────────────────────────────

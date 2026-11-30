@@ -39,6 +39,11 @@ export interface ComemoracaoEscopo {
  * `minhasEquipes` são TODAS as minhas equipes, incluindo aquelas em que sou
  * clone: quem trabalha em dois times comemora com os dois.
  *
+ * `setoresClone` são os setores das equipes em que sou clone (30/11/2026).
+ * Clone num setor é plateia desse setor: o setor alternativo (Marília Digital)
+ * não tem quase ninguém de cadastro, só clones — sem isto a festa dele não
+ * aparecia para o time. Mesma regra da policy (`fn_meus_setores_plateia`).
+ *
  * Filtro de EXIBIÇÃO, não de segurança: quem chega aqui já tem direito de ler a
  * linha. Quem barra o resto é a policy.
  */
@@ -47,6 +52,7 @@ export function deveExplodir(
   meuSetorId: string | null,
   meuUsuarioId: string | null,
   minhasEquipes: readonly string[] = [],
+  setoresClone: readonly string[] = [],
 ): boolean {
   if (c.empresa_inteira) return true;
   if (meuUsuarioId && c.criado_por === meuUsuarioId) return true;
@@ -54,6 +60,7 @@ export function deveExplodir(
   const equipes = c.equipes_alvo ?? [];
   if (equipes.length > 0) return minhasEquipes.some((e) => equipes.includes(e));
 
-  if (!meuSetorId) return false;
-  return (c.setores_alvo ?? []).includes(meuSetorId);
+  const alvo = c.setores_alvo ?? [];
+  if (meuSetorId && alvo.includes(meuSetorId)) return true;
+  return setoresClone.some((s) => alvo.includes(s));
 }

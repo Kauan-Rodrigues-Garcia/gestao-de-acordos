@@ -22,7 +22,7 @@ vi.mock('@/services/comemoracoes.service', () => ({
   buscarParabens: () => Promise.resolve([]),
   parabenizar: vi.fn(),
   finalizarComemoracao: vi.fn(),
-  buscarMinhasEquipes: () => Promise.resolve([]),
+  buscarMinhasEquipes: () => Promise.resolve({ equipes: [], setoresClone: [] }),
   buscarNomeDoAlvo: () => Promise.resolve(null),
 }));
 // As fontes vêm do Google: no teste não há rede, e a letra não é o que se testa.

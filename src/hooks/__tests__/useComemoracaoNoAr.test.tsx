@@ -15,7 +15,7 @@ vi.mock('@/services/comemoracoes.service', () => ({
   buscarParabens:       vi.fn(),
   parabenizar:          vi.fn(),
   finalizarComemoracao: vi.fn(async () => {}),
-  buscarMinhasEquipes:  vi.fn(async () => []),
+  buscarMinhasEquipes:  vi.fn(async () => ({ equipes: [], setoresClone: [] })),
 }));
 vi.mock('@/lib/sinais', () => ({
   assinarAviso: () => () => {},

@@ -83,7 +83,7 @@ export function Estudio({
 
   const fora = foraDoAlcance(r, dados, alcance);
   const falta = fora ? [...pendencias(r, erroAgendamento), fora] : pendencias(r, erroAgendamento);
-  const plateia = contarPlateia(r, dados.pessoas, dados.equipes);
+  const plateia = contarPlateia(r, dados.pessoas, dados.equipes, dados.clones);
   const volume = volumeEfetivo(r.volume, r.alvoTipo);
   const mapas: MapasVinculo = useMemo(
     () => ({ perfis: dados.pessoas, clones: dados.clones, equipes: dados.equipes }),

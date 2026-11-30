@@ -59,7 +59,7 @@ export function ComemoracaoOverlay() {
   const { comemoracoes, agoraCorrigido } = useComemoracoes(empresaId, !!usuarioId);
   // Inclui as equipes em que sou clone: quem trabalha em dois times comemora
   // com os dois.
-  const minhasEquipesBase = useMinhasEquipes(usuarioId, perfil?.equipe_id ?? null);
+  const { equipes: minhasEquipesBase, setoresClone } = useMinhasEquipes(usuarioId, perfil?.equipe_id ?? null);
   // As que lidero entram também: comemoração da equipe é para o líder dela.
   const minhasEquipes = useMemo(
     () => [...new Set([...minhasEquipesBase, ...equipesDaPessoa])],
@@ -70,6 +70,8 @@ export function ComemoracaoOverlay() {
     meuSetorId:   setorId,
     meuUsuarioId: usuarioId,
     minhasEquipes,
+    // Clone no setor alternativo é plateia dele (30/11/2026).
+    setoresClone,
     agoraCorrigido,
   });
 

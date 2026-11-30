@@ -38,6 +38,21 @@ function Inicial({ p, tamanho = 'h-6 w-6' }: { p: { nome: string; foto_url: stri
 export function SecaoQuem({ r, mudar, dados }: { r: Rascunho; mudar: MudarRascunho; dados: DadosEstudio }) {
   const [busca, setBusca] = useState('');
 
+  /**
+   * O setor ao lado do nome da equipe (30/11/2026). Há equipes com o MESMO
+   * nome em setores diferentes — «BRUNNO PICCOLO» no Play 5 e no Play Mix
+   * Marília. Só com o nome, a gerência do Play 5 escolheu a de Marília e a
+   * festa tocou lá, não no setor dela.
+   *
+   * Setor alternativo ganha «clones»: as equipes dele (Marília Digital →
+   * «Play 5», «Play Night»…) são as mesmas pessoas das equipes de origem, e a
+   * festa vai para o setor alternativo inteiro — cadastro e clones.
+   */
+  const setorPorId = useMemo(
+    () => new Map(dados.setores.map((s) => [s.id, s])),
+    [dados.setores],
+  );
+
   const sugestoes = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase('pt-BR');
     if (!termo) return [];
@@ -126,7 +141,19 @@ export function SecaoQuem({ r, mudar, dados }: { r: Rascunho; mudar: MudarRascun
         <Select value={r.equipeId} onValueChange={(v) => escolherAlvo('equipe', v)}>
           <SelectTrigger className="h-9 text-sm" aria-label="Equipe"><SelectValue placeholder="Escolha a equipe…" /></SelectTrigger>
           <SelectContent>
-            {dados.equipes.map((e) => <SelectItem key={e.id} value={e.id}>{e.nome}</SelectItem>)}
+            {dados.equipes.map((e) => {
+              const setor = e.setor_id ? setorPorId.get(e.setor_id) : undefined;
+              return (
+                <SelectItem key={e.id} value={e.id}>
+                  {e.nome}
+                  {setor && (
+                    <span className="text-muted-foreground">
+                      {' · '}{setor.nome}{setor.alternativo ? ' (clones)' : ''}
+                    </span>
+                  )}
+                </SelectItem>
+              );
+            })}
           </SelectContent>
         </Select>
       )}
@@ -136,7 +163,11 @@ export function SecaoQuem({ r, mudar, dados }: { r: Rascunho; mudar: MudarRascun
           <Select value={r.setorId} onValueChange={(v) => escolherAlvo('setor', r.equipeId, v)}>
             <SelectTrigger className="h-9 text-sm" aria-label="Setor"><SelectValue placeholder="Escolha o setor…" /></SelectTrigger>
             <SelectContent>
-              {dados.setores.map((s) => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}
+              {dados.setores.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.nome}{s.alternativo && <span className="text-muted-foreground"> (clones)</span>}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2">

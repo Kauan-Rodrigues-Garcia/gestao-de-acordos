@@ -155,21 +155,47 @@ export interface PessoaDaPlateia {
  * É uma ESTIMATIVA feita no navegador, pela mesma régua do banco
  * (`REGRAS-DE-NEGOCIO.md` §13.4-b): setor = empresa inteira; equipe = setor
  * da equipe (ou só a equipe); pessoas = setor de cada uma (ou só a equipe de
- * cada uma). Clones e líderes de outras equipes podem somar alguns a mais —
- * daí a tela dizer "cerca de".
+ * cada uma). Líderes de outras equipes podem somar alguns a mais — daí a tela
+ * dizer "cerca de".
+ *
+ * Clone conta (30/11/2026): quem é clone numa equipe é plateia dessa equipe e
+ * do setor dela, igual à policy (`fn_meus_setores_plateia`). Sem isso, a festa
+ * do Marília Digital — setor feito de clones — dizia "cerca de 1 pessoa".
  */
 export function contarPlateia(
   r: Pick<Rascunho, 'alvoTipo' | 'escolhidos' | 'equipeId' | 'setorId' | 'somenteEquipe'>,
   pessoas: PessoaDaPlateia[],
   equipes: { id: string; setor_id: string | null }[],
+  clones: readonly { operador_id: string; equipe_id: string }[] = [],
 ): number {
   if (r.alvoTipo === 'setor') return r.setorId ? pessoas.length : 0;
 
+  const setorDaEquipe = new Map(equipes.map((e) => [e.id, e.setor_id]));
+  /** Quem é da equipe: cadastro ou clone. */
+  const daEquipe = (equipeId: string) => {
+    const ids = new Set(pessoas.filter((p) => p.equipe_id === equipeId).map((p) => p.id));
+    for (const c of clones) if (c.equipe_id === equipeId) ids.add(c.operador_id);
+    return ids;
+  };
+  /** Quem é do setor: cadastro ou clone numa equipe dele. */
+  const doSetor = (setores: ReadonlySet<string>) => {
+    const ids = new Set(pessoas.filter((p) => p.setor_id && setores.has(p.setor_id)).map((p) => p.id));
+    for (const c of clones) {
+      const s = setorDaEquipe.get(c.equipe_id);
+      if (s && setores.has(s)) ids.add(c.operador_id);
+    }
+    return ids;
+  };
+  // Só conta clone que ainda é plateia (ativo, não arquivado): `pessoas` já
+  // vem filtrada assim.
+  const ativos = new Set(pessoas.map((p) => p.id));
+  const contar = (ids: Set<string>) => [...ids].filter((id) => ativos.has(id)).length;
+
   if (r.alvoTipo === 'equipe') {
     if (!r.equipeId) return 0;
-    if (r.somenteEquipe) return pessoas.filter((p) => p.equipe_id === r.equipeId).length;
-    const setor = equipes.find((e) => e.id === r.equipeId)?.setor_id ?? null;
-    return setor ? pessoas.filter((p) => p.setor_id === setor).length : 0;
+    if (r.somenteEquipe) return contar(daEquipe(r.equipeId));
+    const setor = setorDaEquipe.get(r.equipeId) ?? null;
+    return setor ? contar(doSetor(new Set([setor]))) : 0;
   }
 
   const porId = new Map(pessoas.map((p) => [p.id, p]));
@@ -180,8 +206,8 @@ export function contarPlateia(
     for (const p of escolhidos) vistos.add(p.id);
     return vistos.size;
   }
-  const setores = new Set(escolhidos.map((p) => p.setor_id).filter(Boolean));
-  const vistos = new Set(pessoas.filter((p) => p.setor_id && setores.has(p.setor_id)).map((p) => p.id));
+  const setores = new Set(escolhidos.map((p) => p.setor_id).filter((s): s is string => !!s));
+  const vistos = doSetor(setores);
   for (const p of escolhidos) vistos.add(p.id);
-  return vistos.size;
+  return contar(vistos);
 }

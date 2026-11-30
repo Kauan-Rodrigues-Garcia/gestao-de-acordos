@@ -2103,6 +2103,16 @@ setor cada clone deve ser comemorado — "todos os setores" continua disponível
 > não de segurança — igual ao de setor. Quem está no setor mas em outra equipe
 > ainda LÊ a linha pela RLS e não vê o card.
 
+**Plateia conta clone (migration `20261130150000`, 30/11/2026).** "O setor" da
+plateia é **cadastro + clones**: quem é clone numa equipe de um setor vê as
+festas desse setor. Vale para a policy `comemoracoes_select`
+(`fn_meus_setores_plateia`), para o overlay (`escopo.ts`, `setoresClone`) e para
+o "Aparece para cerca de N pessoas" do estúdio (`contarPlateia`). Antes disso o
+setor alternativo (Marília Digital: 1 pessoa de cadastro, 26 clones) recebia a
+festa e ela chegava só ao líder. O estúdio mostra o setor ao lado de cada equipe
+e marca o alternativo com «(clones)»: há equipes de mesmo nome em setores
+diferentes (ex.: «BRUNNO PICCOLO» no Play 5 e no Play Mix Marília).
+
 ### 13.5 Impersonação
 
 Exclusiva de `super_admin`. A sessão do admin é salva no `localStorage`, um
