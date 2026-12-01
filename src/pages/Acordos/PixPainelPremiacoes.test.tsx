@@ -156,15 +156,15 @@ describe('PixPainelPremiacoes — status de pagamento', () => {
     );
 
     const botao = screen.getByRole('button', { name: /marcar a premiação de Ana Operadora/i });
-    expect(botao).toHaveTextContent('Pagar R$ 4.000,00');
+    expect(botao).toHaveTextContent('Pagar dobra R$ 2.000,00');
     await user.click(botao);
     // O primeiro clique não paga: pergunta. Num grid de cartões, um clique
     // errado pagaria a pessoa ao lado.
     expect(onMarcarPago).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: /confirmar o pagamento da premiação de Ana Operadora/i }));
-    // O terceiro argumento é o que a marcação QUITA — o «falta pagar» daquele
-    // instante. Sem ele o carimbo não conversaria com o número do cartão.
-    expect(onMarcarPago).toHaveBeenCalledWith('operador-1', true, 4_000);
+    // Só a dobra: os 20 acordos abertos são pagos em Registros. Com eles dentro,
+    // marcá-los lá depois contava o mesmo dinheiro duas vezes.
+    expect(onMarcarPago).toHaveBeenCalledWith('operador-1', true, 2_000);
   });
 
   it('cancelar a confirmação não paga nada', async () => {
@@ -240,8 +240,8 @@ describe('PixPainelPremiacoes — conferência e arquivos (30/11/2026)', () => {
     render(
       <PixPainelPremiacoes
         {...base}
-        // Pagou R$ 3.000,00 quando a premiação era essa; hoje é R$ 4.000,00.
-        pagamentos={[{ ...pagamento, valor_pago: 3_000 }]}
+        // Pagou R$ 1.500,00 quando a dobra era essa; hoje é R$ 2.000,00.
+        pagamentos={[{ ...pagamento, valor_pago: 1_500 }]}
         podeMarcarPago
         onMarcarPago={onMarcarPago}
         chaveEstado={chaveNova()}
@@ -250,12 +250,28 @@ describe('PixPainelPremiacoes — conferência e arquivos (30/11/2026)', () => {
 
     expect(screen.getByText('Paga, com diferença a pagar')).toBeInTheDocument();
     const botao = screen.getByRole('button', { name: /pagar a diferença da premiação de Ana Operadora/i });
-    expect(botao).toHaveTextContent('Pagar diferença R$ 1.000,00');
+    expect(botao).toHaveTextContent('Pagar diferença R$ 500,00');
     await user.click(botao);
     await user.click(screen.getByRole('button', { name: /confirmar o pagamento da premiação de Ana Operadora/i }));
-    // A RPC sobrescreve o carimbo: grava o TOTAL da premiação, não só a diferença.
-    expect(onMarcarPago).toHaveBeenCalledWith('operador-1', true, 4_000);
+    // A RPC sobrescreve o carimbo: grava o TOTAL da dobra, não só a diferença.
+    expect(onMarcarPago).toHaveBeenCalledWith('operador-1', true, 2_000);
     expect(screen.getByText(/Conferência: 1 ponto pede atenção/)).toBeInTheDocument();
+  });
+
+  it('dobra paga com acordos abertos: sem botão de pagar, e diz onde pagar o resto', () => {
+    render(
+      <PixPainelPremiacoes
+        {...base}
+        pagamentos={[{ ...pagamento, valor_pago: 2_000 }]}
+        podeMarcarPago
+        onMarcarPago={vi.fn()}
+        chaveEstado={chaveNova()}
+      />,
+    );
+    expect(screen.getByText('Dobra paga, faltam acordos')).toBeInTheDocument();
+    expect(screen.getByText('em acordos, pagos em Registros')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /marcar a premiação|pagar a diferença/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /desfazer o pagamento/i })).toBeInTheDocument();
   });
 
   it('tudo batendo: diz que os valores foram conferidos', () => {

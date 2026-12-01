@@ -44,11 +44,12 @@
  * cheio aparece só na confirmação, que é quando o dinheiro sai de fato. O
  * âmbar que saiu em 28/09/2026 («muito amarelo, destoando») não voltou.
  *
- * ## Marcar como pago QUITA — não é só um carimbo
+ * ## «Pagar» paga só a DOBRA (01/12/2026)
  *
- * O clique registra o valor que saiu (o próprio «falta» daquele instante), e ele
- * entra no «já pago» — a mesma mecânica do pagamento por linha do Pix. Um fato,
- * um número.
+ * O clique registra o valor que saiu e ele entra no «já pago». Até 01/12/2026
+ * esse valor era o «falta» inteiro, com os acordos ainda abertos em Registros
+ * dentro; marcados lá depois, contavam duas vezes. Agora é só `faltaDobra`, e o
+ * cartão diz quanto falta nos acordos — que se pagam em Registros.
  *
  * Premiação marcada antes desta mudança não tem valor gravado; ela é lida como
  * quitação total do que faltava. Ver `PagamentoMensalPremiacao`.
@@ -134,7 +135,7 @@ interface Props {
    * escolha de uma pessoa reapareceria para a próxima que abrisse a aba.
    */
   chaveEstado?: string;
-  /** `valorPago` é o que sai agora: o «falta pagar» da linha no clique. */
+  /** `valorPago` é o total da premiação depois do clique: só a dobra. */
   onMarcarPago?: (
     operadorId: string, pago: boolean, valorPago: number,
   ) => void | Promise<void>;
@@ -206,15 +207,17 @@ function CartaoPremiacao({
   // O estado vem da conta, não do carimbo cru: é ela que já sabe ler a linha
   // antiga sem valor gravado.
   const pago = l.premiacaoPaga;
-  /** Marcada como paga, mas a premiação cresceu depois do clique. */
+  /** Marcada como paga, mas a dobra cresceu depois do clique. */
   const diferenca = l.situacao === 'diferenca';
   const ok = quitada(l);
   const pctPago = l.premiacao > 0
     ? Math.min(Math.max((l.jaPago / l.premiacao) * 100, 0), 100)
     : 0;
-  /* Marcar quita o que falta AGORA; negativo (pagou demais) vira zero — esse
-     acerto é do saldo de divergência, não daqui. */
-  const valorAPagar = Math.max(l.falta, 0);
+  /** A dobra está resolvida; o que falta são acordos, pagos em Registros. */
+  const faltamAcordos = l.situacao === 'acordos';
+  /* Só a DOBRA: os acordos são pagos em Registros (ver o cabeçalho). Negativo
+     (pagou demais) vira zero — esse acerto é do saldo de divergência. */
+  const valorAPagar = Math.max(l.faltaDobra, 0);
   /* O carimbo guarda o TOTAL pago na premiação (a RPC sobrescreve): pagar a
      diferença grava o que já tinha saído mais a diferença. */
   const valorGravado = diferenca ? l.pagoNaPremiacao + valorAPagar : valorAPagar;
@@ -258,6 +261,7 @@ function CartaoPremiacao({
           )}>
             {deve ? 'Saiu a mais que o devido'
               : diferenca ? 'Paga, com diferença a pagar'
+              : faltamAcordos ? (pago ? 'Dobra paga, faltam acordos' : 'Faltam acordos')
               : ok ? 'Premiação quitada'
               : `${Math.round(pctPago)}% já pago`}
           </p>
@@ -304,7 +308,13 @@ function CartaoPremiacao({
           cls={deve
             ? 'text-destructive'
             : ok ? 'text-muted-foreground' : 'text-foreground'}
-          nota={deve ? 'Negativo: já saiu mais do que era devido' : undefined}
+          nota={deve
+            ? 'Negativo: já saiu mais do que era devido'
+            : faltamAcordos
+              ? 'em acordos, pagos em Registros'
+              : l.falta > 0.005 && l.faltaAcordos > 0.005
+                ? `${formatCurrency(valorAPagar)} da dobra + ${formatCurrency(l.faltaAcordos)} em Registros`
+                : undefined}
         />
       </div>
 
@@ -320,7 +330,7 @@ function CartaoPremiacao({
           O botão diz o valor; a confirmação diz para quem. Pago, o cartão
           mostra quem pagou e quando — por escrito, e não só no passar do mouse. */}
       <div className="mt-auto">
-        {podeMarcarPago && (!pago || diferenca) ? (
+        {podeMarcarPago && (diferenca || (!pago && !faltamAcordos)) ? (
           confirmando ? (
             <div className="flex items-center gap-1.5">
               <Button
@@ -359,7 +369,7 @@ function CartaoPremiacao({
               {alterando
                 ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 : <Wallet className="h-3.5 w-3.5 text-muted-foreground" />}
-              {diferenca ? 'Pagar diferença' : 'Pagar'} {formatCurrency(valorAPagar)}
+              {diferenca ? 'Pagar diferença' : 'Pagar dobra'} {formatCurrency(valorAPagar)}
             </Button>
           )
         ) : (
@@ -544,7 +554,7 @@ export function PixPainelPremiacoes({
             <h2 className="text-sm font-bold text-foreground leading-tight">Premiação dobrada a pagar</h2>
             <p className="text-[11px] text-muted-foreground">
               Quem cumpriu os dois requisitos do mês recebe a comissão de novo.
-              Quem não dobrou é pago pela lista de Registros.
+              «Pagar» aqui paga só a dobra: os acordos são pagos em Registros.
             </p>
           </div>
           {onBaixar && (
@@ -581,7 +591,8 @@ export function PixPainelPremiacoes({
             valor={formatCurrency(faltaPagar)}
             cls={faltaPagar > 0.005 ? 'text-foreground' : 'text-muted-foreground'}
             nota={[
-              nAPagar > 0 ? `${nAPagar} ${nAPagar === 1 ? 'pessoa' : 'pessoas'} a pagar` : 'nada pendente',
+              nAPagar > 0 ? `${nAPagar} ${nAPagar === 1 ? 'pessoa' : 'pessoas'}` : 'nada pendente',
+              faltaPagar > 0.005 ? `${formatCurrency(total.faltaDobra)} da dobra` : null,
               total.pagoAMais > 0.005 ? `${formatCurrency(total.pagoAMais)} pago a mais, à parte` : null,
             ].filter(Boolean).join(' · ')}
           />

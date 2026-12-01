@@ -431,27 +431,40 @@ describe('conferência — o recorte decide QUEM, não a conta', () => {
 describe('conferência — pago com diferença', () => {
   const vinte = Array.from({ length: 20 }, (_, i) => acordo({ id: `a-${i}`, valor: 5000 }));
 
-  it('carimbo menor que a premiação de hoje: «diferenca», e não quitada', () => {
-    // Pagou R$ 1.900,00 quando eram 19 aprovados; o 20º foi aprovado depois.
+  it('carimbo menor que a dobra de hoje: «diferenca», e não quitada', () => {
+    // Dobra de R$ 950,00 paga quando eram 19 aprovados; o 20º foi aprovado depois.
     const r = premiacaoDoOperador({
       operadorId: 'ana', nome: 'Ana', itens: vinte, pctPorSetor: PCT, mes: MES,
-      metaRecebimento: META_BATIDA, pagamentoMensal: { pago: true, valorPago: 1900 },
+      metaRecebimento: META_BATIDA, pagamentoMensal: { pago: true, valorPago: 950 },
     });
     expect(r.premiacao).toBe(2000);
-    expect(r.falta).toBe(100);
+    expect(r.faltaDobra).toBe(50);
+    expect(r.faltaAcordos).toBe(1000);
+    expect(r.falta).toBe(1050);
     expect(r.situacao).toBe('diferenca');
     expect(premiacaoQuitada(r)).toBe(false);
     expect(r.alertas.some(a => a.tom === 'alerta' && /cresceu depois/.test(a.texto))).toBe(true);
   });
 
-  it('carimbo que cobre tudo: quitada, sem alerta', () => {
+  it('carimbo antigo que cobre a dobra e os acordos abertos: quitada, e avisa para não pagar de novo', () => {
     const r = premiacaoDoOperador({
       operadorId: 'ana', nome: 'Ana', itens: vinte, pctPorSetor: PCT, mes: MES,
       metaRecebimento: META_BATIDA, pagamentoMensal: { pago: true, valorPago: 2000 },
     });
     expect(r.situacao).toBe('quitada');
     expect(premiacaoQuitada(r)).toBe(true);
-    expect(r.alertas.filter(a => a.tom === 'alerta')).toEqual([]);
+    const alertas = r.alertas.filter(a => a.tom === 'alerta');
+    expect(alertas).toHaveLength(1);
+    expect(alertas[0].texto).toMatch(/já inclui R\$\s1\.000,00 de acordos abertos/);
+  });
+
+  it('dobra paga e acordos pagos: quitada, sem alerta', () => {
+    const r = premiacaoDoOperador({
+      operadorId: 'ana', nome: 'Ana', itens: vinte.map(a => ({ ...a, pago: true })), pctPorSetor: PCT, mes: MES,
+      metaRecebimento: META_BATIDA, pagamentoMensal: { pago: true, valorPago: 1000 },
+    });
+    expect(r.situacao).toBe('quitada');
+    expect(r.alertas).toEqual([]);
   });
 
   it('sem carimbo e com saldo: «a_pagar»', () => {
@@ -460,6 +473,57 @@ describe('conferência — pago com diferença', () => {
       metaRecebimento: META_BATIDA,
     });
     expect(situacaoDaPremiacao(r)).toBe('a_pagar');
+  });
+});
+
+/*
+ * O fechamento de novembro de 2026: premiação marcada com a dobra + os acordos
+ * abertos, e os mesmos acordos marcados em Registros minutos depois.
+ */
+describe('a premiação paga só a dobra — a ordem dos cliques não importa', () => {
+  const abertos = (n: number) => Array.from({ length: 20 }, (_, i) =>
+    acordo({ id: `a-${i}`, valor: 5000, pago: i >= n }));
+  const conta = (itens: PixAutoAcordo[], valorPago?: number) => premiacaoDoOperador({
+    operadorId: 'ana', nome: 'Ana', itens, pctPorSetor: PCT, mes: MES, metaRecebimento: META_BATIDA,
+    pagamentoMensal: valorPago == null ? undefined : { pago: true, valorPago },
+  });
+
+  it('premiação primeiro, acordos depois: fecha em zero', () => {
+    const antes = conta(abertos(3));
+    expect(antes.falta).toBe(1150);
+    expect(antes.faltaDobra).toBe(1000);
+    expect(antes.faltaAcordos).toBe(150);
+
+    const dobraPaga = conta(abertos(3), antes.faltaDobra);
+    expect(dobraPaga.situacao).toBe('acordos');
+    expect(dobraPaga.falta).toBe(150);
+    expect(premiacaoQuitada(dobraPaga)).toBe(false);
+
+    const fim = conta(abertos(0), antes.faltaDobra);
+    expect(fim.falta).toBe(0);
+    expect(fim.situacao).toBe('quitada');
+  });
+
+  it('acordos primeiro, premiação depois: o mesmo valor e o mesmo fim', () => {
+    const antes = conta(abertos(0));
+    expect(antes.faltaDobra).toBe(1000);
+    expect(conta(abertos(0), antes.faltaDobra).situacao).toBe('quitada');
+  });
+
+  it('o carimbo com os acordos dentro continua acusado, e diz como acertar', () => {
+    const r = conta(abertos(0), 1150);
+    expect(r.situacao).toBe('pago_a_mais');
+    expect(r.falta).toBe(-150);
+    expect(r.alertas[0].texto).toMatch(/desfaça e pague de novo/);
+  });
+
+  it('pago e depois desaprovado desconta da dobra, em qualquer ordem', () => {
+    const itens = [...abertos(3), acordo({ id: 'd', valor: 5000, status: 'desaprovado', pago: true })];
+    const antes = conta(itens);
+    expect(antes.faltaDobra).toBe(950);
+    expect(antes.faltaAcordos).toBe(150);
+    const fim = conta(itens.map(a => ({ ...a, pago: true })), 950);
+    expect(fim.falta).toBe(0);
   });
 });
 

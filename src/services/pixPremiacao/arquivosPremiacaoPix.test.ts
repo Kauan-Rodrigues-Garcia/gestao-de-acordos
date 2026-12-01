@@ -43,14 +43,14 @@ const metaPorOperador = { ana: META, bia: META, caio: { metaValor: 1000, recebid
 function dados() {
   const linhas = painelPremiacoes({
     itens, pctPorSetor: PCT, mes: MES, metaPorOperador,
-    pagamentoPorOperador: { bia: { pago: true, valorPago: 400 } },
+    pagamentoPorOperador: { bia: { pago: true, valorPago: 200 } },
   });
   const quase = pertoDeDobrar({ itens, pctPorSetor: PCT, mes: MES, metaPorOperador });
   return montarDadosPremiacaoPix({
     empresaNome: 'BookPlay', recorteNome: 'Play 3', mes: MES, parcial: true,
     geradoEm: new Date('2026-11-30T15:00:00Z'), linhas, quase, itens, pctPorSetor: PCT,
     pagamentos: [{
-      operador_id: 'bia', pago: true, valor_pago: 400, pago_por_nome: 'Gerente', pago_em: `${MES}-28T15:00:00Z`,
+      operador_id: 'bia', pago: true, valor_pago: 200, pago_por_nome: 'Gerente', pago_em: `${MES}-28T15:00:00Z`,
     } as never],
     setorNomePorOperador: { ana: 'Play 3', bia: 'Play 3' },
   });
@@ -112,7 +112,7 @@ describe('Excel para conferir', () => {
   });
 
   it('total de «Falta pagar» soma só o positivo', () => {
-    expect(resumo).toMatch(/<f>SUMIF\(L\d+:L\d+,&quot;&gt;0&quot;\)<\/f><v>2150<\/v>/);
+    expect(resumo).toMatch(/<f>SUMIF\(L\d+:L\d+,&quot;&gt;0&quot;\)<\/f><v>2350<\/v>/);
   });
 
   it('acordos: Nº da pessoa, Sim/Não, e total que segue o filtro', () => {

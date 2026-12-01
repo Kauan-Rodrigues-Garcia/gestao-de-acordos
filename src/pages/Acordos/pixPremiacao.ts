@@ -78,6 +78,18 @@
  *      de uma pessoa reduzia o que falta pagar às outras. Agora o total soma só
  *      o que falta, e o que saiu a mais vem à parte (`pagoAMais`).
  *
+ * ## A premiação paga só a DOBRA (01/12/2026)
+ *
+ * O botão «Pagar» gravava o `falta` inteiro: a dobra MAIS os acordos aprovados
+ * ainda não pagos em Registros. Minutos depois esses acordos eram marcados como
+ * pagos em Registros e contavam duas vezes — nove pessoas «saíram a mais» no
+ * fechamento de novembro, e os 29 acordos batiam ao centavo com a diferença.
+ *
+ * Agora o que falta vem em duas partes, e cada uma tem um lugar só para pagar:
+ * `faltaDobra` sai daqui, `faltaAcordos` sai em Registros. A ordem dos cliques
+ * deixa de importar. Acordo pago que não conta na comissão (desaprovado depois)
+ * continua descontando — da dobra, que é o que ainda pode descontar.
+ *
  * Cada linha traz também os `alertas` da conferência — o que alguém precisa
  * olhar antes de pagar — e `acordosDaPremiacao` dá o extrato linha a linha que
  * o Excel usa para refazer a conta por fórmula.
@@ -111,15 +123,17 @@ export interface PagamentoMensalPremiacao {
  * Em que pé está a premiação de uma pessoa.
  *
  *   a_pagar ..... ainda não marcada, e há o que pagar
- *   diferenca ... marcada como paga, mas a premiação cresceu depois do clique
+ *   diferenca ... marcada como paga, mas a dobra cresceu depois do clique
+ *   acordos ..... a dobra está resolvida; faltam acordos, pagos em Registros
  *   quitada ..... o que saiu é o que era devido
  *   pago_a_mais . saiu mais do que a premiação (acerto pelo saldo de divergência)
  */
-export type SituacaoPremiacao = 'a_pagar' | 'diferenca' | 'quitada' | 'pago_a_mais';
+export type SituacaoPremiacao = 'a_pagar' | 'diferenca' | 'acordos' | 'quitada' | 'pago_a_mais';
 
 export const ROTULO_SITUACAO: Record<SituacaoPremiacao, string> = {
   a_pagar: 'A pagar',
   diferenca: 'Diferença a pagar',
+  acordos: 'Faltam acordos',
   quitada: 'Quitada',
   pago_a_mais: 'Pago a mais',
 };
@@ -196,6 +210,15 @@ export interface Premiacao {
    */
   falta: number;
 
+  /**
+   * A parte de `falta` que se paga AQUI: a dobra − o carimbo − o que saiu em
+   * acordo que não conta na comissão. Negativo: o carimbo passou da dobra.
+   */
+  faltaDobra: number;
+
+  /** A parte que se paga em Registros: comissão aprovada ainda não paga. */
+  faltaAcordos: number;
+
   /** Ver `SituacaoPremiacao`. */
   situacao: SituacaoPremiacao;
 
@@ -213,9 +236,12 @@ export interface Premiacao {
 const MEIO_CENTAVO = 0.005;
 
 export function situacaoDaPremiacao(
-  l: Pick<Premiacao, 'falta' | 'premiacaoPaga'>,
+  l: Pick<Premiacao, 'falta' | 'faltaDobra' | 'premiacaoPaga'>,
 ): SituacaoPremiacao {
-  if (l.falta > MEIO_CENTAVO) return l.premiacaoPaga ? 'diferenca' : 'a_pagar';
+  if (l.falta > MEIO_CENTAVO) {
+    if (l.faltaDobra <= MEIO_CENTAVO) return 'acordos';
+    return l.premiacaoPaga ? 'diferenca' : 'a_pagar';
+  }
   if (l.falta < -MEIO_CENTAVO) return 'pago_a_mais';
   return 'quitada';
 }
@@ -235,13 +261,28 @@ function alertasDaPremiacao(l: Omit<Premiacao, 'alertas'>): AlertaPremiacao[] {
   if (l.situacao === 'diferenca') {
     a.push({
       tom: 'alerta',
-      texto: `Marcada como paga com ${brl(l.pagoNaPremiacao)}, mas a premiação cresceu depois: falta ${brl(l.falta)}.`,
+      texto: `Marcada como paga com ${brl(l.pagoNaPremiacao)}, mas a dobra cresceu depois: falta ${brl(l.faltaDobra)}.`,
     });
   }
   if (l.situacao === 'pago_a_mais') {
+    // O carimbo passou da dobra: pode ser o mesmo acordo gravado duas vezes.
+    const carimboPassou = l.premiacaoPaga && l.pagoNaPremiacao > l.bonus + MEIO_CENTAVO;
     a.push({
       tom: 'alerta',
-      texto: `Saiu ${brl(-l.falta)} a mais que a premiação — acertar pelo saldo de divergência.`,
+      texto: carimboPassou
+        ? `Consta ${brl(-l.falta)} a mais: a premiação foi gravada com ${brl(l.pagoNaPremiacao)} e a dobra é ${brl(l.bonus)}. Se os acordos foram pagos uma vez só, desfaça e pague de novo; se saiu mesmo a mais, acerte pelo saldo de divergência.`
+        : `Saiu ${brl(-l.falta)} a mais que a premiação — acertar pelo saldo de divergência.`,
+    });
+  }
+  // Carimbo de antes de 01/12/2026, com acordos dentro e ainda abertos em
+  // Registros: marcá-los lá contaria o mesmo dinheiro duas vezes.
+  const acordosNoCarimbo = l.premiacaoPaga && !l.carimboSemValor
+    ? Math.min(centavos(l.pagoNaPremiacao - l.bonus), l.faltaAcordos)
+    : 0;
+  if (acordosNoCarimbo > MEIO_CENTAVO) {
+    a.push({
+      tom: 'alerta',
+      texto: `A premiação gravada já inclui ${brl(acordosNoCarimbo)} de acordos abertos em Registros. Para não contar duas vezes, desfaça, pague de novo (grava só a dobra) e marque esses acordos sem pagá-los outra vez.`,
     });
   }
   if (l.pagasDesaprovadas.qtd > 0) {
@@ -338,6 +379,14 @@ export function premiacaoDoOperador(p: {
   const jaPago = centavos(pagoNasLinhas + pagoNaPremiacao);
   const falta = centavos(premiacao - jaPago);
 
+  // Cada parte do que falta tem um lugar só para pagar — ver o cabeçalho.
+  const pagoForaDaComissao = centavos(
+    pagas.filter(i => i.status !== 'aprovado')
+      .reduce((s, i) => s + comissaoDe(i, p.pctPorSetor), 0),
+  );
+  const faltaAcordos = centavos(comissao - (pagoNasLinhas - pagoForaDaComissao));
+  const faltaDobra = centavos(falta - faltaAcordos);
+
   const pendentesLinhas = doMes.filter(i => i.status === 'pendente');
   const pagasDesaprovadasLinhas = pagas.filter(i => i.status === 'desaprovado');
 
@@ -359,7 +408,9 @@ export function premiacaoDoOperador(p: {
     premiacaoPaga,
     carimboSemValor,
     falta,
-    situacao: situacaoDaPremiacao({ falta, premiacaoPaga }),
+    faltaDobra,
+    faltaAcordos,
+    situacao: situacaoDaPremiacao({ falta, faltaDobra, premiacaoPaga }),
     pendentes: {
       qtd: pendentesLinhas.length,
       comissao: centavos(pendentesLinhas.reduce((s, i) => s + comissaoDe(i, p.pctPorSetor), 0)),
@@ -459,7 +510,7 @@ export function painelPremiacoes(p: {
 export function totalDoPainel(linhas: readonly Premiacao[]): {
   premiacao: number; comissao: number; jaPago: number; pagoNasLinhas: number;
   pagoNaPremiacao: number; ajustesPagos: number;
-  falta: number; pagoAMais: number; bonus: number; comDobra: number;
+  falta: number; faltaDobra: number; pagoAMais: number; bonus: number; comDobra: number;
 } {
   const soma = (f: (l: Premiacao) => number) => centavos(linhas.reduce((s, l) => s + f(l), 0));
   return {
@@ -470,6 +521,7 @@ export function totalDoPainel(linhas: readonly Premiacao[]): {
     ajustesPagos: soma(l => l.ajustesPagos),
     pagoNaPremiacao: soma(l => l.pagoNaPremiacao),
     falta:     soma(l => Math.max(l.falta, 0)),
+    faltaDobra: soma(l => Math.max(l.faltaDobra, 0)),
     pagoAMais: soma(l => Math.max(-l.falta, 0)),
     bonus:     soma(l => l.bonus),
     comDobra:  linhas.filter(l => l.dobrou).length,

@@ -35,9 +35,9 @@ export function PixAbaPremiacao({ pix }: { pix: PixTela }) {
   /**
    * Marca a premiação do mês como paga — e grava QUANTO saiu.
    *
-   * O valor vem do painel: é o total pago na premiação depois do clique (o
-   * «falta pagar» daquele instante, mais o que já tinha saído quando é a
-   * diferença de quem já estava pago). Antes só o booleano era gravado, e a
+   * O valor vem do painel: é o total pago na premiação depois do clique (só a
+   * dobra, sem os acordos, mais o que já tinha saído quando é a diferença de
+   * quem já estava pago). Antes só o booleano era gravado, e a
    * linha continuava mostrando "falta R$ X" ao lado de "Pago".
    */
   async function alternarPremiacaoPaga(
