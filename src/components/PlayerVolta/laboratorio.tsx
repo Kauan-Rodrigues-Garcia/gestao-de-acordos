@@ -45,13 +45,16 @@ if (busca.has('zerar')) localStorage.removeItem(CHAVE);
 const minha = (): MinhaDeTeste | null => { try { return JSON.parse(localStorage.getItem(CHAVE) ?? 'null') as MinhaDeTeste | null; } catch { return null; } };
 const gravarMinha = (r: MinhaDeTeste) => localStorage.setItem(CHAVE, JSON.stringify(r));
 
+const SETORES = [['s1', 'Play 1', 'Birigui'], ['s2', 'Play 2', 'Birigui'], ['s3', 'Play 3', 'Birigui'], ['s4', 'Receptivo', 'Birigui'],
+  ['s5', 'Play 5', 'Marília'], ['s6', 'Marília Digital', 'Marília']].map(([id, nome, cidade]) => ({ id, nome, cidade }));
 const pessoa = (i: number, nome: string, cargo: string, setor: string, musicas: Musica[] = []) => ({
-  id: `p${i}`, nome, cargo, setor, musicas, enviada_em: musicas.length ? '2026-11-30T14:20:00Z' : null, devolvida_em: null as string | null, motivo: null as string | null,
+  id: `p${i}`, nome, cargo, setor, setores: SETORES.filter(s => s.nome === setor).map(s => s.id), musicas, enviada_em: musicas.length ? '2026-11-30T14:20:00Z' : null, devolvida_em: null as string | null, motivo: null as string | null,
 });
 const falso: Painel = {
-  liberado_em: null,
+  liberado_em: null, setores: SETORES, setores_marcados: [], sem_setor: false,
   pessoas: [pessoa(1, 'Líder Um', 'lider', 'Play 1', A), pessoa(2, 'Líder Dois', 'lider', 'Play 2', B), pessoa(3, 'Líder Três', 'lider', 'Receptivo', C),
-    pessoa(4, 'Líder Quatro', 'lider', 'Play 3'), pessoa(5, 'Gerente Um', 'gerencia', 'Receptivo')],
+    pessoa(4, 'Líder Quatro', 'lider', 'Play 3'), pessoa(5, 'Gerente Um', 'gerencia', 'Receptivo'),
+    pessoa(6, 'Líder de Marília', 'lider', 'Play 5'), pessoa(7, 'Líder do Digital', 'lider', 'Marília Digital'), pessoa(8, 'Gerente sem setor', 'gerencia', '')],
 };
 const FONTE: FonteDoPainel = {
   ler: async () => {
@@ -61,7 +64,10 @@ const FONTE: FonteDoPainel = {
   testar: async musicas => gravarMinha({ musicas: [...musicas], enviada_em: new Date().toISOString(), devolvida_em: null, motivo: null }),
   apagarTeste: async () => localStorage.removeItem(CHAVE),
   buscar: buscaConfigurada() ? undefined : buscaDeMentira,
-  liberar: async sim => { falso.liberado_em = sim ? new Date().toISOString() : null; },
+  liberar: async (sim, setores, semSetor) => {
+    falso.liberado_em = sim ? new Date().toISOString() : null;
+    if (sim) { falso.setores_marcados = [...setores]; falso.sem_setor = semSetor; }
+  },
   devolver: async (id, motivo) => {
     const r = minha();
     if (id === 'p0' && r) { gravarMinha({ ...r, devolvida_em: new Date().toISOString(), motivo }); return; }

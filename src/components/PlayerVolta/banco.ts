@@ -35,16 +35,39 @@ export const enviar = (musicas: readonly Musica[]) => rpc<void>('fn_player_music
 
 export interface PessoaDoPainel {
   id: string; nome: string; cargo: string; setor: string | null;
+  /** Os setores da pessoa: cadastro + clone + líder da equipe. Vazio = sem setor. */
+  setores: string[];
   musicas: Musica[]; enviada_em: string | null; devolvida_em: string | null; motivo: string | null;
 }
+export interface SetorDoPainel { id: string; nome: string; cidade: string | null }
 /** A resposta de teste de quem organiza: não conta entre as da liderança. */
 export interface TesteDoPainel extends MinhaResposta { id: string }
-export interface Painel { liberado_em: string | null; teste?: TesteDoPainel | null; pessoas: PessoaDoPainel[] }
+export interface Painel {
+  liberado_em: string | null;
+  /** Os setores que participam, como estão gravados. */
+  setores_marcados: string[];
+  /** Participa também quem não tem setor. */
+  sem_setor: boolean;
+  setores: SetorDoPainel[];
+  teste?: TesteDoPainel | null;
+  pessoas: PessoaDoPainel[];
+}
+
+export const VERSAO_ANTIGA = 'Rode de novo a migration 20261130163000: a versão no banco ainda não tem a escolha de setores.';
 
 export async function lerPainel(): Promise<Painel> {
-  const p = await rpc<{ liberado_em: string | null; teste?: Cru<TesteDoPainel> | null; pessoas: Array<Cru<PessoaDoPainel>> }>('fn_player_musicas_painel');
-  return { ...p, teste: p.teste ? { ...p.teste, musicas: musicasDoBanco(p.teste.musicas) } : null, pessoas: (p.pessoas ?? []).map(x => ({ ...x, musicas: musicasDoBanco(x.musicas) })) };
+  const p = await rpc<Partial<Omit<Painel, 'teste' | 'pessoas'>> & { teste?: Cru<TesteDoPainel> | null; pessoas: Array<Cru<PessoaDoPainel>> }>('fn_player_musicas_painel');
+  // Banco com a versão anterior da migration: sem setores não dá para liberar.
+  if (!p.setores || !p.setores_marcados) throw new Error(VERSAO_ANTIGA);
+  return {
+    liberado_em: p.liberado_em ?? null,
+    setores: p.setores, setores_marcados: p.setores_marcados, sem_setor: p.sem_setor === true,
+    teste: p.teste ? { ...p.teste, musicas: musicasDoBanco(p.teste.musicas) } : null,
+    pessoas: (p.pessoas ?? []).map(x => ({ ...x, setores: x.setores ?? [], musicas: musicasDoBanco(x.musicas) })),
+  };
 }
 export const apagarTeste = () => rpc<void>('fn_player_musicas_apagar_teste');
-export const liberar = (sim: boolean) => rpc<void>('fn_player_musicas_liberar', { p_liberar: sim });
+/** Liberado, chamar de novo com outros setores troca quem participa. Recolher mantém a escolha. */
+export const liberar = (sim: boolean, setores: readonly string[], semSetor: boolean) =>
+  rpc<void>('fn_player_musicas_liberar', { p_liberar: sim, p_setores: setores, p_sem_setor: semSetor });
 export const devolver = (perfil: string, motivo: string) => rpc<void>('fn_player_musicas_devolver', { p_perfil: perfil, p_motivo: motivo });

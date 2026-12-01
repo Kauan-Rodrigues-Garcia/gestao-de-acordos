@@ -1,8 +1,9 @@
 /**
  * PainelPlayerVolta — Eventos › «O player vai voltar» (30/11/2026, só
- * super_admin): ver o card como a liderança vê, liberar ou recolher, quem já
- * respondeu, testar em si mesmo (01/12/2026: responde de verdade, sem abrir para
- * ninguém e sem contar entre as respostas), as músicas de cada um (devolver a resposta que não vale) e a lista
+ * super_admin): ver o card como a liderança vê, escolher os setores que
+ * participam, liberar ou recolher, testar em si mesmo (01/12/2026: responde de
+ * verdade, sem abrir para ninguém e sem contar entre as respostas), quem já
+ * respondeu, as músicas de cada um (devolver a resposta que não vale) e a lista
  * de todas juntas, para montar a playlist.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -18,12 +19,12 @@ import { PERFIL_LABELS } from '@/lib/index';
 import { buscaConfigurada, type ResultadoYoutube } from '@/components/SomAmbiente/youtube';
 import { cn } from '@/lib/utils';
 import { faltaMigration, mensagemDoErro, type Painel, type PessoaDoPainel } from './banco';
-import { juntarMusicas, type Musica } from './musicas';
+import { juntarMusicas, participa, type Musica } from './musicas';
 import { TelaPlayerVolta } from './TelaPlayerVolta';
 
 export interface FonteDoPainel {
   ler: () => Promise<Painel>;
-  liberar: (sim: boolean) => Promise<void>;
+  liberar: (sim: boolean, setores: readonly string[], semSetor: boolean) => Promise<void>;
   devolver: (perfil: string, motivo: string) => Promise<void>;
   testar: (musicas: readonly Musica[]) => Promise<void>;
   apagarTeste: () => Promise<void>;
@@ -51,6 +52,15 @@ function LinhaMusica({ m, extra }: { m: Musica; extra?: string }) {
   );
 }
 
+function Ficha({ marcado, rotulo, n, onClick }: { marcado: boolean; rotulo: string; n: number; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={marcado} onClick={onClick}
+      className={cn('rounded-full border px-2.5 py-1 text-xs', marcado ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:border-primary/40')}>
+      {rotulo} <span className="tabular-nums opacity-70">· {n}</span>
+    </button>
+  );
+}
+
 export function PainelPlayerVolta({ fonte }: { fonte: FonteDoPainel }) {
   const [painel, setPainel] = useState<Painel | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -62,6 +72,9 @@ export function PainelPlayerVolta({ fonte }: { fonte: FonteDoPainel }) {
   const [motivo, setMotivo] = useState(MOTIVO_PADRAO);
   const [gravando, setGravando] = useState(false);
 
+  // Os setores marcados na tela; nulo = ainda igual ao que está gravado.
+  const [escolha, setEscolha] = useState<{ setores: ReadonlySet<string>; semSetor: boolean } | null>(null);
+
   const ler = useCallback(async () => {
     setLendo(true);
     try { setPainel(await fonte.ler()); setErro(null); }
@@ -70,11 +83,33 @@ export function PainelPlayerVolta({ fonte }: { fonte: FonteDoPainel }) {
   }, [fonte]);
   useEffect(() => { void ler(); }, [ler]);
 
+  const gravados = useMemo(() => new Set(painel?.setores_marcados ?? []), [painel]);
+  const marcados = escolha?.setores ?? gravados;
+  const semSetor = escolha?.semSetor ?? painel?.sem_setor ?? false;
+  const mudou = !!escolha && (semSetor !== painel?.sem_setor || marcados.size !== gravados.size || [...marcados].some(s => !gravados.has(s)));
+  const vaoReceber = useMemo(() => (painel?.pessoas ?? []).filter(p => participa(p.setores, marcados, semSetor)), [painel, marcados, semSetor]);
+  const nSemSetor = useMemo(() => (painel?.pessoas ?? []).filter(p => p.setores.length === 0).length, [painel]);
+  const cidades = useMemo(() => {
+    const m = new Map<string, { id: string; nome: string; n: number }[]>();
+    for (const s of painel?.setores ?? []) {
+      const n = (painel?.pessoas ?? []).filter(p => p.setores.includes(s.id)).length;
+      const chave = s.cidade ?? 'Sem cidade';
+      m.set(chave, [...(m.get(chave) ?? []), { id: s.id, nome: s.nome, n }]);
+    }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'));
+  }, [painel]);
+  const marcar = (ids: readonly string[], sim: boolean) => {
+    const n = new Set(marcados);
+    for (const id of ids) { if (sim) n.add(id); else n.delete(id); }
+    setEscolha({ setores: n, semSetor });
+  };
+
+  // Respostas: quem participa (como está gravado) e quem já tinha respondido antes de o setor sair.
   const grupos = useMemo(() => {
-    const p = painel?.pessoas ?? [];
+    const p = (painel?.pessoas ?? []).filter(x => x.enviada_em || participa(x.setores, gravados, painel?.sem_setor ?? false));
     const respondeu = p.filter(x => x.enviada_em && !x.devolvida_em);
     return { total: p.length, respondeu, devolvidas: p.filter(x => x.devolvida_em), faltam: p.filter(x => !x.enviada_em) };
-  }, [painel]);
+  }, [painel, gravados]);
   const juntas = useMemo(() => juntarMusicas(grupos.respondeu), [grupos]);
   const noAr = !!painel?.liberado_em;
   const teste = painel?.teste ?? null;
@@ -99,7 +134,7 @@ export function PainelPlayerVolta({ fonte }: { fonte: FonteDoPainel }) {
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold">O player vai voltar</h3>
           <p className="mt-0.5 max-w-prose text-sm text-muted-foreground">
-            O card abre para líderes e gerência, no computador e no app do celular. Cada um escolhe de 3 a 5 músicas, e o card avisa que pelo menos 1 precisa ser animada.
+            O card abre para líderes e gerência dos setores marcados, no computador e no app do celular. Cada um escolhe de 3 a 5 músicas, e o card avisa que pelo menos 1 precisa ser animada.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -123,10 +158,42 @@ export function PainelPlayerVolta({ fonte }: { fonte: FonteDoPainel }) {
             <p className="text-sm">
               {noAr ? <><strong className="text-success">Liberado</strong> desde {dataHora(painel.liberado_em as string)}.</> : <><strong>Recolhido.</strong> Ninguém está vendo o card.</>}
             </p>
-            <Button size="sm" variant={noAr ? 'outline' : 'default'} onClick={() => setConfirmando(true)}>
-              {noAr ? 'Recolher' : `Liberar para ${grupos.total} pessoas`}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {noAr && mudou && (
+                <Button size="sm" disabled={gravando || vaoReceber.length === 0}
+                  onClick={() => { void gravar(() => fonte.liberar(true, [...marcados], semSetor), 'Setores salvos.', () => setEscolha(null)); }}>
+                  Salvar setores ({vaoReceber.length} pessoas)
+                </Button>
+              )}
+              <Button size="sm" variant={noAr ? 'outline' : 'default'} disabled={!noAr && vaoReceber.length === 0} onClick={() => setConfirmando(true)}>
+                {noAr ? 'Recolher' : vaoReceber.length === 0 ? 'Marque os setores para liberar' : `Liberar para ${vaoReceber.length} ${vaoReceber.length === 1 ? 'pessoa' : 'pessoas'}`}
+              </Button>
+            </div>
           </div>
+
+          <section className="space-y-3 rounded-lg border p-3">
+            <h4 className="text-sm font-semibold">Setores que participam</h4>
+            {cidades.map(([cidade, lista]) => {
+              const todos = lista.every(s => marcados.has(s.id));
+              return (
+                <div key={cidade}>
+                  <p className="mb-1.5 flex items-center gap-2 text-sm font-medium">
+                    {cidade}
+                    <button type="button" className="text-xs font-normal text-primary hover:underline" onClick={() => marcar(lista.map(s => s.id), !todos)}>
+                      {todos ? 'desmarcar todos' : 'marcar todos'}
+                    </button>
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {lista.map(s => <Ficha key={s.id} marcado={marcados.has(s.id)} rotulo={s.nome} n={s.n} onClick={() => marcar([s.id], !marcados.has(s.id))} />)}
+                  </div>
+                </div>
+              );
+            })}
+            {nSemSetor > 0 && <Ficha marcado={semSetor} rotulo="Sem setor no cadastro" n={nSemSetor} onClick={() => setEscolha({ setores: marcados, semSetor: !semSetor })} />}
+            <p className="text-xs text-muted-foreground">
+              {vaoReceber.length === 0 ? 'Nenhum setor marcado.' : <><strong className="text-foreground">Vai para {vaoReceber.length}:</strong> {vaoReceber.map(p => p.nome).join(', ')}</>}
+            </p>
+          </section>
 
           {teste && (
             <section className="rounded-lg border border-dashed border-primary/50 p-3">
@@ -151,7 +218,7 @@ export function PainelPlayerVolta({ fonte }: { fonte: FonteDoPainel }) {
 
           <section className="space-y-2">
             <h4 className="text-sm font-semibold">
-              Respostas: {grupos.respondeu.length} de {grupos.total}
+              Respostas: {grupos.respondeu.length}{grupos.total > 0 && ` de ${grupos.total}`}
               {grupos.devolvidas.length > 0 && <span className="font-normal text-muted-foreground"> · {grupos.devolvidas.length} devolvida{grupos.devolvidas.length > 1 ? 's' : ''}</span>}
             </h4>
             <ul className="space-y-2">
@@ -171,7 +238,7 @@ export function PainelPlayerVolta({ fonte }: { fonte: FonteDoPainel }) {
                 </li>
               ))}
             </ul>
-            {grupos.faltam.length > 0 && (
+            {noAr && grupos.faltam.length > 0 && (
               <p className="text-sm text-muted-foreground"><strong className="text-foreground">Faltam {grupos.faltam.length}:</strong> {grupos.faltam.map(p => p.nome).join(', ')}</p>
             )}
           </section>
@@ -209,14 +276,15 @@ export function PainelPlayerVolta({ fonte }: { fonte: FonteDoPainel }) {
             <AlertDialogTitle>{noAr ? 'Recolher o card?' : 'Liberar o card?'}</AlertDialogTitle>
             <AlertDialogDescription>
               {noAr ? 'O card sai da tela de todos. As respostas já enviadas continuam guardadas.'
-                : `O card abre sozinho na tela de ${grupos.total} pessoas (líderes e gerência) e fica uma chamada no pé da tela até cada uma responder.`}
+                : `O card abre sozinho na tela de ${vaoReceber.length} ${vaoReceber.length === 1 ? 'pessoa' : 'pessoas'} (líderes e gerência dos setores marcados) e fica uma chamada no pé da tela até cada uma responder.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={gravando}>Voltar</AlertDialogCancel>
             <AlertDialogAction disabled={gravando} onClick={e => {
               e.preventDefault();
-              void gravar(() => fonte.liberar(!noAr), noAr ? 'Card recolhido.' : 'Card liberado para a liderança e a gerência.', () => setConfirmando(false));
+              void gravar(() => fonte.liberar(!noAr, [...marcados], semSetor), noAr ? 'Card recolhido.' : 'Card liberado para os setores marcados.',
+                () => { setConfirmando(false); if (!noAr) setEscolha(null); });
             }}>
               {gravando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {noAr ? 'Recolher' : 'Liberar'}
             </AlertDialogAction>

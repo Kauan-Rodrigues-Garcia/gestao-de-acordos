@@ -93,6 +93,10 @@ export function musicasDoBanco(v: unknown): Musica[] {
   });
 }
 
+/** Esta pessoa participa com estes setores marcados? (a mesma regra de `fn_pm_no_publico`) */
+export const participa = (setoresDaPessoa: readonly string[], marcados: ReadonlySet<string>, semSetor: boolean) =>
+  (setoresDaPessoa.length === 0 ? semSetor : setoresDaPessoa.some(s => marcados.has(s)));
+
 /** As músicas de todas as respostas juntas, as mais pedidas primeiro. */
 export interface MusicaPedida extends Musica { por: string[] }
 export function juntarMusicas(respostas: ReadonlyArray<{ nome: string; musicas: readonly Musica[] }>): MusicaPedida[] {
