@@ -25,6 +25,7 @@ import { ChatDoApp } from '../comum/ChatDoApp';
 import { AvisoVotacao } from '@/components/VotacaoLideres/AvisoVotacao';
 import { AvisoVotacaoOpcoes } from '@/components/VotacaoOpcoes/AvisoVotacaoOpcoes';
 import { AvisoArte } from '@/components/Artes/AvisoArte';
+import { AvisoPlayerVolta } from '@/components/PlayerVolta/AvisoPlayerVolta';
 import { AvisoNascimento } from '@/components/AvisoNascimento/AvisoNascimento';
 import { InterruptorUnidade, TrocaDeVisao } from '../comum/Topo';
 import { BotaoInstalar, PassoIPhone } from '../equipe/InstalarApp';
@@ -206,6 +207,7 @@ function TelaDoSetor() {
       <AvisoVotacao recuoEsquerda={16} acimaDoRodape={temSetor ? 72 : 0} />
       <AvisoVotacaoOpcoes acimaDoRodape={temSetor ? 72 : 0} />
       <AvisoArte />
+      <AvisoPlayerVolta acimaDoRodape={temSetor ? 72 : 0} />
       <AvisoNascimento />
 
       {temSetor && !tela.carregando && (

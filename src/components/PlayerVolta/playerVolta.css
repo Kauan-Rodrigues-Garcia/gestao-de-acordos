@@ -1,0 +1,18 @@
+/* O toca-discos do card «O player vai voltar». */
+.pv-disco { transform-box: fill-box; transform-origin: center; animation: pv-girar 9s linear infinite; }
+.pv-disco.tocando { animation-duration: 1.8s; }
+.pv-braco { transform-origin: 176px 26px; transform: rotate(-16deg); transition: transform 0.7s cubic-bezier(0.3, 0.9, 0.3, 1); }
+.pv-braco.tocando { transform: rotate(6deg); }
+@keyframes pv-girar { to { transform: rotate(360deg); } }
+
+/* As três barrinhas da música que está tocando. */
+.pv-barras { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.pv-barras i { width: 3px; height: 100%; background: currentColor; border-radius: 1px; transform-origin: bottom; animation: pv-barra 0.8s ease-in-out infinite alternate; }
+.pv-barras i:nth-child(2) { animation-delay: -0.35s; }
+.pv-barras i:nth-child(3) { animation-delay: -0.6s; }
+@keyframes pv-barra { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-disco, .pv-barras i { animation: none; }
+  .pv-braco { transition: none; }
+}

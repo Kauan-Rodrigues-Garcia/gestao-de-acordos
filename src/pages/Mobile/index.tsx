@@ -34,6 +34,7 @@ import { ChatDoApp } from './comum/ChatDoApp';
 import { AvisoVotacao } from '@/components/VotacaoLideres/AvisoVotacao';
 import { AvisoVotacaoOpcoes } from '@/components/VotacaoOpcoes/AvisoVotacaoOpcoes';
 import { AvisoArte } from '@/components/Artes/AvisoArte';
+import { AvisoPlayerVolta } from '@/components/PlayerVolta/AvisoPlayerVolta';
 import { AvisoNascimento } from '@/components/AvisoNascimento/AvisoNascimento';
 import { InterruptorUnidade, TrocaDeVisao } from './comum/Topo';
 import { ResumoDaVisao } from './ResumoDaVisao';
@@ -237,6 +238,7 @@ function TelaDoOperador() {
       <AvisoVotacao recuoEsquerda={16} acimaDoRodape={0} />
       <AvisoVotacaoOpcoes acimaDoRodape={0} />
       <AvisoArte />
+      <AvisoPlayerVolta acimaDoRodape={0} />
       <AvisoNascimento />
     </div>
   );

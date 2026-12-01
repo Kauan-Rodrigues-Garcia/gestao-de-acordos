@@ -34,6 +34,7 @@ import { ChatDoApp } from '../comum/ChatDoApp';
 import { AvisoVotacao } from '@/components/VotacaoLideres/AvisoVotacao';
 import { AvisoVotacaoOpcoes } from '@/components/VotacaoOpcoes/AvisoVotacaoOpcoes';
 import { AvisoArte } from '@/components/Artes/AvisoArte';
+import { AvisoPlayerVolta } from '@/components/PlayerVolta/AvisoPlayerVolta';
 import { AvisoNascimento } from '@/components/AvisoNascimento/AvisoNascimento';
 import './equipe.css';
 
@@ -209,6 +210,7 @@ function TelaDaEquipe() {
       <AvisoVotacao recuoEsquerda={16} acimaDoRodape={equipe ? 72 : 0} />
       <AvisoVotacaoOpcoes acimaDoRodape={equipe ? 72 : 0} />
       <AvisoArte />
+      <AvisoPlayerVolta acimaDoRodape={equipe ? 72 : 0} />
       <AvisoNascimento />
 
       {equipe && (

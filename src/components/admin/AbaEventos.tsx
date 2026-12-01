@@ -20,7 +20,7 @@
 import { Suspense, lazy, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Flag, Siren, Medal, TrainFront, Vote, ListChecks, Megaphone, Loader2, Gift, Nut, Baby,
+  Flag, Siren, Medal, TrainFront, Vote, ListChecks, Megaphone, Loader2, Gift, Nut, Baby, Music,
   type LucideIcon,
 } from 'lucide-react';
 import { useSubAbaUso } from '@/providers/RastreioUsoProvider';
@@ -35,6 +35,7 @@ const RankingQuitacaoConfig = lazy(() => import('@/components/admin/RankingQuita
 const TremNatalConfig = lazy(() => import('@/components/admin/TremNatalConfig'));
 const VotacaoLideresConfig = lazy(() => import('@/components/admin/VotacaoLideresConfig'));
 const VotacaoOpcoesConfig = lazy(() => import('@/components/admin/VotacaoOpcoesConfig'));
+const PlayerVoltaConfig = lazy(() => import('@/components/admin/PlayerVoltaConfig'));
 const ArtesConfig = lazy(() => import('@/components/admin/ArtesConfig'));
 const NatalLiberacaoConfig = lazy(() => import('@/components/admin/NatalLiberacaoConfig'));
 const QuebraNozesConfig = lazy(() => import('@/components/admin/QuebraNozesConfig'));
@@ -117,6 +118,12 @@ export default function AbaEventos({ ehSuperAdmin, veAvisoNascimento, podeConfig
       id: 'artes', grupo: 'avisos', rotulo: 'Artes para todos', icone: Megaphone, visivel: ehSuperAdmin,
       descricao: 'Lance um card (parabéns, desafio, recado ou imagem própria) que abre na tela de todo mundo.',
       conteudo: <ArtesConfig />,
+    },
+    {
+      // 30/11/2026: líder e gerência escolhem as músicas que vão ser a base do player.
+      id: 'player_volta', grupo: 'avisos', rotulo: 'O player vai voltar', icone: Music, visivel: ehSuperAdmin,
+      descricao: 'O card em que a liderança e a gerência escolhem as músicas da base: liberar e ver as respostas.',
+      conteudo: <PlayerVoltaConfig />,
     },
     {
       // 18/11/2026: acompanhar quem viu, ler os recadinhos e liberar.
