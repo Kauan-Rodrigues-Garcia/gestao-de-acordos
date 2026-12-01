@@ -78,6 +78,8 @@ import { MarcaNatal } from '@/components/Natal/MarcaNatal';
 import { SincelosDaMarca, SincelosDoTopo } from '@/components/Natal/Sincelos';
 import '@/components/Natal/enfeiteDasPaginas.css';
 import { abaDoCaminho, ROTA_DO_TREM, useTelaLarga } from '@/components/Natal/trem/rota';
+// A virada do ano (dezembro/2026): fase do Natal — sem trem, com a roda-gigante (`Natal/virada/fase.ts`).
+import { useVirada } from '@/components/Natal/virada/fase';
 // GTA VI (18 e 19/11/2026): entra no lugar do Natal por dois dias (`Vi/tema.ts`).
 import { TemaViContext, escolherVi, useVi } from '@/components/Vi/tema';
 import { enviarEscolhaVi } from '@/components/Vi/registroEscolha';
@@ -159,6 +161,8 @@ const FaixaDoTremTopo   = lazy(() => carregarTrem().then(m => ({ default: m.Faix
 const FaixaDoTremFim    = lazy(() => carregarTrem().then(m => ({ default: m.FaixaDoTremFim })));
 const MapaDaLinha       = lazy(() => carregarTrem().then(m => ({ default: m.MapaDaLinha })));
 /** A abertura chama durante o vídeo: o código do tema desce antes de ele montar atrás do bilhete. */
+// A roda-gigante da virada, no alto do Analítico (só em dezembro, `Natal/virada/`).
+const FaixaDaRoda       = lazy(() => comNovaTentativa(() => import('@/components/Natal/virada/FaixaDaRoda'))().then(m => ({ default: m.FaixaDaRoda })));
 const prepararNatal = () => Promise.all([carregarNatal(), carregarTrem(), carregarBotaoMusica()]);
 // GTA VI (18 e 19/11/2026): as camadas só descem no dia.
 const carregarVi     = comNovaTentativa(() => import('@/components/Vi/CenaVi'));
@@ -396,11 +400,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // O trenzinho de Natal: um trem só, no mesmo relógio e nas mesmas abas para as duas regras
   // (`ROTA_DO_TREM`: Dashboard, Acordos e Analítico). Nunca no celular.
   const telaLarga = useTelaLarga();
-  const tremNaAba = natal && telaLarga ? abaDoCaminho(pathname) : null;
+  // Na virada (dezembro) o trem sai; no alto do Analítico entra a roda-gigante.
+  const fasevirada = useVirada();
+  const virada = !!natal && fasevirada;
+  const tremNaAba = natal && telaLarga && !virada ? abaDoCaminho(pathname) : null;
+  const rodaNaAba = virada && telaLarga && abaDoCaminho(pathname) === 'analitico';
   // O gelo debaixo da barra do topo (06/11/2026): só onde o alto da página
   // está livre. Dashboard tem o varal, Acordos o chalé e o Analítico o trilho
   // — gelo ali seria enfeite em cima de enfeite.
-  const geloNoTopo = !!natal && !tremNaAba && !(cenaNatal && (cenaNatal.luzes || cenaNatal.guirlanda || cenaNatal.chale));
+  const geloNoTopo = !!natal && !tremNaAba && !rodaNaAba && !(cenaNatal && (cenaNatal.luzes || cenaNatal.guirlanda || cenaNatal.chale));
   // O gorro e o azevinho no título das telas sem Natal próprio
   // (`Natal/enfeiteDasPaginas.css`). O Pix tem os dele.
   const enfeiteNoTitulo = geloNoTopo && pathname !== ROUTE_PATHS.PIX_AUTOMATICO;
@@ -650,7 +658,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {/* Nav */}
       <nav ref={menuLateral} className={cn('flex-1 px-2 py-3 space-y-0.5 overflow-y-auto', natal && telaLarga && 'relative')}>
         {/* O mapa da linha do trenzinho de Natal: a linha na beirada do menu, as estações nas abas da rota. */}
-        {natal && telaLarga && <Suspense fallback={null}><MapaDaLinha rota={ROTA_DO_TREM} nav={menuLateral} /></Suspense>}
+        {natal && telaLarga && !virada && <Suspense fallback={null}><MapaDaLinha rota={ROTA_DO_TREM} nav={menuLateral} /></Suspense>}
         {navItensOrdenados.map(item => (
           <NavLink
             key={item.to}
@@ -820,7 +828,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   );
 
   const conteudo = (
-    <main ref={areaConteudo} data-natal-enfeite={enfeiteNoTitulo ? '' : undefined} className={cn('flex-1 overflow-y-auto', natal && 'relative', tremNaAba && 'isolate', (cenaNatal && temFundoNatal(cenaNatal)) || vi.ligado ? 'z-[1] bg-transparent' : 'bg-background')}>
+    <main ref={areaConteudo} data-natal-enfeite={enfeiteNoTitulo ? '' : undefined} className={cn('flex-1 overflow-y-auto', natal && 'relative', (tremNaAba || rodaNaAba) && 'isolate', (cenaNatal && temFundoNatal(cenaNatal)) || vi.ligado ? 'z-[1] bg-transparent' : 'bg-background')}>
       {/* GTA VI (18 e 19/11/2026), em toda aba: a faixa do alto abre o espaço da arte, que fica atrás e troca sozinha. */}
       {vi.ligado && <Suspense fallback={null}><FaixaVi /></Suspense>}
       {/* As camadas do Natal moram no alto do conteúdo e rolam com a página. */}
@@ -833,6 +841,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <FaixaDoTremTopo aba={tremNaAba} rota={ROTA_DO_TREM} />
         </Suspense>
       )}
+      {rodaNaAba && <Suspense fallback={null}><FaixaDaRoda meuId={perfil?.id ?? null} leve={leve} /></Suspense>}
       {children}
       {tremNaAba && <Suspense fallback={null}><FaixaDoTremFim aba={tremNaAba} rota={ROTA_DO_TREM} meuId={perfil?.id ?? null} /></Suspense>}
       <BarraRolagemLateral raiz={areaConteudo} />
@@ -1162,7 +1171,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </Suspense>
           )}
           {/* O trenó do Papai Noel: de vez em quando, em qualquer aba (como os morcegos do Halloween). */}
-          {natal && <Suspense fallback={null}><RevoadaNatal ativo={natal === 'detalhado' && !leve} /></Suspense>}
+          {natal && <Suspense fallback={null}><RevoadaNatal ativo={natal === 'detalhado' && !leve && !virada} /></Suspense>}
         </div>
         {/* Os quebra-nozes: em qualquer aba, para a cidade inteira ao mesmo tempo (`Natal/quebraNozes/sistema.tsx`). No modo leve, em quadrinhos.
             Não dependem do tema da pessoa (Cleber, 18/11/2026): aparecem com o GTA VI ativo, com o Natal desligado e com o presente fechado. */}

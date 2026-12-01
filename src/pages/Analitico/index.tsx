@@ -435,7 +435,7 @@ export default function PaginaAnalitico() {
 
       {/* Cabeçalho. A marca saiu do subtítulo: ela é da cidade do setor
           (`lib/marca.ts`), não da empresa, e aqui não há setor único. */}
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header data-roda-cabecalho className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/20">
             <BarChart2 className="h-5 w-5" />
@@ -471,7 +471,7 @@ export default function PaginaAnalitico() {
        * desenho não diziam qual mandava em qual. Uma seção só não vira régua.
        */}
       {abasDaRegua.length > 1 && (
-        <nav aria-label="Seção do Analítico"
+        <nav data-roda-abas aria-label="Seção do Analítico"
           className="fileira-rola flex gap-1 overflow-x-auto border-b border-border">
           {abasDaRegua.map(({ key, label, Icon }) => (
             <button key={key} type="button"
@@ -490,8 +490,9 @@ export default function PaginaAnalitico() {
         </nav>
       )}
 
-      {/* O recorte: lente de tempo e setor. */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* O recorte: lente de tempo e setor. `data-roda-chao`: na virada (dezembro) a
+          roda-gigante se apoia no meio desta linha (`Natal/virada/FaixaDaRoda.tsx`). */}
+      <div data-roda-chao className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {/* A lente não vale para Desafios: o recorte de lá é o PERÍODO da
               campanha, que pode atravessar a virada do mês. O filtro de setor

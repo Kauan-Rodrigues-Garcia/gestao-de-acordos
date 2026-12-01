@@ -32,6 +32,8 @@ import { bonecoDaCesta, type BonecoNaCesta } from './cesta/boneco';
 import { prepararSomDaCesta, somDaCesta, somDoArremessoDoBoneco, somDoAro, somDoBonecoPegando } from './cesta/som';
 import { Confete } from './presente/Confete';
 import { ninguemOlhando, ouvirAtencao } from '@/lib/atencao';
+import { useVirada } from './virada/fase';
+import { SolDaSaudacao } from './virada/SolDaSaudacao';
 import './saudacao.css';
 
 /** A bola tem o diâmetro da linha da saudação (`text-2xl`, 32 px). */
@@ -753,7 +755,12 @@ interface Puxao {
   acabou: boolean;
 }
 
+/** Na virada a bola dá lugar ao sol de férias (Cleber, 01/12/2026). */
 export function BolaDaSaudacao() {
+  return useVirada() ? <SolDaSaudacao /> : <BolaPendurada />;
+}
+
+function BolaPendurada() {
   const caixa = useRef<HTMLSpanElement>(null);
   /** A janela do tamanho da bola, e a tira de quadros que corre atrás dela. */
   const janela = useRef<HTMLSpanElement>(null);

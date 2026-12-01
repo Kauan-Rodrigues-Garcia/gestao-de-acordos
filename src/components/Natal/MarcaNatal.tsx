@@ -1,4 +1,5 @@
 import { useEffect, type CSSProperties } from 'react';
+import { useVirada } from './virada/fase';
 
 /**
  * O nome do sistema no menu, com «Boas Festas» em cima (Cleber, 05/11/2026:
@@ -55,12 +56,21 @@ const ESTRELA: CSSProperties = {
   animation: 'nt-marca-estrela 3.6s ease-in-out infinite',
 };
 
+/** Na virada: o mesmo título em dourado. */
+const TITULO_VIRADA: CSSProperties = {
+  ...TITULO,
+  backgroundImage: 'linear-gradient(180deg, oklch(0.86 0.14 88) 10%, oklch(0.66 0.14 70) 92%)',
+  filter: 'drop-shadow(0 1px 0 oklch(0.35 0.08 260 / .45)) drop-shadow(0 0 6px oklch(0.8 0.14 85 / .25))',
+};
+
 export function MarcaNatal({ nome }: { nome: string }) {
   useEffect(carregarFonte, []);
+  // A virada (dezembro): «Feliz 2027» em dourado (a contagem mora só na TV do chalé, Cleber 30/11).
+  const virada = useVirada();
   return (
     <div className="flex flex-col gap-[2px]">
       <span className="flex items-start" aria-hidden="true">
-        <span style={TITULO}>Boas Festas</span>
+        <span style={virada ? TITULO_VIRADA : TITULO}>{virada ? 'Feliz 2027' : 'Boas Festas'}</span>
         <svg viewBox="-8 -8 16 16" style={ESTRELA}>
           <path d="M0 -8 C1 -2 2 -1 8 0 C2 1 1 2 0 8 C-1 2 -2 1 -8 0 C-2 -1 -1 -2 0 -8 Z" fill="oklch(0.82 0.15 85)" />
         </svg>

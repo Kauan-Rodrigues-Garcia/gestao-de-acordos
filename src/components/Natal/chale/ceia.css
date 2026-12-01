@@ -1,0 +1,140 @@
+/*
+ * A ceia da virada no chalé (`Ceia.tsx`). A regra do `chale.css` vale aqui:
+ * toda animação é de `transform` ou `opacity` numa caixa HTML (um `<svg>`
+ * inteiro conta), UMA por elemento, sem filtro.
+ */
+
+/* A faixa «FELIZ 2027»: balança de leve no cordão. */
+.ce-faixa { animation: ce-faixa 5.2s ease-in-out infinite; }
+@keyframes ce-faixa { 0%, 100% { transform: rotate(-.8deg); } 50% { transform: rotate(.8deg); } }
+
+/* O boneco de neve sobe na janela, olha a festa e desce. */
+.ce-boneco-janela { animation: ce-boneco-janela 16s ease-in-out infinite; }
+@keyframes ce-boneco-janela {
+  0%, 8% { transform: translateY(30px); }
+  16% { transform: translateY(-1px) rotate(-4deg); }
+  30% { transform: translateY(0) rotate(5deg); }
+  46%, 62% { transform: translateY(0) rotate(0deg); }
+  72%, 100% { transform: translateY(30px); }
+}
+
+/* As velas da mesa. */
+.ce-chama { animation: ce-chama .42s ease-in-out infinite alternate; }
+@keyframes ce-chama { from { transform: scale(.9, .94) skewX(-5deg); } to { transform: scale(1.06, 1.1) skewX(5deg); } }
+
+/* A cabeça do Grinch e a do urso: rindo da conversa. */
+.ce-ri { animation: ce-ri 1.9s ease-in-out infinite; }
+.ce-ri.b { animation-duration: 2.3s; animation-delay: -.6s; }
+.ce-ri.c { animation-duration: 2.7s; animation-delay: -1.1s; }
+@keyframes ce-ri { 0%, 100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-1.2px) rotate(-2deg); } 60% { transform: translateY(.4px) rotate(1.5deg); } }
+/* O Grinch de bem: sem a sobrancelha franzida. */
+.ce-grinch .gr-sob { opacity: 0; }
+
+/* O brinde: os dois braços sobem juntos, encostam as taças no meio da mesa e voltam. */
+.ce-brinde { animation: ce-brinde 9s ease-in-out infinite; transform: rotate(40deg); }
+.ce-brinde.b { animation-name: ce-brinde-b; transform: rotate(-40deg); }
+.ce-brinde.c { animation-name: ce-brinde-c; transform: rotate(-22deg); }
+@keyframes ce-brinde-c { 0%, 56% { transform: rotate(-22deg); } 66% { transform: rotate(12deg); } 70% { transform: rotate(18deg); } 74% { transform: rotate(12deg); } 78% { transform: rotate(18deg); } 90%, 100% { transform: rotate(-22deg); } }
+@keyframes ce-brinde {
+  0%, 56% { transform: rotate(40deg); }
+  66% { transform: rotate(-6deg); }
+  70% { transform: rotate(-12deg); }
+  74% { transform: rotate(-6deg); }
+  78% { transform: rotate(-12deg); }
+  90%, 100% { transform: rotate(40deg); }
+}
+@keyframes ce-brinde-b {
+  0%, 56% { transform: rotate(-40deg); }
+  66% { transform: rotate(6deg); }
+  70% { transform: rotate(12deg); }
+  74% { transform: rotate(6deg); }
+  78% { transform: rotate(12deg); }
+  90%, 100% { transform: rotate(-40deg); }
+}
+/* O tim-tim: as faíscas acendem no auge do brinde (mesmo ciclo). */
+.ce-timtim { opacity: 0; animation: ce-timtim 9s ease-out infinite; }
+@keyframes ce-timtim {
+  0%, 67% { opacity: 0; transform: scale(.4); }
+  71% { opacity: 1; transform: scale(1.1); }
+  80% { opacity: 0; transform: scale(1.4); }
+  100% { opacity: 0; transform: scale(.4); }
+}
+
+/* O duende comemorando na cadeira: pulinhos. */
+.ce-duende { animation: ce-duende 1.5s cubic-bezier(.3, 0, .4, 1) infinite; }
+@keyframes ce-duende { 0%, 40%, 100% { transform: translateY(0) scale(1, 1); } 20% { transform: translateY(-4px) scale(.98, 1.03); } 46% { transform: translateY(0) scale(1.03, .97); } }
+
+/* ── A TV: a contagem para 2027 ──────────────────────────────────────────── */
+.ce-tv {
+  position: absolute; overflow: hidden; border-radius: 3.4px;
+  background: radial-gradient(120% 90% at 50% 110%, #2B3A6B 0%, #141C33 60%, #0B1022 100%);
+  display: flex; align-items: center; justify-content: center;
+}
+.ce-tv-texto { position: relative; display: flex; flex-direction: column; align-items: center; line-height: 1; z-index: 1; }
+.ce-tv-pequeno { font: 800 4.4px/1.2 system-ui, sans-serif; letter-spacing: .12em; color: #F6EFE3; opacity: .9; }
+.ce-tv-grande { font: 900 16px/1 system-ui, sans-serif; color: #F2C14E; letter-spacing: .02em; margin: .5px 0 1px; }
+.ce-tv-grande.relogio { font-size: 10.4px; letter-spacing: 0; }
+/* Os fogos atrás do texto: três estouros que crescem e somem, cada um no seu tempo. */
+.ce-tv-fogo {
+  position: absolute; width: 22px; height: 22px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, .9) 0 6%, transparent 7% 30%, var(--cor) 31% 36%, transparent 37% 52%, var(--cor) 53% 57%, transparent 58%);
+  animation: ce-tv-fogo 3.6s ease-out infinite;
+}
+.ce-tv-fogo.a { --cor: #FF9AD0; left: 2px; top: 1px; }
+.ce-tv-fogo.b { --cor: #9AD8FF; right: 1px; top: 4px; animation-delay: -1.2s; }
+.ce-tv-fogo.c { --cor: #FFE07A; left: 26px; top: 18px; animation-delay: -2.4s; width: 18px; height: 18px; }
+@keyframes ce-tv-fogo { 0% { opacity: 0; transform: scale(.15); } 12% { opacity: 1; } 55% { opacity: 0; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1.15); } }
+
+/* ── Os convidados (`Convidados.tsx`) ───────────────────────────────────── */
+.ch-desloca { position: absolute; left: 0; top: 0; }
+/* O boneco de neve do Dashboard na sala: o palco dele (72 × 76) escalado para 56 × 59. */
+.cv-boneco-dash { position: absolute; width: 56px; height: 59px; }
+.cv-boneco-dash .bn-palco { transform: scale(.78); }
+/* De calor: a gota escorre e some; a poça respira. */
+.cv-gota { animation: cv-gota 3.6s ease-in infinite; }
+@keyframes cv-gota { 0%, 30% { opacity: 0; transform: translateY(0); } 40% { opacity: 1; } 85% { opacity: 1; transform: translateY(9px); } 100% { opacity: 0; transform: translateY(11px); } }
+.cv-poca { animation: cv-poca 5s ease-in-out infinite; }
+@keyframes cv-poca { 50% { transform: scaleX(1.12); } }
+/* O duende levantando o presente. */
+.cv-duende { animation: cv-duende 1.3s ease-in-out infinite; }
+@keyframes cv-duende { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.4px); } }
+
+/* ── O trenó na sala (`TrenoNoChale.tsx`) ──────────────────────────────────── */
+.ch-voo { position: absolute; pointer-events: none; }
+.ch-treno { position: absolute; left: 0; will-change: transform; }
+.ch-treno.escondido { visibility: hidden; }
+/* Estacionado: as renas param de galopar e o trenó para de subir e descer. */
+.ch-treno.parado .nt-treno-svg, .ch-treno.parado .nt-treno-svg * { animation: none !important; }
+
+/* ── A sala (`Sala.tsx`) ─────────────────────────────────────────────────── */
+.sl-luzes { animation: sl-luzes 1.8s steps(1, end) infinite; }
+.sl-luzes.b { animation-delay: -.9s; }
+@keyframes sl-luzes { 0% { opacity: 1; } 50% { opacity: .3; } }
+.sl-estouro { opacity: 0; animation: sl-estouro 4.2s ease-out infinite; }
+.sl-estouro.e2 { animation-delay: -1.4s; animation-duration: 5s; }
+.sl-estouro.e3 { animation-delay: -2.8s; animation-duration: 3.8s; }
+@keyframes sl-estouro { 0% { opacity: 0; transform: scale(.2); } 8% { opacity: 1; } 40% { opacity: 0; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.1); } }
+.sl-pontos { animation: sl-pontos 1.2s steps(1, end) infinite; }
+.sl-pontos.b { animation-delay: -.6s; }
+@keyframes sl-pontos { 0% { opacity: .9; } 50% { opacity: .15; } }
+.sl-ladrilhos { animation: sl-ladrilhos .8s steps(1, end) infinite; }
+.sl-ladrilhos.b { animation-delay: -.4s; }
+@keyframes sl-ladrilhos { 0% { opacity: 1; } 50% { opacity: 0; } }
+.sl-balao { animation: sl-balao 4.4s ease-in-out infinite; }
+.sl-balao.b2 { animation-duration: 5.2s; animation-delay: -2s; }
+@keyframes sl-balao { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+
+.nt-chale.leve .cv-gota, .nt-chale.leve .cv-poca, .nt-chale.leve .cv-boneco-dash .bn-fole, .nt-chale.leve .cv-duende, .nt-chale.leve .sl-luzes, .nt-chale.leve .sl-estouro, .nt-chale.leve .sl-pontos,
+.nt-chale.leve .sl-ladrilhos, .nt-chale.leve .sl-balao { animation: none; }
+.nt-chale.leve .sl-estouro { opacity: 1; transform: scale(.9); }
+.nt-chale.leve .ce-faixa, .nt-chale.leve .ce-boneco-janela, .nt-chale.leve .ce-ri, .nt-chale.leve .ce-duende,
+.nt-chale.leve .ce-brinde, .nt-chale.leve .ce-timtim, .nt-chale.leve .ce-chama, .nt-chale.leve .ce-tv-fogo { animation: none; }
+.nt-chale.leve .ce-boneco-janela { transform: none; }
+
+/* A parede da virada (`ParedeDaVirada` em `Sala.tsx`): os tons do sistema, em degradê. */
+.sl-p-fundo-0 { stop-color: color-mix(in oklab, var(--primary) 4%, var(--background)); stop-opacity: 0; }
+.sl-p-fundo-1 { stop-color: color-mix(in oklab, var(--primary) 6%, var(--background)); stop-opacity: .85; }
+.sl-p-fundo-2 { stop-color: color-mix(in oklab, var(--primary) 10%, var(--background)); stop-opacity: 1; }
+.sl-p-filete { fill: color-mix(in oklab, var(--primary) 16%, var(--background)); opacity: .7; }
+.sl-p-estrela { fill: color-mix(in oklab, #E2B04A 70%, var(--background)); opacity: .55; }
+.sl-p-friso { fill: color-mix(in oklab, #E2B04A 60%, var(--background)); opacity: .6; }

@@ -11,6 +11,14 @@ import {
 import { Fuligem, Grinch, GrinchEspiando, JanelaQuebrada } from './grinch/Grinch';
 import { Duendes } from './grinch/Duendes';
 import { useGrinch } from './grinch/roteiro';
+import { ChapeuDoGato, FaixaFeliz, MesaDaCeia, PresentesAbertos, TelaDaVirada } from './Ceia';
+import { Baloes, FogosNaJanela, GloboEspelhado, ParedeDaVirada, VigaComLuzes } from './Sala';
+import { BonecoNaSala, DuendeNoChao } from './Convidados';
+import { TrenoNoChale } from './TrenoNoChale';
+import { faltaPara2027 } from '../virada/contagem';
+import { useVirada } from '../virada/fase';
+import { relogioNatal } from '../musica';
+import './ceia.css';
 import './chale.css';
 
 /**
@@ -106,6 +114,18 @@ function medir(el: HTMLElement): Lugar | null {
   return null;
 }
 
+/** O balão da TV na virada: o que está passando é a contagem. */
+function BalaoDaVirada() {
+  const { grande, pequeno, virou } = faltaPara2027(relogioNatal());
+  return (
+    <>
+      <span className="ch-tv-balao-rotulo"><i />Ao vivo</span>
+      <strong>{virou ? 'Feliz 2027!' : 'Contagem para 2027'}</strong>
+      <span className="ch-tv-balao-tempo">{virou ? 'um ótimo ano para todos' : grande.includes(':') ? `faltam ${grande}` : `faltam ${grande} ${pequeno.toLowerCase()}`}</span>
+    </>
+  );
+}
+
 export function Chale() {
   const raiz = useRef<HTMLDivElement>(null);
   const boneco = useRef<HTMLDivElement>(null);
@@ -114,7 +134,9 @@ export function Chale() {
   const pisca = usePiscaPisca();
   // A borda direita da tela, no quadro do chalé: é de lá que os duendes vêm.
   const direita = lugar ? (lugar.compacto ? SO_LAREIRA.x : 0) + (lugar.larguraMain - lugar.x) / lugar.escala : L + 100;
-  const grinch = useGrinch(lugar ? lugar.compacto : null, direita, leve, boneco);
+  // A virada (dezembro, `Ceia.tsx`): a ceia no lugar da poltrona, e o Grinch de bem — não invade mais.
+  const virada = useVirada();
+  const grinch = useGrinch(lugar ? lugar.compacto : null, direita, leve || virada, boneco);
   const b = grinch.bagunca;
   const [balaoTv, setBalaoTv] = useState(false);
   useEffect(() => {
@@ -151,27 +173,42 @@ export function Chale() {
         <div className="ch-palco" data-pisca={pisca} style={{ transform: `scale(${lugar.escala})` }}>
           <Defs />
           <div className="ch-o" style={{ left: c ? -SO_LAREIRA.x : 0, top: t }}>
-            {!c && <Parede topo={t} anexo={lugar.anexo} />}
+            {!c && (virada ? <ParedeDaVirada topo={t} anexo={lugar.anexo} /> : <Parede topo={t} anexo={lugar.anexo} />)}
+            {!c && virada && <VigaComLuzes topo={t} />}
             {!c && <LuzDoFogo topo={t} />}
-            {!c && <Janela espia={<GrinchEspiando e={grinch} />} quebrada={<JanelaQuebrada e={grinch} />} />}
-            {!c && <Mesinha />}
+            {!c && (virada
+              ? <Janela espia={<FogosNaJanela />} quebrada={null} />
+              : <Janela espia={<GrinchEspiando e={grinch} />} quebrada={<JanelaQuebrada e={grinch} />} />)}
+            {!c && virada && <FaixaFeliz />}
+            {!c && !virada && <Mesinha />}
             {!c && <Relogio bag={!!b.relogio} />}
             <Tapete bag={!!b.tapete} />
-            {!c && <Poltrona bag={!!b.poltrona} />}
+            {!c && !virada && <Poltrona bag={!!b.poltrona} />}
             <Lareira topo={t} b={b} />
-            {!c && <Gato estado={grinch.gato} />}
+            {/* Na virada o gato chega um pouco para a lareira: o boneco de neve fica onde ele dormia. */}
+            {!c && (virada ? (
+              <div className="ch-desloca" style={{ transform: 'translateX(18px)' }}>
+                <Gato estado={grinch.gato} />
+                <ChapeuDoGato />
+              </div>
+            ) : <Gato estado={grinch.gato} />)}
+            {!c && virada && <BonecoNaSala />}
             {!c && <Prateleira />}
-            {!c && <Tv bag={!!b.tv} leve={leve} onClicar={() => setBalaoTv(v => !v)} />}
+            {!c && <Tv bag={!!b.tv} leve={leve} onClicar={() => setBalaoTv(v => !v)} tela={virada ? t => <TelaDaVirada {...t} /> : undefined} />}
             {!c && <Arvore bag={!!b.arvore} />}
-            {!c && <Presentes bag={!!b.presentes} />}
-            {!c && <Pendurados topo={t} />}
-            <BolaDoGrinch topo={t} caida={!!b.bola} />
-            {!c && lugar.anexo > 0 && <Anexo largura={lugar.anexo} />}
+            {!c && (virada ? <PresentesAbertos /> : <Presentes bag={!!b.presentes} />)}
+            {!c && virada && <MesaDaCeia />}
+            {!c && virada && <DuendeNoChao />}
+            {!c && (virada ? <><GloboEspelhado topo={t} /><Baloes topo={t} /></> : <Pendurados topo={t} />)}
+            {!virada && <BolaDoGrinch topo={t} caida={!!b.bola} />}
+            {!c && lugar.anexo > 0 && !virada && <Anexo largura={lugar.anexo} />}
+            {/* Na virada, o trenó com as renas: estacionado no anexo, voando pela sala de vez em quando. */}
+            {!c && virada && <TrenoNoChale anexo={lugar.anexo} leve={leve} />}
             <RestosDaBagunca b={b} compacto={c} />
-            <Fuligem e={grinch} />
-            <Grinch ref={boneco} />
-            <Duendes duendes={grinch.duendes} />
-            {!c && balaoTv && <BalaoDaTv foraDoAr={!!b.tv} />}
+            {!virada && <Fuligem e={grinch} />}
+            {!virada && <Grinch ref={boneco} />}
+            {!virada && <Duendes duendes={grinch.duendes} />}
+            {!c && balaoTv && <BalaoDaTv foraDoAr={!!b.tv} virada={virada ? <BalaoDaVirada /> : undefined} />}
           </div>
         </div>
       )}

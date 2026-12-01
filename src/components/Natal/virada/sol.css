@@ -1,0 +1,99 @@
+/* O sol de férias da saudação (virada, `SolDaSaudacao.tsx` e `solGlobo.ts`).
+   Só transform e opacity: a tira do globo corre em degraus, a coroa gira
+   devagar, a rajada cresce e some uma vez. */
+
+.sl-sol { position: relative; display: inline-block; flex: none; vertical-align: middle; margin-left: 4px; }
+.sl-sol svg, .sl-solto svg, .sl-luz svg { display: block; overflow: visible; }
+
+/* O globo: a janela redonda e a tira de quadros correndo atrás dela. */
+.sl-janela { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; cursor: grab; touch-action: none; }
+.sl-janela:active { cursor: grabbing; }
+.sl-janela canvas { position: absolute; left: 0; top: 0; max-width: none; will-change: transform; }
+
+/* O brilho (melhorado 01/12/2026): o halo que respira, a coroa de raios longos
+   girando para um lado e a de raios curtos para o outro, e o reflexo que pisca. */
+.sl-halo { position: absolute; left: -22px; top: -22px; width: 80px; height: 80px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 240, 160, .95) 0 17%, rgba(255, 200, 70, .6) 26%, rgba(255, 166, 40, .22) 44%, rgba(255, 150, 40, 0) 68%);
+  will-change: transform, opacity; animation: sl-respira 3.2s ease-in-out infinite alternate; }
+@keyframes sl-respira { from { transform: scale(.88); } to { transform: scale(1.08); } }
+.sl-coroa { position: absolute; left: -14px; top: -14px; width: 64px; height: 64px; pointer-events: none;
+  will-change: transform; animation: sl-gira 34s linear infinite; }
+.sl-coroa.curta { animation-duration: 22s; animation-direction: reverse; }
+.sl-coroa svg { width: 100%; height: 100%; }
+@keyframes sl-gira { to { transform: rotate(360deg); } }
+.sl-reflexo { position: absolute; left: 5px; top: 3px; width: 14px; height: 14px; pointer-events: none; opacity: 0;
+  will-change: transform, opacity; animation: sl-pisca 5.5s ease-in-out 1.5s infinite; }
+@keyframes sl-pisca {
+  0%, 78%, 100% { opacity: 0; transform: scale(.2) rotate(0deg); }
+  86% { opacity: 1; transform: scale(1) rotate(45deg); }
+  92% { opacity: .2; transform: scale(.5) rotate(70deg); }
+}
+
+/* Solto na mão, o lugar dele fica vazio. */
+.sl-sol.fora .sl-halo, .sl-sol.fora .sl-coroa, .sl-sol.fora .sl-janela, .sl-sol.fora .sl-reflexo { visibility: hidden; }
+
+/* A rajada: feixes longos por trás, centrados no sol (104 px numa caixa de 36). */
+.sl-rajada { position: absolute; left: -34px; top: -34px; width: 104px; height: 104px; pointer-events: none; opacity: 0;
+  will-change: transform, opacity; animation: sl-rajada 1.6s ease-out 1 both; }
+@keyframes sl-rajada {
+  0% { opacity: 0; transform: scale(.35) rotate(0deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.15) rotate(22deg); }
+}
+
+.sl-sol.parado .sl-halo, .sl-sol.parado .sl-coroa, .sl-sol.parado .sl-reflexo { animation: none; }
+.sl-sol.parado .sl-reflexo { display: none; }
+
+/* ── A brincadeira: o sol solto, a tela escura e a luz saindo dele ─────────── */
+
+/* A escuridão: um degradê grande preso no sol (claro e quente perto dele, noite longe). */
+.sl-noite { position: fixed; left: 0; top: 0; z-index: 58; pointer-events: none; will-change: transform, opacity;
+  background: radial-gradient(circle at center,
+    rgba(255, 214, 120, .14) 0, rgba(255, 170, 70, .1) 90px, rgba(10, 12, 30, .58) 240px,
+    rgba(6, 8, 22, .82) 460px, rgba(6, 8, 22, .86) 900px);
+  animation: sl-anoitece .7s ease-out both; }
+@keyframes sl-anoitece { from { opacity: 0; } }
+.sl-noite.clareando { animation: sl-clareia 1.3s ease-in forwards; }
+@keyframes sl-clareia { from { opacity: 1; } to { opacity: 0; } }
+
+/* A luz: os feixes longos girando e as ondas de luz saindo do sol. */
+.sl-luz { position: fixed; left: 0; top: 0; width: 560px; height: 560px; z-index: 59; pointer-events: none;
+  will-change: transform; }
+.sl-luz > * { animation: sl-acende .8s ease-out both; }
+@keyframes sl-acende { from { opacity: 0; } }
+.sl-luz.apagando { opacity: 0; transition: opacity 1s ease-in; }
+.sl-luz-gira { position: absolute; inset: 0; will-change: transform; }
+.sl-luz-gira svg { animation: sl-gira 40s linear infinite; }
+.sl-onda { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+  border: 2px solid rgba(255, 214, 110, .6); box-shadow: 0 0 18px rgba(255, 200, 80, .35), inset 0 0 12px rgba(255, 200, 80, .25);
+  opacity: 0; will-change: transform, opacity; animation: sl-onda 2.6s ease-out infinite; }
+.sl-onda.b { animation-delay: 1.3s; }
+@keyframes sl-onda {
+  0% { opacity: 0; transform: scale(.3); }
+  15% { opacity: .9; }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+/* O sol na mão: maior, com a coroa e um brilho forte em volta. */
+.sl-solto { position: fixed; left: 0; top: 0; z-index: 60; cursor: grab; touch-action: none; will-change: transform;
+  filter: drop-shadow(0 0 12px rgba(255, 190, 60, .85)); }
+.sl-solto:active { cursor: grabbing; }
+.sl-solto.voltando { cursor: default; }
+.sl-solto canvas { position: absolute; left: 0; top: 0; display: block; }
+/* Solto, o mesmo brilho no dobro do tamanho (o globo tem o dobro do raio). */
+.sl-halo.solto { left: -44px; top: -44px; width: 160px; height: 160px; }
+.sl-coroa.solto { left: -28px; top: -28px; width: 128px; height: 128px; }
+/* O pôr do sol: o globo vai ficando laranja-avermelhado enquanto afunda. */
+.sl-solto canvas, .sl-solto .sl-halo, .sl-solto .sl-coroa { transition: filter 1.4s ease; }
+.sl-solto.pondo canvas { filter: saturate(1.5) hue-rotate(-16deg) brightness(.95); }
+.sl-solto.pondo .sl-halo, .sl-solto.pondo .sl-coroa { filter: hue-rotate(-22deg) saturate(1.4); }
+
+.sl-luz.quieto *, .sl-solto.quieto * { animation: none !important; }
+.sl-luz.quieto .sl-onda { display: none; }
+
+/* Sem `prefers-reduced-motion` de propósito, como o resto do Natal: o Windows
+   em «melhor desempenho» avisa `reduce` e o sol ficava parado (Cleber, 01/12/2026).
+   Quem desliga é o modo leve ou a escolha do CreatorsLab (classe `parado`/`quieto`). */
+
+/* No pôr do sol, o brilho apaga conforme ele afunda (`--brilho`, escrito pelo quadro). */
+.sl-solto .sl-halo, .sl-solto .sl-coroa { opacity: var(--brilho, 1); }

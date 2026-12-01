@@ -767,7 +767,11 @@ const Chuvisco = memo(function Chuvisco() {
  * de um rack com o videocassete. A tela é 16:9, do formato do vídeo que passa
  * nela (`VideoDaTv`); a faixa clara descendo, as linhas e o tremor são o tubo.
  */
-export function Tv({ bag, leve, onClicar }: { bag: boolean; leve: boolean; onClicar?: () => void }) {
+export function Tv({ bag, leve, onClicar, tela }: {
+  bag: boolean; leve: boolean; onClicar?: () => void;
+  /** Na virada (dezembro): o que passa no lugar do filme (`Ceia.tsx`, a contagem para 2027). */
+  tela?: (t: typeof TELA) => React.ReactNode;
+}) {
   const { x: tx, y: ty, w: tw, h: th } = TELA;
   return (
     <>
@@ -812,7 +816,7 @@ export function Tv({ bag, leve, onClicar }: { bag: boolean; leve: boolean; onCli
         </D>
         {/* a tela: o vídeo, a faixa do tubo, o chuvisco (na bagunça) e o reflexo do vidro */}
         <Cx x={tx} y={ty} w={tw} h={th} className="ch-tv-tela" data-nao-pausa="">
-          <VideoDaTv parado={bag || leve} />
+          {tela ? tela(TELA) : <VideoDaTv parado={bag || leve} />}
           <D x={tx} y={ty - 8} w={tw} h={8} className="ch-tv-faixa"><rect x={tx} y={ty - 8} width={tw} height={8} fill="#FFFFFF" opacity={0.12} /></D>
           {bag && <Chuvisco />}
           <D x={tx} y={ty} w={tw} h={th}>
@@ -842,10 +846,10 @@ function quantoFalta(): string {
  * do palco, para passar por cima da árvore e dos presentes. Com a TV fora do
  * ar (o Grinch a derrubou), conta isso em vez do filme.
  */
-export function BalaoDaTv({ foraDoAr }: { foraDoAr: boolean }) {
+export function BalaoDaTv({ foraDoAr, virada }: { foraDoAr: boolean; virada?: React.ReactNode }) {
   return (
     <div className="ch-tv-balao" style={{ left: TELA.x + TELA.w / 2, top: TELA.y - 7 }}>
-      {foraDoAr ? (
+      {virada ?? (foraDoAr ? (
         <>
           <span className="ch-tv-balao-rotulo fora">Fora do ar!</span>
           <strong>O Grinch derrubou a TV</strong>
@@ -857,7 +861,7 @@ export function BalaoDaTv({ foraDoAr }: { foraDoAr: boolean }) {
           <strong>{FILME_DA_TV.nome} <span className="ch-tv-balao-ano">({FILME_DA_TV.ano})</span></strong>
           <span className="ch-tv-balao-tempo">{quantoFalta()}</span>
         </>
-      )}
+      ))}
     </div>
   );
 }

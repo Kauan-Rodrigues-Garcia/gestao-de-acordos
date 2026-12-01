@@ -1,0 +1,179 @@
+/* O livro de recordações (`LivroDeRecordacoes.tsx`): capa de veludo vermelho e
+   ouro, guirlanda de azevinho, páginas de papel creme que viram em 3D, fotos
+   em polaroid com fita. Natal misturado com Ano Novo. */
+
+.lv-tela {
+  position: fixed; inset: 0; z-index: 78; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 18px; overflow: auto;
+  background: radial-gradient(circle at 50% 38%, #24305E 0%, #121A3A 55%, #070A18 100%);
+  animation: fc-entra .35s ease-out both;
+}
+.lv-ceu { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.lv-ceu i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #FFF6D6; opacity: .5; animation: lv-pisca 3.4s ease-in-out infinite; }
+@keyframes lv-pisca { 50% { opacity: .1; transform: scale(.6); } }
+
+.lv-topo { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; width: min(1040px, 94vw); }
+.lv-marcadores { display: flex; gap: 8px; }
+.lv-marcador {
+  padding: 7px 16px 9px; border-radius: 12px 12px 4px 4px; font-weight: 800; font-size: 14px; cursor: pointer;
+  background: #6B1426; color: #F6DFA0; border: 3px solid #2A1015; box-shadow: 0 4px 0 #2A1015; transition: transform .15s ease;
+}
+.lv-marcador:hover { transform: translateY(-2px); }
+.lv-marcador.ativo { background: #F2D27A; color: #4A0E18; transform: translateY(-3px); }
+.lv-fechar { position: absolute; right: 0; top: -2px; }
+.lv-carregando { display: flex; align-items: center; gap: 6px; color: #F6DFA0; font-size: 13px; }
+
+/* ── O livro e a capa ─────────────────────────────────────────────────────── */
+
+.lv-livro {
+  position: relative; z-index: 1; width: min(1040px, 94vw, calc(74vh * 1.62)); aspect-ratio: 1.62; perspective: 2600px;
+  transform: translateX(-25%); transition: transform .9s cubic-bezier(.4, .1, .2, 1);
+}
+.lv-livro.aberto { transform: none; }
+.lv-miolo { position: absolute; inset: 0; transform-style: preserve-3d; }
+.lv-lado { position: absolute; top: 0; bottom: 0; width: 50%; }
+.lv-lado.esq { left: 0; }
+.lv-lado.dir { right: 0; }
+.lv-livro:not(.aberto) .lv-lado { visibility: hidden; }
+.lv-lombada {
+  position: absolute; left: calc(50% - 16px); top: 0; bottom: 0; width: 32px; pointer-events: none; z-index: 2;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(60, 30, 10, .28) 45%, rgba(60, 30, 10, .34) 50%, rgba(60, 30, 10, .28) 55%, rgba(0, 0, 0, 0));
+}
+
+.lv-capa, .lv-folha { position: absolute; top: 0; bottom: 0; width: 50%; transform-style: preserve-3d; z-index: 3; }
+.lv-capa { left: 50%; transform-origin: left center; cursor: pointer; transition: transform 1.1s cubic-bezier(.45, .05, .25, 1); }
+.lv-capa.virada { transform: rotateY(-180deg); cursor: default; pointer-events: none; }
+.lv-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.lv-face.verso { transform: rotateY(180deg); }
+
+.lv-folha.prox { left: 50%; transform-origin: left center; animation: lv-vira-prox .76s cubic-bezier(.45, .05, .3, 1) forwards; }
+.lv-folha.ant { left: 0; transform-origin: right center; animation: lv-vira-ant .76s cubic-bezier(.45, .05, .3, 1) forwards; }
+@keyframes lv-vira-prox { from { transform: rotateY(0deg); } to { transform: rotateY(-180deg); } }
+@keyframes lv-vira-ant { from { transform: rotateY(0deg); } to { transform: rotateY(180deg); } }
+/* a sombra da folha virando */
+.lv-folha .lv-face::after { content: ''; position: absolute; inset: 0; pointer-events: none; animation: lv-sombra .76s ease-in-out forwards; }
+.lv-folha.prox .lv-face.frente::after { background: linear-gradient(90deg, rgba(0, 0, 0, .25), rgba(0, 0, 0, 0) 40%); }
+.lv-folha.prox .lv-face.verso::after { background: linear-gradient(270deg, rgba(0, 0, 0, .25), rgba(0, 0, 0, 0) 40%); }
+.lv-folha.ant .lv-face.frente::after { background: linear-gradient(270deg, rgba(0, 0, 0, .25), rgba(0, 0, 0, 0) 40%); }
+.lv-folha.ant .lv-face.verso::after { background: linear-gradient(90deg, rgba(0, 0, 0, .25), rgba(0, 0, 0, 0) 40%); }
+@keyframes lv-sombra { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+
+/* A frente da capa: veludo vermelho, moldura de ouro, a guirlanda com a roda. */
+.lv-capa-frente {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2%; overflow: hidden;
+  border-radius: 6px 18px 18px 6px; color: #F6DFA0; text-align: center;
+  background:
+    radial-gradient(circle at 35% 25%, rgba(255, 255, 255, .12), transparent 55%),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, .05) 0 2px, transparent 2px 6px),
+    linear-gradient(160deg, #B3203A, #7A1022 60%, #4E0A16);
+  border: 4px solid #2A1015; box-shadow: 10px 14px 0 rgba(0, 0, 0, .35), inset 0 0 0 10px #8E1B2E, inset 0 0 0 13px #E6B422, inset 0 0 0 16px #8E1B2E, inset 0 0 0 17px #F2D27A;
+}
+.lv-capa-sobre { font: 700 clamp(10px, 1.3vw, 14px) / 1 'Segoe UI', sans-serif; letter-spacing: .32em; text-transform: uppercase; opacity: .9; }
+.lv-capa-titulo {
+  font: italic 700 clamp(26px, 4.2vw, 52px) / 1.02 Georgia, 'Times New Roman', serif; color: #F6DFA0;
+  text-shadow: 0 2px 0 #4E0A16, 0 0 18px rgba(242, 210, 122, .45);
+}
+.lv-brasao { width: 42%; height: auto; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .35)); animation: lv-brilha 3.6s ease-in-out infinite; }
+@keyframes lv-brilha { 50% { filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .35)) drop-shadow(0 0 10px rgba(242, 210, 122, .6)); } }
+.lv-capa-ano { font: 800 clamp(11px, 1.4vw, 16px) / 1 'Segoe UI', sans-serif; letter-spacing: .18em; }
+.lv-capa-ano span { color: #FFFFFF; }
+.lv-capa-floco { position: absolute; width: 7%; color: rgba(255, 255, 255, .55); }
+.lv-capa-floco.a { left: 10%; top: 9%; } .lv-capa-floco.b { right: 12%; top: 16%; width: 5%; } .lv-capa-floco.c { left: 14%; bottom: 12%; width: 5%; }
+.lv-capa-fogos { position: absolute; right: 8%; bottom: 8%; width: 18%; opacity: .85; }
+.lv-fita-marcador { position: absolute; left: 22%; bottom: -14px; width: 16px; height: 46px; background: #E6B422; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+
+/* ── As páginas ───────────────────────────────────────────────────────────── */
+
+.lv-pagina {
+  position: absolute; inset: 0; overflow: hidden; color: #3A2A1E;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .5), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(150, 110, 60, .05) 0 1px, transparent 1px 28px),
+    #FFF6E2;
+  box-shadow: inset 0 0 40px rgba(160, 110, 50, .18);
+}
+.lv-pagina.esq { border-radius: 14px 4px 4px 14px; border: 3px solid #2A1015; border-right: 0; }
+.lv-pagina.dir { border-radius: 4px 14px 14px 4px; border: 3px solid #2A1015; border-left: 0; }
+.lv-canto { position: absolute; width: 22%; opacity: .95; pointer-events: none; }
+.lv-canto.esq { left: 2%; top: 1%; }
+.lv-canto.dir { right: 2%; top: 1%; width: 18%; }
+.lv-pagina-miolo { position: absolute; inset: 7% 7% 8%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.lv-numero { position: absolute; bottom: 3%; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 4px; font: 700 12px Georgia, serif; color: #A0763A; }
+.lv-floco { width: 11px; color: #7FB3E0; }
+
+.lv-sobre { font: 800 11px 'Segoe UI', sans-serif; letter-spacing: .3em; text-transform: uppercase; color: #B3203A; }
+.lv-h { font: italic 700 clamp(20px, 2.6vw, 32px) / 1.1 Georgia, serif; margin: 4px 0 8px; color: #4E0A16; }
+.lv-h.claro { color: #F6DFA0; }
+.lv-texto { font-size: clamp(11px, 1.15vw, 14px); line-height: 1.45; max-width: 88%; }
+.lv-texto.claro { color: #E9E2FF; margin-bottom: 12px; }
+.lv-texto.vazio { margin-top: 10px; font-style: italic; color: #7A5A3A; }
+.lv-numeros { display: flex; gap: 22px; margin: 14px 0 6px; }
+.lv-numeros span { display: flex; flex-direction: column; font-size: 12px; font-weight: 700; color: #7A5A3A; }
+.lv-numeros b { font: 900 clamp(26px, 3.4vw, 40px) / 1 Georgia, serif; color: #B3203A; }
+.lv-abertura-roda { width: 46%; margin-top: 6px; }
+.lv-mao { font: 700 clamp(15px, 1.8vw, 22px) / 1.35 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; color: #3A2A1E; }
+.lv-mao.menor { font-size: clamp(12px, 1.35vw, 16px); margin-top: 10px; }
+.lv-mao.grande { font-size: clamp(22px, 3vw, 36px); color: #B3203A; }
+.lv-mao.apagado { color: #B9A385; }
+
+/* O verso da capa: o papel da guarda, com a dedicatória. */
+.lv-verso {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 14px 4px 4px 14px; border: 3px solid #2A1015; border-right: 0;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(230, 180, 34, .25) 0 3px, transparent 4px) 0 0 / 34px 34px,
+    radial-gradient(circle at 70% 70%, rgba(255, 255, 255, .18) 0 2px, transparent 3px) 0 0 / 26px 26px,
+    linear-gradient(160deg, #8E1B2E, #5A0E1C);
+}
+.lv-verso-papel {
+  width: 74%; padding: 7% 6%; text-align: center; background: #FFF6E2; border-radius: 6px; transform: rotate(-2deg);
+  box-shadow: 4px 6px 0 rgba(0, 0, 0, .3); border: 2px solid #2A1015;
+}
+.lv-assina { margin-top: 14px; font: italic 600 12px Georgia, serif; color: #8E1B2E; }
+
+/* As fotos, em polaroid, com fita. */
+.lv-fotos { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%; width: 100%; height: 100%; }
+.lv-polaroid {
+  position: relative; width: 86%; padding: 2.2% 2.2% 0; background: #FFFFFF; border: 2px solid #2A1015; border-radius: 4px; cursor: zoom-in;
+  box-shadow: 3px 5px 0 rgba(42, 16, 21, .45); transition: transform .2s ease; text-align: center;
+}
+.lv-polaroid.esquerda { transform: rotate(-1.6deg); } .lv-polaroid.direita { transform: rotate(1.4deg); }
+.lv-polaroid:hover { transform: rotate(0deg) scale(1.03); z-index: 2; }
+.lv-imagem { display: block; width: 100%; height: auto; border-radius: 2px; }
+.lv-legenda { display: block; padding-top: 3px; font: 700 clamp(11px, 1.3vw, 16px) / 1.2 'Segoe Print', 'Comic Sans MS', cursive; color: #2A2530; }
+.lv-legenda-pe { display: block; padding-bottom: 4px; font-size: clamp(9px, .9vw, 11px); color: #8A7A66; }
+.lv-falta { position: absolute; left: 50%; top: 40%; translate: -50% -50%; padding: 3px 10px; border-radius: 999px; background: rgba(42, 37, 48, .82); color: #FFF1BE; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.lv-fita { position: absolute; left: 50%; top: -9px; width: 30%; height: 18px; margin-left: -15%; background: rgba(255, 210, 63, .75); transform: rotate(-3deg); }
+.lv-fita.outra { background: rgba(155, 232, 255, .75); transform: rotate(4deg); }
+
+.lv-fim-fogos { width: 40%; margin-bottom: 8px; }
+.lv-fim-azevinho { width: 30%; margin-top: 10px; }
+
+/* ── A navegação ──────────────────────────────────────────────────────────── */
+
+.lv-navega { position: relative; z-index: 2; display: flex; align-items: center; gap: 14px; color: #F6DFA0; font-weight: 700; font-size: 13px; }
+.lv-seta {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
+  background: #F2D27A; color: #4A0E18; border: 3px solid #2A1015; box-shadow: 2px 4px 0 #2A1015; transition: transform .12s ease;
+}
+.lv-seta:hover:not(:disabled) { transform: translateY(-2px); }
+.lv-seta:disabled { opacity: .35; cursor: default; }
+
+/* ── A foto grande e as suas fotos ────────────────────────────────────────── */
+
+.lv-ver { position: fixed; inset: 0; z-index: 79; display: grid; place-items: center; padding: 20px; background: rgba(6, 8, 22, .82); animation: fc-entra .25s ease-out both; }
+.lv-ver-caixa { width: min(1000px, 94vw); display: flex; flex-direction: column; gap: 14px; align-items: center; animation: fc-chega .45s cubic-bezier(.3, 1.4, .5, 1) both; }
+.lv-ver-botoes { display: flex; gap: 10px; }
+
+.lv-minhas-caixa { position: relative; z-index: 1; width: min(1040px, 94vw); max-height: 80vh; overflow: auto; padding: 18px; text-align: center;
+  border-radius: 18px; background: rgba(255, 255, 255, .06); border: 2px solid rgba(242, 210, 122, .4); }
+.lv-minhas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; text-align: left; }
+.lv-minha { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 10px; background: #FFFDF7; border: 3px solid #2A1015; box-shadow: 3px 4px 0 #2A1015; cursor: pointer; transition: transform .15s ease; }
+.lv-minha:hover { transform: translateY(-2px) rotate(-.6deg); }
+.lv-minha-nomes { font-weight: 800; font-size: 13px; color: #2A2530; }
+.lv-minha-status { align-self: flex-start; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+.lv-minha-status.no-livro { background: #D9F7E6; color: #1B7550; }
+.lv-minha-status.falta-par { background: #FFF1BE; color: #8A5A00; }
+.lv-minha-status.nao-enviada { background: #FFE0EA; color: #B3203A; }
+.lv-minhas-vazio { color: #F6DFA0; padding: 30px 0; }
+.lv-minhas-vazio .lv-mao { color: #F6DFA0; }
+.lv-minhas-vazio .lv-texto { margin: 8px auto 0; color: #E9E2FF; }
