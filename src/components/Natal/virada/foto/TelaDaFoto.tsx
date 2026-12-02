@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { useFotoResolvida } from '@/components/Chat/useFotoResolvida';
 import { useFotosResolvidas } from '../../trem/passageiros';
 import { Confete } from '../../presente/Confete';
-import { FotoDaDupla, NOME_DO_MODELO, escolhaDaFoto, variacoesDaFoto, type DadosDaFoto, type PessoaDaFoto } from './modelos';
+import { FotoDaDupla, NOME_DO_MODELO, escolhaDaFotoTirada, type DadosDaFoto, type PessoaDaFoto } from './modelos';
 import { baixarFoto, fotoEmDados, nomeDoArquivo } from './imagem';
 import { enviarParaOLivro, estadoDoEnvio, type EstadoDoEnvio } from './livro';
 import { marcarEnviada } from './minhasFotos';
@@ -65,7 +65,7 @@ export function TelaDaFoto({ dados, meuId, comDisparo, parEnviouAoVivo = false, 
   const svg = useRef<HTMLDivElement>(null);
   const eu = dados.pessoas.find(p => p.id === meuId) ?? dados.pessoas[0];
   const par = dados.pessoas.find(p => p.id !== eu.id) ?? dados.pessoas[1];
-  const modelo = escolhaDaFoto(dados.semente, variacoesDaFoto(dados.quando)).modelo;
+  const modelo = escolhaDaFotoTirada(dados).modelo;
 
   // As fotos de perfil viram `data:` (para o download sair igual à tela).
   useEffect(() => {

@@ -10,7 +10,7 @@ import { rpcSemTipo } from '@/lib/supabaseSemTipo';
  * `localStorage`, para dar para testar.
  */
 
-export interface FotoRegistrada { chave: number; cabine: number; semente: number }
+export interface FotoRegistrada { chave: number; cabine: number; semente: number; numero?: number }
 
 const semFuncao = (msg: string) => /fn_natal_roda_(foto_da_dupla|registrar_foto)|could not find|does not exist/i.test(msg);
 const CHAVE_LOCAL = 'virada:fotos-duplas:local';
@@ -42,7 +42,7 @@ export async function registrarFoto(meuId: string, parId: string, f: FotoRegistr
   if (error) {
     if (import.meta.env.DEV && semFuncao(error.message)) {
       const todas = lerLocal(), k = duplaLocal(meuId, parId);
-      if (!todas[k]) { todas[k] = f; try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(todas)); } catch { /* modo privado */ } }
+      if (!todas[k]) { todas[k] = { ...f, numero: Object.keys(todas).length + 1 }; try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(todas)); } catch { /* modo privado */ } }
       return todas[k].semente === f.semente;
     }
     // Produção antes da migration 20261202150000: segue como antes (a trava entra quando ela for aplicada).
@@ -52,4 +52,26 @@ export async function registrarFoto(meuId: string, parId: string, f: FotoRegistr
   }
   const l = data?.[0];
   return !!l && (l.nova || Number(l.semente) === f.semente);
+}
+
+const semNumero = (msg: string) => /fn_natal_roda_numero_da_foto|could not find|does not exist/i.test(msg);
+
+/**
+ * O número (a ordem) da foto da dupla — o desenho das fotos novas sai dele
+ * (`escolhaPelaOrdem` em `modelos.tsx`; migration 20261202170000). `null` se o
+ * banco ainda não tem a função (o desenho sai só da semente).
+ */
+export async function numeroDaFoto(meuId: string, parId: string, f: FotoRegistrada): Promise<number | null> {
+  const { data, error } = await rpcSemTipo<number | null>('fn_natal_roda_numero_da_foto', {
+    p_chave: f.chave, p_cabine: f.cabine, p_semente: f.semente,
+  });
+  if (error) {
+    if (import.meta.env.DEV && semNumero(error.message)) {
+      const l = lerLocal()[duplaLocal(meuId, parId)];
+      return l && l.semente === f.semente ? l.numero ?? null : null;
+    }
+    return null;
+  }
+  const n = Number(data);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }

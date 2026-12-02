@@ -7,7 +7,7 @@ import { guardarFoto } from './minhasFotos';
 import type { DadosDaFoto } from './modelos';
 import { prepararSomDaFoto } from './som';
 import { tocarSomNotificacao } from '@/lib/som-notificacao';
-import { fotoDaDupla, registrarFoto } from './umaPorDupla';
+import { fotoDaDupla, numeroDaFoto, registrarFoto } from './umaPorDupla';
 
 /*
  * A foto da cabine, do lado de quem está nela (Cleber, 01/12/2026): abre o
@@ -73,9 +73,14 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
       const dados: DadosDaFoto = { semente: p.foto, cabine: cb, chave: ch, quando: Date.now(), pessoas: [a, b] };
       // Uma foto por dupla (02/12/2026): só aparece depois de registrada como a da dupla.
       setJaTem(true);
-      void registrarFoto(e.id, pr.id, { chave: ch, cabine: cb, semente: p.foto }).then(ok => {
-        if (ok) { guardarFoto(dados); setFoto(dados); }
-        else toast.info(`Você e ${primeiroNome(pr.nome)} já têm a foto de vocês: é uma foto por dupla. 📸`);
+      const registro = { chave: ch, cabine: cb, semente: p.foto };
+      void registrarFoto(e.id, pr.id, registro).then(async ok => {
+        if (!ok) { toast.info(`Você e ${primeiroNome(pr.nome)} já têm a foto de vocês: é uma foto por dupla. 📸`); return; }
+        // O número da foto (a mesma para os dois): o desenho das fotos novas sai dele, para não repetir.
+        const numero = await numeroDaFoto(e.id, pr.id, registro).catch((): null => null);
+        const comNumero: DadosDaFoto = { ...dados, numero };
+        guardarFoto(comNumero);
+        setFoto(comNumero);
       });
     }
     if (p.parPediu && pr && !jaTemRef.current) {

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { ChevronLeft, ChevronRight, Download, Loader2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, Heart, Loader2, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { FotoDaDupla, FotoDaDuplaResolvida, type DadosDaFoto } from './modelos';
+import { useAuthOpcional } from '@/hooks/useAuth';
+import { FotoDaDupla, FotoDaDuplaResolvida } from './modelos';
 import { baixarFoto, fotoEmDados, nomeDoArquivo } from './imagem';
-import { useLivro, type FotoDoLivro } from './livro';
+import { chaveDaFoto, temCurtidas, useLivro, type FotoDoLivro } from './livro';
+import { NOME_DA_ORDEM, contarNoLivro, fotosDoLivro, montarPaginas, procurarNoLivro, setoresDoLivro, type Conteudo, type OrdemDoLivro } from './paginas';
 import { useFotosResolvidas } from '../../trem/passageiros';
 import { useMinhasFotos, type MinhaFoto } from './minhasFotos';
 import { TelaDaFoto } from './TelaDaFoto';
@@ -28,6 +30,16 @@ import './livro.css';
  *
  * Abre de qualquer lugar com `abrirLivro()`; o `<LivroDeRecordacoes />` mora
  * uma vez na página (na faixa da roda).
+ *
+ * 02/12/2026, tarde:
+ *   • curtidas — o coração em cada foto publicada; passar o mouse mostra quem
+ *     curtiu (a lista inteira, com rolagem);
+ *   • o livro vai ter MUITAS páginas, então passar página é fácil: a régua
+ *     (arrasta e pula direto para a folha), primeira/última, procurar pessoa
+ *     ou setor (vai direto para a página da foto e ela pisca), filtrar por
+ *     setor, ordem (do livro, mais novas, mais curtidas), arrastar o dedo no
+ *     celular e as teclas ← → Home End PageUp PageDown. Uma folha vira em 3D;
+ *     um pulo maior troca as páginas de uma vez, sem virar uma por uma.
  */
 
 // ── Abrir de qualquer lugar ──────────────────────────────────────────────────
@@ -40,7 +52,6 @@ const useLivroAberto = () => useSyncExternalStore(f => { ouvintes.add(f); return
 
 const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] ?? nome;
 const dataCurta = (ms: number) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
-const FOTOS_POR_PAGINA = 2;
 const VIRA_MS = 760;
 
 // ── Os enfeites das páginas (Natal + Ano Novo) ───────────────────────────────
@@ -124,22 +135,95 @@ function Pagina({ lado, numero, children, className }: { lado: 'esq' | 'dir'; nu
   );
 }
 
-function Polaroid({ f, k, aoVer }: { f: FotoDoLivro; k: number; aoVer: (f: FotoDoLivro) => void }) {
-  const [a, b] = f.pessoas;
+// ── A curtida ────────────────────────────────────────────────────────────────
+
+type AoCurtir = (f: FotoDoLivro, sim: boolean) => void;
+
+const iniciais = (nome: string) => nome.trim().split(/\s+/).slice(0, 2).map(p => p[0] ?? '').join('').toUpperCase();
+
+/**
+ * A lista de quem curtiu, com a foto de perfil pequena de cada um. Só monta
+ * com o mouse em cima (as fotos de perfil são buscadas nessa hora, não para
+ * todas as fotos da página).
+ */
+function QuemCurtiu({ curtidas, meuId }: { curtidas: FotoDoLivro['curtidas']; meuId: string | null }) {
+  // eu primeiro; o resto na ordem em que curtiu
+  const lista = [...curtidas].sort((a, b) => Number(b.id === meuId) - Number(a.id === meuId));
+  const fotos = useFotosResolvidas(lista.map(c => c.foto ?? null));
+  const n = lista.length;
   return (
-    <button type="button" className={cn('lv-polaroid', k % 2 ? 'direita' : 'esquerda')} onClick={() => aoVer(f)} title="Ver a foto grande">
-      <i className={cn('lv-fita', k % 2 && 'outra')} />
-      <FotoDaDuplaResolvida dados={f} prefixo={`l${f.chave}${f.cabine}${f.semente}`} className="lv-imagem" />
-      <span className="lv-legenda">{primeiroNome(a.nome)} & {primeiroNome(b.nome)}</span>
-      <span className="lv-legenda-pe">cabine {f.cabine + 1}{a.setor ? ` · ${a.setor}` : ''} · {dataCurta(f.publicadaEm ?? f.quando)}</span>
-      {f.publicadaEm === null && <span className="lv-falta">só você vê: falta o par enviar</span>}
-    </button>
+    <div className="lv-quem" role="tooltip">
+      <div className="lv-quem-caixa">
+        {n === 0 ? <p className="lv-quem-vazio">Ninguém curtiu ainda. Seja o primeiro!</p> : (
+          <>
+            <p className="lv-quem-titulo"><Heart className="h-3 w-3" fill="currentColor" /> {n === 1 ? '1 curtida' : `${n} curtidas`}</p>
+            <ul>
+              {lista.map((c, i) => (
+                <li key={c.id}>
+                  <span className="lv-quem-foto">
+                    {fotos[i] ? <img src={fotos[i] ?? undefined} alt="" loading="lazy" /> : <span>{iniciais(c.nome)}</span>}
+                  </span>
+                  <span className="lv-quem-nome">{c.id === meuId ? 'Você' : c.nome}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
-type Conteudo = { tipo: 'verso' } | { tipo: 'abertura' } | { tipo: 'fotos'; fotos: FotoDoLivro[]; n: number } | { tipo: 'fim' } | { tipo: 'branco' };
+/** O coração da foto: clicar curte (ou tira); passar o mouse mostra quem curtiu. */
+function Curtir({ f, meuId, aoCurtir, claro }: { f: FotoDoLivro; meuId: string | null; aoCurtir: AoCurtir | null; claro?: boolean }) {
+  const [vendo, setVendo] = useState(false);
+  if (f.publicadaEm === null || !aoCurtir) return null;
+  const curti = !!meuId && f.curtidas.some(c => c.id === meuId);
+  const n = f.curtidas.length;
+  return (
+    <div className={cn('lv-curtir', claro && 'claro')} onClick={e => e.stopPropagation()}
+      onMouseEnter={() => setVendo(true)} onMouseLeave={() => setVendo(false)}
+      onFocus={() => setVendo(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setVendo(false); }}>
+      <button type="button" className={cn('lv-coracao', curti && 'curti')} aria-pressed={curti} disabled={!meuId}
+        aria-label={curti ? 'Tirar a curtida' : 'Curtir a foto'} onClick={() => aoCurtir(f, !curti)}>
+        <Heart className="lv-coracao-icone" fill={curti ? 'currentColor' : 'none'} strokeWidth={2.4} />
+        <span>{n}</span>
+      </button>
+      {vendo && <QuemCurtiu curtidas={f.curtidas} meuId={meuId} />}
+    </div>
+  );
+}
 
-function ConteudoDaPagina({ c, lado, total, pessoas, aoVer }: { c: Conteudo; lado: 'esq' | 'dir'; total: number; pessoas: number; aoVer: (f: FotoDoLivro) => void }) {
+// ── As fotos nas páginas ─────────────────────────────────────────────────────
+
+function Polaroid({ f, k, aoVer, meuId, aoCurtir, destaque }: {
+  f: FotoDoLivro; k: number; aoVer: (f: FotoDoLivro) => void; meuId: string | null; aoCurtir: AoCurtir | null; destaque: boolean;
+}) {
+  const [a, b] = f.pessoas;
+  return (
+    <div className={cn('lv-polaroid', k % 2 ? 'direita' : 'esquerda', destaque && 'destaque')}>
+      <i className={cn('lv-fita', k % 2 && 'outra')} />
+      <button type="button" className="lv-polaroid-ver" onClick={() => aoVer(f)} title="Ver a foto grande">
+        <FotoDaDuplaResolvida dados={f} prefixo={`l${f.chave}${f.cabine}${f.semente}`} className="lv-imagem" />
+        <span className="lv-legenda">{primeiroNome(a.nome)} & {primeiroNome(b.nome)}</span>
+        <span className="lv-legenda-pe">cabine {f.cabine + 1}{a.setor ? ` · ${a.setor}` : ''} · {dataCurta(f.publicadaEm ?? f.quando)}</span>
+        {f.publicadaEm === null && <span className="lv-falta">só você vê: falta o par enviar</span>}
+      </button>
+      <Curtir f={f} meuId={meuId} aoCurtir={aoCurtir} />
+    </div>
+  );
+}
+
+interface Contexto {
+  numeros: { fotos: number; pessoas: number };
+  filtrado: boolean;
+  aoVer: (f: FotoDoLivro) => void;
+  meuId: string | null;
+  aoCurtir: AoCurtir | null;
+  destaque: string | null;
+}
+
+function ConteudoDaPagina({ c, lado, ctx }: { c: Conteudo; lado: 'esq' | 'dir'; ctx: Contexto }) {
   if (c.tipo === 'verso') {
     return (
       <div className="lv-verso">
@@ -152,13 +236,14 @@ function ConteudoDaPagina({ c, lado, total, pessoas, aoVer }: { c: Conteudo; lad
     );
   }
   if (c.tipo === 'abertura') {
+    const { fotos, pessoas } = ctx.numeros;
     return (
       <Pagina lado={lado} numero={1} className="lv-abertura">
         <p className="lv-sobre">Roda-Gigante da Virada</p>
         <h3 className="lv-h">Quem passou pela roda</h3>
         <p className="lv-texto">Duplas do mesmo setor, sorteadas da fila, que deram uma volta lá no alto e guardaram a foto aqui.</p>
         <div className="lv-numeros">
-          <span><b>{total}</b>{total === 1 ? 'foto' : 'fotos'}</span>
+          <span><b>{fotos}</b>{fotos === 1 ? 'foto' : 'fotos'}</span>
           <span><b>{pessoas}</b>{pessoas === 1 ? 'pessoa' : 'pessoas'}</span>
         </div>
         <svg className="lv-abertura-roda" viewBox="0 0 160 120" aria-hidden="true">
@@ -166,14 +251,19 @@ function ConteudoDaPagina({ c, lado, total, pessoas, aoVer }: { c: Conteudo; lad
           {Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2; return <g key={i}><path d={`M80 56 L${80 + Math.sin(a) * 46} ${56 - Math.cos(a) * 46}`} stroke="#C9A24A" strokeWidth={1.4} /><rect x={80 + Math.sin(a) * 46 - 7} y={56 - Math.cos(a) * 46} width={14} height={11} rx={3} fill={['#E0464B', '#2F8FD8', '#F2B544', '#8E5BD6'][i % 4]} /></g>; })}
           <path d="M60 116 L80 56 L100 116" stroke="#8D6A1F" strokeWidth={3} fill="none" />
         </svg>
-        {total === 0 && <p className="lv-texto vazio">Ainda não tem foto. Entra na fila da roda, tira a foto com a sua dupla e manda pra cá!</p>}
+        {fotos === 0 && <p className="lv-texto vazio">Ainda não tem foto. Entra na fila da roda, tira a foto com a sua dupla e manda pra cá!</p>}
+        {fotos > 0 && ctx.filtrado && <p className="lv-texto vazio">Mostrando só as fotos do filtro escolhido.</p>}
       </Pagina>
     );
   }
   if (c.tipo === 'fotos') {
     return (
       <Pagina lado={lado} numero={c.n}>
-        <div className="lv-fotos">{c.fotos.map((f, k) => <Polaroid key={`${f.chave}-${f.cabine}-${f.semente}`} f={f} k={k} aoVer={aoVer} />)}</div>
+        <div className="lv-fotos">
+          {c.fotos.map((f, k) => (
+            <Polaroid key={chaveDaFoto(f)} f={f} k={k} aoVer={ctx.aoVer} meuId={ctx.meuId} aoCurtir={ctx.aoCurtir} destaque={ctx.destaque === chaveDaFoto(f)} />
+          ))}
+        </div>
       </Pagina>
     );
   }
@@ -192,16 +282,17 @@ function ConteudoDaPagina({ c, lado, total, pessoas, aoVer }: { c: Conteudo; lad
 
 // ── A foto grande (de qualquer um) ───────────────────────────────────────────
 
-function VerFoto({ f, aoFechar }: { f: DadosDaFoto; aoFechar: () => void }) {
+function VerFoto({ f, aoFechar, meuId, aoCurtir }: { f: FotoDoLivro; aoFechar: () => void; meuId: string | null; aoCurtir: AoCurtir | null }) {
   const [hrefs, setHrefs] = useState<[string | null, string | null]>([null, null]);
   const diretas = useFotosResolvidas([f.pessoas[0].foto, f.pessoas[1].foto]);
   const [baixando, setBaixando] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
+  const fotoA = f.pessoas[0].foto, fotoB = f.pessoas[1].foto;
   useEffect(() => {
     let vivo = true;
-    void Promise.all(f.pessoas.map(p => fotoEmDados(p.foto))).then(([a, b]) => { if (vivo) setHrefs([a, b]); });
+    void Promise.all([fotoEmDados(fotoA), fotoEmDados(fotoB)]).then(([a, b]) => { if (vivo) setHrefs([a, b]); });
     return () => { vivo = false; };
-  }, [f]);
+  }, [fotoA, fotoB]);
   const baixar = async () => {
     const el = caixa.current?.querySelector('svg');
     if (!el) return;
@@ -213,6 +304,7 @@ function VerFoto({ f, aoFechar }: { f: DadosDaFoto; aoFechar: () => void }) {
       <div className="lv-ver-caixa" onClick={e => e.stopPropagation()}>
         <div ref={caixa} className="fc-polaroid"><FotoDaDupla dados={f} hrefs={[hrefs[0] ?? diretas[0], hrefs[1] ?? diretas[1]]} prefixo={`g${f.semente}`} className="fc-imagem" /></div>
         <div className="lv-ver-botoes">
+          <Curtir f={f} meuId={meuId} aoCurtir={aoCurtir} claro />
           <button type="button" className="fc-btn" onClick={() => void baixar()} disabled={baixando}>
             {baixando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Baixar
           </button>
@@ -231,20 +323,58 @@ function SuasFotos({ minhas, doLivro, meuId, aoAbrir }: { minhas: readonly Minha
   }
   return (
     <div className="lv-minhas">
-      {minhas.map(f => {
-        const l = doLivro?.find(x => x.chave === f.chave && x.cabine === f.cabine && x.semente === f.semente);
+      {minhas.map(m => {
+        const l = doLivro?.find(x => chaveDaFoto(x) === chaveDaFoto(m));
+        // o número da foto vem do banco: o desenho fica igual ao do livro
+        const f: MinhaFoto = l?.numero && !m.numero ? { ...m, numero: l.numero } : m;
         const par = f.pessoas.find(p => p.id !== meuId) ?? f.pessoas[1];
         const status = l?.publicadaEm ? 'no-livro' : l?.envieiEu || f.enviei ? 'falta-par' : 'nao-enviada';
         return (
-          <button key={`${f.chave}-${f.cabine}-${f.semente}`} type="button" className="lv-minha" onClick={() => aoAbrir(f)}>
+          <button key={chaveDaFoto(f)} type="button" className="lv-minha" onClick={() => aoAbrir(f)}>
             <FotoDaDuplaResolvida dados={f} prefixo={`m${f.semente}`} className="lv-imagem" />
             <span className="lv-minha-nomes">{f.pessoas.map(p => primeiroNome(p.nome)).join(' & ')} · {dataCurta(f.quando)}</span>
             <span className={cn('lv-minha-status', status)}>
-              {status === 'no-livro' ? '✓ No livro' : status === 'falta-par' ? `Falta ${primeiroNome(par.nome)} enviar` : 'Ainda não enviada · abrir para enviar'}
+              {status === 'no-livro' ? `✓ No livro${l && l.curtidas.length ? ` · ♥ ${l.curtidas.length}` : ''}` : status === 'falta-par' ? `Falta ${primeiroNome(par.nome)} enviar` : 'Ainda não enviada · abrir para enviar'}
             </span>
           </button>
         );
       })}
+    </div>
+  );
+}
+
+// ── Procurar e filtrar ───────────────────────────────────────────────────────
+
+function Procurar({ lista, aoIr }: { lista: readonly FotoDoLivro[]; aoIr: (folha: number, f: FotoDoLivro) => void }) {
+  const [termo, setTermo] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const achados = useMemo(() => procurarNoLivro(lista, termo), [lista, termo]);
+  const ir = (i: number) => {
+    const a = achados[i];
+    if (!a) return;
+    aoIr(a.folha, a.foto);
+    setAberto(false);
+  };
+  return (
+    <div className="lv-procura" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAberto(false); }}>
+      <Search className="lv-procura-lupa" aria-hidden="true" />
+      <input value={termo} onChange={e => { setTermo(e.target.value); setAberto(true); }} onFocus={() => setAberto(true)}
+        onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') ir(0); if (e.key === 'Escape') { setTermo(''); setAberto(false); } }}
+        placeholder="Procurar pessoa ou setor…" aria-label="Procurar pessoa ou setor no livro" />
+      {termo && <button type="button" className="lv-procura-limpar" onClick={() => setTermo('')} aria-label="Limpar a busca"><X className="h-3.5 w-3.5" /></button>}
+      {aberto && termo.trim().length >= 2 && (
+        <ul className="lv-procura-lista">
+          {achados.length === 0 && <li className="lv-procura-nada">Ninguém com esse nome no livro.</li>}
+          {achados.map((a, i) => (
+            <li key={chaveDaFoto(a.foto)}>
+              <button type="button" onClick={() => ir(i)}>
+                <b>{a.foto.pessoas.map(p => primeiroNome(p.nome)).join(' & ')}</b>
+                <span>{a.foto.pessoas[0].setor ?? 'sem setor'} · pág. {a.pagina + 1}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -254,67 +384,106 @@ function SuasFotos({ minhas, doLivro, meuId, aoAbrir }: { minhas: readonly Minha
 export function LivroDeRecordacoes({ meuId }: { meuId: string | null }) {
   const aba = useLivroAberto();
   const aberto = aba !== null;
-  const { fotos } = useLivro(aberto);
+  const auth = useAuthOpcional();
+  const eu = auth?.perfil as { nome?: string | null; foto_url?: string | null } | null | undefined;
+  const { fotos, curtir } = useLivro(aberto, { id: meuId, nome: eu?.nome ?? 'Você', foto: eu?.foto_url ?? null });
   const minhas = useMinhasFotos();
   const [capaAberta, setCapaAberta] = useState(false);
   /** A capa terminou de virar: sai de cena (o verso dela é igual à página da esquerda, e ela taparia as folhas virando). */
   const [capaGuardada, setCapaGuardada] = useState(false);
   const [folha, setFolha] = useState(0);
   const [virando, setVirando] = useState<'prox' | 'ant' | null>(null);
-  const [vendo, setVendo] = useState<DadosDaFoto | null>(null);
+  /** Um pulo de mais de uma folha: troca as páginas de uma vez (com um efeito rápido), sem virar uma por uma. */
+  const [pulo, setPulo] = useState(0);
+  const [vendo, setVendo] = useState<string | null>(null);
   const [reabrindo, setReabrindo] = useState<MinhaFoto | null>(null);
+  const [ordem, setOrdem] = useState<OrdemDoLivro>('livro');
+  const [setor, setSetor] = useState<string | null>(null);
+  /** A foto que a busca achou: pisca na página. */
+  const [destaque, setDestaque] = useState<string | null>(null);
+  const toque = useRef<{ x: number; y: number } | null>(null);
 
-  useEffect(() => { if (!aberto) { setCapaAberta(false); setCapaGuardada(false); setFolha(0); setVendo(null); setReabrindo(null); } }, [aberto]);
+  useEffect(() => {
+    if (aberto) return;
+    setCapaAberta(false); setCapaGuardada(false); setFolha(0); setVendo(null); setReabrindo(null); setDestaque(null);
+  }, [aberto]);
   // Abriu o livro: a capa vira sozinha logo depois.
   useEffect(() => {
     if (aba !== 'livro' || capaAberta) return;
     const id = window.setTimeout(() => setCapaAberta(true), 650);
     return () => window.clearTimeout(id);
   }, [aba, capaAberta]);
+  useEffect(() => {
+    if (!destaque) return;
+    const id = window.setTimeout(() => setDestaque(null), 2600);
+    return () => window.clearTimeout(id);
+  }, [destaque]);
 
-  // As páginas: a abertura, as fotos de duas em duas, o fim (e uma em branco para fechar o par).
-  const paginas = useMemo<Conteudo[]>(() => {
-    const publicadas = (fotos ?? []).filter(f => f.publicadaEm !== null);
-    const minhasFaltando = (fotos ?? []).filter(f => f.publicadaEm === null);
-    const todas = [...publicadas, ...minhasFaltando];
-    const ps: Conteudo[] = [{ tipo: 'abertura' }];
-    for (let i = 0; i < todas.length; i += FOTOS_POR_PAGINA) ps.push({ tipo: 'fotos', fotos: todas.slice(i, i + FOTOS_POR_PAGINA), n: ps.length + 1 });
-    // o verso da capa conta como página da esquerda: o fim tem de cair na direita
-    if (ps.length % 2 === 0) ps.push({ tipo: 'branco' });
-    ps.push({ tipo: 'fim' });
-    return ps;
-  }, [fotos]);
-  const totalPublicadas = (fotos ?? []).filter(f => f.publicadaEm !== null).length;
-  const pessoas = useMemo(() => new Set((fotos ?? []).filter(f => f.publicadaEm !== null).flatMap(f => f.pessoas.map(p => p.id))).size, [fotos]);
+  const lista = useMemo(() => fotosDoLivro(fotos ?? [], ordem, setor), [fotos, ordem, setor]);
+  const paginas = useMemo(() => montarPaginas(lista), [lista]);
+  const numeros = useMemo(() => contarNoLivro(fotos ?? []), [fotos]);
+  const setores = useMemo(() => setoresDoLivro(fotos ?? []), [fotos]);
   // Folha `s`: à esquerda, o verso da capa (s = 0) ou a página 2s−1; à direita, a página 2s.
   const folhas = Math.ceil(paginas.length / 2);
+  const ultima = folhas - 1;
+  // o filtro encolheu o livro: não fica numa folha que não existe mais
+  useEffect(() => { if (folha > ultima) setFolha(Math.max(0, ultima)); }, [folha, ultima]);
   const esq = (s: number): Conteudo => (s === 0 ? { tipo: 'verso' } : paginas[2 * s - 1] ?? { tipo: 'branco' });
   const dir = (s: number): Conteudo => paginas[2 * s] ?? { tipo: 'branco' };
 
   const virar = useCallback((para: 'prox' | 'ant') => {
     if (virando) return;
-    if (para === 'prox' && folha >= folhas - 1) return;
+    if (para === 'prox' && folha >= ultima) return;
     if (para === 'ant' && folha <= 0) return;
     setVirando(para);
     window.setTimeout(() => { setFolha(f => f + (para === 'prox' ? 1 : -1)); setVirando(null); }, VIRA_MS);
-  }, [virando, folha, folhas]);
+  }, [virando, folha, ultima]);
+
+  /** Vai para a folha `alvo`: a do lado vira em 3D; mais longe, troca de uma vez. */
+  const irPara = useCallback((alvo: number) => {
+    const s = Math.max(0, Math.min(ultima, Math.round(alvo)));
+    if (virando || s === folha) return;
+    if (Math.abs(s - folha) === 1) { virar(s > folha ? 'prox' : 'ant'); return; }
+    setFolha(s);
+    setPulo(p => p + 1);
+  }, [ultima, virando, folha, virar]);
+
+  const mudarFiltro = (novaOrdem: OrdemDoLivro, novoSetor: string | null) => {
+    setOrdem(novaOrdem);
+    setSetor(novoSetor);
+    // as fotos da escolha começam logo na primeira folha de fotos
+    setFolha(f => (f === 0 ? 0 : 1));
+    setPulo(p => p + 1);
+  };
 
   useEffect(() => {
     if (!aberto) return;
     const tecla = (e: KeyboardEvent) => {
       if (vendo || reabrindo) return;
+      if ((e.target as HTMLElement | null)?.closest('input, select, textarea')) return;
       if (e.key === 'Escape') fecharLivro();
       if (e.key === 'ArrowRight') virar('prox');
       if (e.key === 'ArrowLeft') virar('ant');
+      if (e.key === 'PageDown') irPara(folha + 5);
+      if (e.key === 'PageUp') irPara(folha - 5);
+      if (e.key === 'Home') irPara(0);
+      if (e.key === 'End') irPara(ultima);
     };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
-  }, [aberto, virar, vendo, reabrindo]);
+  }, [aberto, virar, irPara, folha, ultima, vendo, reabrindo]);
 
   if (!aberto) return null;
-  const pag = (c: Conteudo, lado: 'esq' | 'dir') => <ConteudoDaPagina c={c} lado={lado} total={totalPublicadas} pessoas={pessoas} aoVer={setVendo} />;
+  const vista = vendo ? (fotos ?? []).find(f => chaveDaFoto(f) === vendo) ?? null : null;
+  const aoCurtir: AoCurtir | null = meuId && temCurtidas()
+    ? (f, sim) => { void curtir(f, sim).then(ok => { if (!ok) toast.error('Não deu para curtir agora. Tenta de novo.'); }); }
+    : null;
+  const ctx: Contexto = { numeros, filtrado: !!setor, aoVer: f => setVendo(chaveDaFoto(f)), meuId, aoCurtir, destaque };
+  const pag = (c: Conteudo, lado: 'esq' | 'dir') => <ConteudoDaPagina c={c} lado={lado} ctx={ctx} />;
   const estaticaEsq = virando === 'ant' ? esq(folha - 1) : esq(folha);
   const estaticaDir = virando === 'prox' ? dir(folha + 1) : dir(folha);
+  const totalPaginas = paginas.length;
+  const onde = folha === 0 ? 'Abertura' : `Páginas ${2 * folha}–${Math.min(2 * folha + 1, totalPaginas)}`;
 
   return createPortal(
     <div className="lv-tela" role="dialog" aria-modal="true" aria-label="Livro de recordações da roda-gigante">
@@ -335,8 +504,29 @@ export function LivroDeRecordacoes({ meuId }: { meuId: string | null }) {
         </div>
       ) : (
         <>
-          <div className={cn('lv-livro', capaAberta && 'aberto')}>
-            <div className="lv-miolo">
+          {capaAberta && numeros.fotos > 0 && (
+            <div className="lv-ferramentas">
+              <Procurar lista={lista} aoIr={(s, f) => { irPara(s); setDestaque(chaveDaFoto(f)); }} />
+              <select className="lv-escolha" value={setor ?? ''} onChange={e => mudarFiltro(ordem, e.target.value || null)} aria-label="Filtrar por setor">
+                <option value="">Todos os setores</option>
+                {setores.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <select className="lv-escolha" value={ordem} onChange={e => mudarFiltro(e.target.value as OrdemDoLivro, setor)} aria-label="Ordem das fotos">
+                {(Object.keys(NOME_DA_ORDEM) as OrdemDoLivro[]).map(o => <option key={o} value={o}>{NOME_DA_ORDEM[o]}</option>)}
+              </select>
+            </div>
+          )}
+          <div className={cn('lv-livro', capaAberta && 'aberto')}
+            onPointerDown={e => { if (e.pointerType !== 'mouse') toque.current = { x: e.clientX, y: e.clientY }; }}
+            onPointerUp={e => {
+              const t = toque.current;
+              toque.current = null;
+              if (!t || !capaAberta) return;
+              const dx = e.clientX - t.x, dy = e.clientY - t.y;
+              if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) virar(dx < 0 ? 'prox' : 'ant');
+            }}
+            onPointerCancel={() => { toque.current = null; }}>
+            <div key={pulo} className={cn('lv-miolo', pulo > 0 && 'pulou')}>
               <div className="lv-lado esq">{capaAberta && pag(estaticaEsq, 'esq')}</div>
               <div className="lv-lado dir">{pag(estaticaDir, 'dir')}</div>
               <div className="lv-lombada" aria-hidden="true" />
@@ -370,15 +560,23 @@ export function LivroDeRecordacoes({ meuId }: { meuId: string | null }) {
           </div>
           {capaAberta && (
             <div className="lv-navega">
-              <button type="button" className="lv-seta" onClick={() => virar('ant')} disabled={folha === 0 || !!virando} aria-label="Página anterior"><ChevronLeft className="h-6 w-6" /></button>
-              <span className="lv-onde">{folha === 0 ? 'Abertura' : `Páginas ${2 * folha}–${2 * folha + 1}`} · {folhas} {folhas === 1 ? 'folha' : 'folhas'}</span>
-              <button type="button" className="lv-seta" onClick={() => virar('prox')} disabled={folha >= folhas - 1 || !!virando} aria-label="Próxima página"><ChevronRight className="h-6 w-6" /></button>
+              <button type="button" className="lv-seta pequena" onClick={() => irPara(0)} disabled={folha === 0 || !!virando} aria-label="Primeira página" title="Primeira página (Home)"><ChevronsLeft className="h-5 w-5" /></button>
+              <button type="button" className="lv-seta" onClick={() => virar('ant')} disabled={folha === 0 || !!virando} aria-label="Página anterior" title="Página anterior (←)"><ChevronLeft className="h-6 w-6" /></button>
+              <div className="lv-regua">
+                <span className="lv-onde">{onde} <small>de {totalPaginas}</small></span>
+                {folhas > 2 && (
+                  <input type="range" min={0} max={ultima} step={1} value={folha} disabled={!!virando}
+                    onChange={e => irPara(Number(e.target.value))} aria-label="Ir para a folha" aria-valuetext={onde} />
+                )}
+              </div>
+              <button type="button" className="lv-seta" onClick={() => virar('prox')} disabled={folha >= ultima || !!virando} aria-label="Próxima página" title="Próxima página (→)"><ChevronRight className="h-6 w-6" /></button>
+              <button type="button" className="lv-seta pequena" onClick={() => irPara(ultima)} disabled={folha >= ultima || !!virando} aria-label="Última página" title="Última página (End)"><ChevronsRight className="h-5 w-5" /></button>
             </div>
           )}
           {!fotos && <p className="lv-carregando"><Loader2 className="h-4 w-4 animate-spin" /> abrindo o livro…</p>}
         </>
       )}
-      {vendo && <VerFoto f={vendo} aoFechar={() => setVendo(null)} />}
+      {vista && <VerFoto f={vista} aoFechar={() => setVendo(null)} meuId={meuId} aoCurtir={aoCurtir} />}
       {reabrindo && meuId && (
         <TelaDaFoto dados={reabrindo} meuId={meuId} comDisparo={false} aoFechar={() => setReabrindo(null)}
           aoAbrirLivro={() => { setReabrindo(null); abrirLivro('livro'); }} />

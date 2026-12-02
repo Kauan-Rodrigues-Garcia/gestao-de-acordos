@@ -15,6 +15,11 @@
  * quatro modelos lado a lado (`&frase=N` troca as frases). `?aba=variacoes`: as
  * variações de foto para o Cleber escolher (02/12/2026).
  *
+ * A variedade e o livro grande (02/12/2026, tarde): `?aba=variedade` mostra o
+ * rodízio (as fotos nº 1, 2, 3… na ordem em que saem) e todos os fundos de
+ * cada modelo. `?livro=N` refaz o livro de mentira com N fotos de outras
+ * duplas (com curtidas), para testar passar página, procurar e filtrar.
+ *
  * A roda esperando a fila (02/12/2026): `?fila=vazia` (nenhum par: a roda
  * fica parada, com o bilhete «Esperando a fila») e `?fila=chega` (vazia, e
  * 8 s depois chega um par: a roda dá a partida e volta a girar).
@@ -36,7 +41,7 @@ import { FotoDaRodaGlobal } from './FotoDaRodaGlobal';
 import { TopoNevado } from '../BonecoDeNeve';
 import { BolaDaSaudacao } from '../BolaDaSaudacao';
 import { useState } from 'react';
-import { FotoDaDupla, IDS_ATIVOS, MODELOS, NOME_DO_MODELO, VARIACOES, type DadosDaFoto } from './foto/modelos';
+import { FUNDOS as FUNDOS_DA_FOTO, FotoDaDupla, IDS_ATIVOS, MODELOS, MODELOS_TODOS, NOME_DO_MODELO, POSES_DO_MODELO, RODIZIO, VARIACOES, VARIEDADE_DESDE, escolhaDaFotoTirada, variacaoDoFundo, type DadosDaFoto } from './foto/modelos';
 import { abrirCanalDaCabine, topicoDaCabine, usarCanalDoNavegador } from './foto/canal';
 import { enviarComoOutroNoLaboratorio, usarLivroDoNavegador } from './foto/livro';
 import type { Mensagem } from './foto/combinado';
@@ -111,12 +116,26 @@ if (MEU_ID) {
 }
 usarCanalDoNavegador();
 // O livro no navegador, com umas fotos de outras duplas para ter páginas.
+// `?livro=N`: refaz com N fotos (da variedade, numeradas, com curtidas).
+const fotosDoLivroDeMentira = Number(busca.get('livro') ?? 0);
+if (fotosDoLivroDeMentira > 0) localStorage.removeItem('virada:livro:local');
 usarLivroDoNavegador(MEU_ID, demo => {
-  for (let k = 0; k < 7; k++) {
-    const a = { ...pessoa(20 + k * 2), setor: SETORES[k % SETORES.length] }, b = { ...pessoa(21 + k * 2), setor: SETORES[k % SETORES.length] };
-    demo.push({ semente: 1000 + k * 37, cabine: k % CABINES, chave: chaveDaVolta(n0 - 5 - k), quando: Date.now() - (k + 1) * 3_600_000, pessoas: [a, b] });
+  const quantas = fotosDoLivroDeMentira || 7;
+  for (let k = 0; k < quantas; k++) {
+    const setor = SETORES[k % SETORES.length];
+    const a = { ...pessoa(20 + k * 2), setor, id: `livro-a${k}` }, b = { ...pessoa(21 + k * 2), setor, id: `livro-b${k}` };
+    const quando = fotosDoLivroDeMentira ? VARIEDADE_DESDE + k * 600_000 : Date.now() - (k + 1) * 3_600_000;
+    demo.push({ semente: 1000 + k * 37, cabine: k % CABINES, chave: chaveDaVolta(n0 - 5 - k), quando, pessoas: [a, b], numero: fotosDoLivroDeMentira ? k + 1 : null });
   }
-});
+}, MEU_ID === CLEBER.id ? CLEBER.nome : MEU_ID === ANA.id ? ANA.nome : undefined, MEU_ID === CLEBER.id ? CLEBER.foto : MEU_ID === ANA.id ? ANA.foto : null);
+// As curtidas de mentira: umas pessoas curtiram umas fotos.
+if (fotosDoLivroDeMentira > 0) {
+  try {
+    const linhas = JSON.parse(localStorage.getItem('virada:livro:local') ?? '[]') as { curtidas?: { id: string; nome: string; foto: string | null }[] }[];
+    linhas.forEach((l, k) => { l.curtidas = Array.from({ length: (k * 7) % 13 }, (_, i) => ({ id: `fa${i}`, nome: NOMES[(k + i) % NOMES.length], foto: i % 4 === 3 ? null : retrato(k + i) })); });
+    localStorage.setItem('virada:livro:local', JSON.stringify(linhas));
+  } catch { /* nada */ }
+}
 
 /** `?par=auto`: a Ana de mentira, na mesma aba — responde o «oi», clica depois de você e manda para o livro. */
 function ligarParAutomatico(eu: Sorteado, par: Sorteado) {
@@ -225,6 +244,61 @@ function EscolhaDasVariacoes() {
   );
 }
 
+// ── A variedade (`?aba=variedade`, 02/12/2026, tarde) ────────────────────────
+/*
+ * O rodízio: as fotos nº 1, 2, 3… na ordem em que vão sair (os fundos dão uma
+ * volta inteira antes de repetir; fotos seguidas nunca têm o mesmo modelo).
+ * `&volta=N` mostra a N-ésima volta (o mesmo fundo com outras poses e frase).
+ * Embaixo, todos os fundos de cada modelo.
+ */
+function Variedade() {
+  const [volta, setVolta] = useState(Number(busca.get('volta') ?? 0));
+  const a = { ...pessoa(4), nome: 'Cleber Junior', setor: 'Play 2' }, b = { ...pessoa(7), nome: 'Ana Paula', setor: 'Play 2' };
+  const foto = (numero: number): DadosDaFoto => ({ semente: 4242 + numero * 31, cabine: numero % CABINES, chave: 0, quando: VARIEDADE_DESDE + 1, pessoas: [a, b], numero });
+  return (
+    <div className="min-h-screen bg-background p-6 text-foreground">
+      <div className="sticky top-0 z-10 -mx-6 mb-6 flex flex-wrap items-center gap-3 border-b bg-background/95 px-6 py-3 backdrop-blur">
+        <div className="mr-auto">
+          <h1 className="text-xl font-bold">Fotos da roda-gigante: a variedade</h1>
+          <p className="text-sm text-muted-foreground">{MODELOS_TODOS.length} modelos, {RODIZIO.length} fundos em rodízio. Volta {volta + 1}: fotos nº {volta * RODIZIO.length + 1} a {(volta + 1) * RODIZIO.length}.</p>
+        </div>
+        <button type="button" className="rounded-md border px-3 py-1.5 text-sm" disabled={volta === 0} onClick={() => setVolta(v => Math.max(0, v - 1))}>Volta anterior</button>
+        <button type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={() => setVolta(v => v + 1)}>Próxima volta</button>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {RODIZIO.map((_, i) => {
+          const n = volta * RODIZIO.length + i + 1;
+          const d = foto(n);
+          return (
+            <figure key={n} className="overflow-hidden rounded-xl border">
+              <FotoDaDupla dados={d} hrefs={[a.foto, b.foto]} prefixo={`r${n}`} className="block h-auto w-full" />
+              <figcaption className="flex gap-2 px-3 py-1.5 text-xs"><b>nº {n}</b><span className="text-muted-foreground">{escolhaDaFotoTirada(d).variacao.nome}</span></figcaption>
+            </figure>
+          );
+        })}
+      </div>
+      {MODELOS_TODOS.map(m => (
+        <section key={m} className="mt-10">
+          <h2 className="mb-3 text-lg font-bold">{NOME_DO_MODELO[m]} · {FUNDOS_DA_FOTO[m].length} fundos</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {FUNDOS_DA_FOTO[m].map((f, k) => {
+              const pares = POSES_DO_MODELO[m];
+              const i = (k * 3) % pares.length;
+              const v = variacaoDoFundo(f, pares[i], m === 'tirinha' ? [0, 1, 2].map(j => pares[(i + j * 3) % pares.length]) : undefined);
+              return (
+                <figure key={f.id} className="overflow-hidden rounded-xl border">
+                  <FotoDaDupla dados={foto(1 + k)} hrefs={[a.foto, b.foto]} prefixo={`f-${f.id}`} variacao={v} className="block h-auto w-full" />
+                  <figcaption className="px-3 py-1.5 text-xs font-semibold">{f.nome} <code className="text-muted-foreground">{f.id}</code></figcaption>
+                </figure>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 // ── As abas de mentira ───────────────────────────────────────────────────────
 
 function Botao({ children, primario }: { children: React.ReactNode; primario?: boolean }) {
@@ -304,6 +378,7 @@ function CabecalhoAnalitico() {
 function Lab() {
   if (aba === 'fotos') return <Vitrine />;
   if (aba === 'variacoes') return <EscolhaDasVariacoes />;
+  if (aba === 'variedade') return <Variedade />;
   const caminho = aba === 'acordos' ? '/acordos' : aba === 'dashboard' ? '/' : '/analitico';
   const cena = aba === 'analitico' ? null : cenaDaRota(caminho, 'detalhado');
   return (

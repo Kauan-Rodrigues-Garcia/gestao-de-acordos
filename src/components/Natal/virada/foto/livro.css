@@ -26,7 +26,7 @@
 /* ── O livro e a capa ─────────────────────────────────────────────────────── */
 
 .lv-livro {
-  position: relative; z-index: 1; width: min(1040px, 94vw, calc(74vh * 1.62)); aspect-ratio: 1.62; perspective: 2600px;
+  position: relative; z-index: 1; width: min(1040px, 94vw, calc(68vh * 1.62)); aspect-ratio: 1.62; perspective: 2600px;
   transform: translateX(-25%); transition: transform .9s cubic-bezier(.4, .1, .2, 1);
 }
 .lv-livro.aberto { transform: none; }
@@ -133,7 +133,7 @@
 /* As fotos, em polaroid, com fita. */
 .lv-fotos { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%; width: 100%; height: 100%; }
 .lv-polaroid {
-  position: relative; width: 86%; padding: 2.2% 2.2% 0; background: #FFFFFF; border: 2px solid #2A1015; border-radius: 4px; cursor: zoom-in;
+  position: relative; width: 86%; padding: 2.2% 2.2% 0; background: #FFFFFF; border: 2px solid #2A1015; border-radius: 4px;
   box-shadow: 3px 5px 0 rgba(42, 16, 21, .45); transition: transform .2s ease; text-align: center;
 }
 .lv-polaroid.esquerda { transform: rotate(-1.6deg); } .lv-polaroid.direita { transform: rotate(1.4deg); }
@@ -177,3 +177,82 @@
 .lv-minhas-vazio { color: #F6DFA0; padding: 30px 0; }
 .lv-minhas-vazio .lv-mao { color: #F6DFA0; }
 .lv-minhas-vazio .lv-texto { margin: 8px auto 0; color: #E9E2FF; }
+
+/* ── 02/12/2026, tarde: curtidas, procurar, filtrar e passar página ───────── */
+
+.lv-polaroid-ver { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; text-align: center; color: inherit; }
+.lv-polaroid.destaque { animation: lv-achou 0.65s ease-in-out 4; z-index: 3; }
+@keyframes lv-achou {
+  50% { transform: rotate(0deg) scale(1.05); box-shadow: 0 0 0 5px #F2D27A, 0 0 26px 8px rgba(242, 210, 122, .85); }
+}
+
+/* O coração: no canto de baixo da polaroid; a lista de quem curtiu sobe ao passar o mouse. */
+.lv-curtir { position: absolute; right: 3%; bottom: 3px; z-index: 4; }
+.lv-coracao {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 7px; border-radius: 999px; cursor: pointer;
+  font: 800 12px/1.4 'Segoe UI', sans-serif; color: #B3203A; background: #FFF1F3; border: 2px solid #2A1015;
+  box-shadow: 1px 2px 0 #2A1015; transition: transform .12s ease;
+}
+.lv-coracao:hover:not(:disabled) { transform: translateY(-1px) scale(1.06); }
+.lv-coracao:disabled { cursor: default; opacity: .7; }
+.lv-coracao.curti { background: #D7263D; color: #FFFFFF; }
+.lv-coracao.curti .lv-coracao-icone { animation: lv-pulsa .45s cubic-bezier(.3, 1.6, .5, 1); }
+.lv-coracao-icone { width: 15px; height: 15px; }
+@keyframes lv-pulsa { 0% { transform: scale(.6); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+.lv-quem { position: absolute; right: -4px; bottom: 100%; padding-bottom: 6px; display: none; z-index: 6; }
+.lv-curtir:hover .lv-quem, .lv-curtir:focus-within .lv-quem { display: block; }
+.lv-quem-caixa {
+  min-width: 170px; max-width: 240px; max-height: 220px; overflow: auto; padding: 8px 10px; border-radius: 10px; text-align: left;
+  background: #2A2530; color: #FFF6E2; border: 2px solid #F2D27A; box-shadow: 3px 4px 0 rgba(0, 0, 0, .35); font: 600 12px/1.45 'Segoe UI', sans-serif;
+}
+.lv-quem-titulo { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; font-weight: 800; color: #FF8FA3; }
+.lv-quem-caixa ul { margin: 0; padding: 0; list-style: none; }
+.lv-quem-caixa li { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+.lv-quem-foto {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: 50%;
+  background: #6B1426; border: 1.5px solid #F2D27A; font: 800 9px/1 'Segoe UI', sans-serif; color: #F6DFA0;
+}
+.lv-quem-foto img { width: 100%; height: 100%; object-fit: cover; }
+.lv-quem-nome { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-quem-vazio { font-style: italic; opacity: .8; white-space: nowrap; }
+/* na foto grande, o coração fica na fila dos botões e a lista abre para cima */
+.lv-curtir.claro { position: relative; right: auto; bottom: auto; }
+.lv-curtir.claro .lv-coracao { padding: 8px 16px; font-size: 14px; }
+.lv-curtir.claro .lv-quem { right: auto; left: 0; }
+
+/* As ferramentas em cima do livro: procurar, setor e ordem. */
+.lv-ferramentas { position: relative; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: min(1040px, 94vw); }
+.lv-procura { position: relative; flex: 1 1 260px; max-width: 380px; }
+.lv-procura input {
+  width: 100%; height: 38px; padding: 0 34px 0 34px; border-radius: 999px; font: 600 14px 'Segoe UI', sans-serif;
+  color: #2A2530; background: #FFF6E2; border: 3px solid #2A1015; box-shadow: 0 3px 0 #2A1015; outline: none;
+}
+.lv-procura input:focus { border-color: #E6B422; }
+.lv-procura-lupa { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; translate: 0 -50%; color: #8E1B2E; pointer-events: none; }
+.lv-procura-limpar { position: absolute; right: 10px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #8E1B2E; background: transparent; border: 0; cursor: pointer; }
+.lv-procura-lista {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); max-height: 300px; overflow: auto; margin: 0; padding: 6px; list-style: none;
+  background: #FFF6E2; border: 3px solid #2A1015; border-radius: 14px; box-shadow: 4px 6px 0 rgba(0, 0, 0, .35);
+}
+.lv-procura-lista button { display: flex; width: 100%; flex-direction: column; align-items: flex-start; padding: 6px 10px; border: 0; border-radius: 9px; background: none; cursor: pointer; text-align: left; }
+.lv-procura-lista button:hover, .lv-procura-lista button:focus-visible { background: #F6DFA0; outline: none; }
+.lv-procura-lista b { font: 800 14px 'Segoe UI', sans-serif; color: #4E0A16; }
+.lv-procura-lista span { font-size: 12px; color: #7A5A3A; }
+.lv-procura-nada { padding: 8px 10px; font-size: 13px; font-style: italic; color: #7A5A3A; }
+.lv-escolha {
+  height: 38px; padding: 0 12px; border-radius: 999px; font: 700 13px 'Segoe UI', sans-serif; cursor: pointer;
+  color: #4A0E18; background: #F2D27A; border: 3px solid #2A1015; box-shadow: 0 3px 0 #2A1015;
+}
+
+/* Um pulo de várias folhas: as páginas chegam de uma vez, com um brilho rápido. */
+.lv-miolo.pulou { animation: lv-pulou .32s ease-out both; }
+@keyframes lv-pulou { from { opacity: .35; filter: brightness(1.25); transform: scale(.985); } to { opacity: 1; filter: none; transform: none; } }
+
+/* A régua: arrasta e pula direto para a folha. */
+.lv-seta.pequena { width: 36px; height: 36px; }
+.lv-regua { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: min(420px, 46vw); }
+.lv-onde small { font-weight: 600; opacity: .7; }
+.lv-regua input[type='range'] { width: 100%; accent-color: #F2D27A; cursor: pointer; }
+.lv-regua input[type='range']:disabled { cursor: default; opacity: .6; }
+.lv-polaroid-ver .lv-legenda-pe { padding-left: 54px; padding-right: 54px; }
