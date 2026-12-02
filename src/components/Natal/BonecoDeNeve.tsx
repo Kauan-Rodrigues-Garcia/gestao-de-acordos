@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { bolaNaPose, COLO, poseDoArremesso, T_FIM, type Lado, type Pose } from './cesta/arremesso';
 import { registrarBoneco } from './cesta/boneco';
 import { ninguemOlhando } from '@/lib/atencao';
+import { useVirada } from './virada/fase';
+import { PraiaDoRecorte } from './virada/PraiaDoRecorte';
 import './boneco.css';
 
 /*
@@ -151,8 +153,15 @@ function useClaro() {
 
 // ── A camada ──────────────────────────────────────────────────────────────────
 
-/** Vai dentro de um card `relative` com `rounded-xl`. */
+/**
+ * Vai dentro de um card `relative` com `rounded-xl`. Na virada o boneco está
+ * na ceia do chalé e o card ganha a praia das férias (Cleber, 01/12/2026).
+ */
 export function TopoNevado() {
+  return useVirada() ? <PraiaDoRecorte /> : <NeveNoRecorte />;
+}
+
+function NeveNoRecorte() {
   const leve = useModoLeve();
   const claro = useClaro();
   const caixa = useRef<HTMLDivElement>(null);
@@ -596,7 +605,7 @@ function Camada({ className, style, children }: { className?: string; style?: CS
  *
  * De frente, o rosto um pouco puxado para o lado da classe `dir`/`esq` do pai.
  */
-function DesenhoBoneco() {
+export function DesenhoBoneco() {
   const id = useId().replace(/:/g, '');
   const u = (n: string) => `url(#${id}-${n})`;
   return (

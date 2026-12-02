@@ -1,0 +1,39 @@
+/*
+ * A virada no Dashboard: os fogos do fundo (`Fogos.tsx`). Confete saiu (Cleber,
+ * 30/11). A regra do Natal vale:
+ * UMA animação de `transform`/`opacity` por elemento, sem variável nos
+ * quadros-chave, sem filtro.
+ */
+
+/* ── Os fogos do fundo ───────────────────────────────────────────────────── */
+.vr-fogos { position: absolute; inset: 0; overflow: hidden; }
+.vr-fogo { position: absolute; width: 0; height: 0; }
+/* O anel: traços em volta (máscara cônica) de um aro (degradê radial). */
+.vr-fogo-anel {
+  position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, transparent 0 38%, var(--cor) 40% 47%, transparent 49% 60%, var(--cor) 62% 66%, transparent 68%);
+  -webkit-mask: repeating-conic-gradient(#000 0 7deg, transparent 7deg 24deg);
+          mask: repeating-conic-gradient(#000 0 7deg, transparent 7deg 24deg);
+  animation: vr-fogo-anel linear infinite;
+  will-change: transform, opacity;
+}
+.vr-fogo-anel.miolo { -webkit-mask: repeating-conic-gradient(from 12deg, #000 0 6deg, transparent 6deg 30deg); mask: repeating-conic-gradient(from 12deg, #000 0 6deg, transparent 6deg 30deg); }
+@keyframes vr-fogo-anel {
+  0%, 10% { opacity: 0; transform: scale(.08); }
+  11% { opacity: 1; transform: scale(.2); }
+  17% { opacity: .95; transform: scale(.85); }
+  24% { opacity: 0; transform: scale(1.05) translateY(10px); }
+  100% { opacity: 0; transform: scale(1.05) translateY(10px); }
+}
+/* O rastro que sobe antes do estouro. */
+.vr-fogo-rastro {
+  position: absolute; left: -1.5px; top: 0; width: 3px; height: 26px; border-radius: 2px; opacity: 0;
+  background: linear-gradient(to bottom, var(--cor), transparent);
+  animation: vr-fogo-rastro linear infinite;
+}
+@keyframes vr-fogo-rastro {
+  0% { opacity: 0; transform: translateY(240px); }
+  2% { opacity: .9; }
+  10% { opacity: .9; transform: translateY(0); }
+  11%, 100% { opacity: 0; transform: translateY(0); }
+}

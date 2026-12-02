@@ -1,0 +1,131 @@
+// @vitest-environment node
+/**
+ * cabines.sql.test.ts — a migration 20261130180000 (o sorteio das cabines da
+ * roda-gigante) num Postgres de verdade (PGlite), sem o banco de produção.
+ *
+ *   • sem par na fila (dois do mesmo setor), a volta vem vazia e NÃO é
+ *     gravada: a roda espera, e a próxima pergunta tenta de novo;
+ *   • entrou o par, sorteia: só par completo, sempre do mesmo setor;
+ *   • quem está sozinho no setor espera (não embarca sozinho);
+ *   • a volta gravada é a mesma para todo mundo;
+ *   • transferido depois do sorteio continua com o setor com que girou, e o
+ *     próximo sorteio já usa o setor novo;
+ *   • sem foto, desligado ou arquivado não gira.
+ */
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const MIGRATION = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261130180000_natal_roda_cabines.sql'), 'utf8');
+
+const P = (n: number) => `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`;
+const S1 = '00000000-0000-4000-8000-0000000000b1', S2 = '00000000-0000-4000-8000-0000000000b2';
+const ANA = P(1), BRUNO = P(2), CARLA = P(3), DIEGO = P(4), EVA = P(5), FABIO = P(6), GIL = P(7);
+
+let db: PGlite;
+let minuto = 0;
+
+interface Linha { cabine: number; ordem: number; perfil_id: string; nome: string; setor_nome: string | null }
+
+async function cabines(chave: number, quem = ANA) {
+  await db.query(`select set_config('teste.uid', $1, false)`, [quem]);
+  return (await db.query<Linha>('select * from public.fn_natal_roda_cabines($1)', [chave])).rows;
+}
+const voltasGravadas = async () => Number((await db.query<{ n: number }>('select count(*)::int as n from public.natal_roda_voltas')).rows[0].n);
+const entrar = (...ids: string[]) => db.exec(`insert into public.natal_trem_inscricoes values ${ids.map(i => `('${i}')`).join(', ')};`);
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('teste.uid', true), '')::uuid
+    $$;
+    create table public.setores (id uuid primary key, nome text);
+    create table public.perfis (id uuid primary key, nome text, foto_url text, setor_id uuid,
+      ativo boolean default true, arquivado boolean default false, situacao text default 'ativo');
+    create table public.natal_trem_inscricoes (perfil_id uuid primary key);
+    insert into public.setores values ('${S1}', 'Play 2'), ('${S2}', 'Play 5');
+    insert into public.perfis (id, nome, foto_url, setor_id) values
+      ('${ANA}', 'Ana', 'f', '${S1}'),
+      ('${BRUNO}', 'Bruno', 'f', '${S1}'),
+      ('${CARLA}', 'Carla', 'f', '${S2}'),
+      ('${DIEGO}', 'Diego', 'f', '${S2}'),
+      ('${EVA}', 'Eva', 'f', '${S1}'),
+      ('${FABIO}', 'Fabio', null, '${S2}'),
+      ('${GIL}', 'Gil', 'f', '${S2}');
+  `);
+  await db.exec(MIGRATION);
+  minuto = Number((await db.query<{ m: number }>('select floor(extract(epoch from now()) / 60)::bigint as m')).rows[0].m);
+});
+
+afterAll(async () => { await db.close(); });
+
+describe('sorteio das cabines da roda-gigante', () => {
+  it('fila vazia: volta vazia e nada gravado', async () => {
+    expect(await cabines(minuto)).toEqual([]);
+    expect(await voltasGravadas()).toBe(0);
+  });
+
+  it('dois de setores diferentes não formam par: a roda continua esperando', async () => {
+    await entrar(ANA, CARLA);
+    expect(await cabines(minuto)).toEqual([]);
+    expect(await voltasGravadas()).toBe(0);
+  });
+
+  it('sem foto, desligado ou arquivado não conta para o par', async () => {
+    await entrar(FABIO);                                   // sem foto, Play 5 com a Carla
+    await db.exec(`update public.perfis set situacao = 'desligado' where id = '${GIL}';`);
+    await entrar(GIL);
+    expect(await cabines(minuto)).toEqual([]);
+    expect(await voltasGravadas()).toBe(0);
+  });
+
+  it('entrou o par do mesmo setor: sorteia, grava e só o par embarca', async () => {
+    await entrar(BRUNO);                                   // Ana + Bruno, Play 2
+    const linhas = await cabines(minuto);
+    expect(linhas).toHaveLength(2);
+    expect(new Set(linhas.map(l => l.cabine)).size).toBe(1);
+    expect(linhas.map(l => l.perfil_id).sort()).toEqual([ANA, BRUNO].sort());
+    expect(linhas.every(l => l.setor_nome === 'Play 2')).toBe(true);
+    // a Carla, sozinha no Play 5, espera o par
+    expect(linhas.some(l => l.perfil_id === CARLA)).toBe(false);
+    expect(await voltasGravadas()).toBe(1);
+  });
+
+  it('a mesma volta é a mesma para todo mundo', async () => {
+    const daAna = await cabines(minuto, ANA);
+    const daCarla = await cabines(minuto, CARLA);
+    expect(daCarla).toEqual(daAna);
+  });
+
+  it('volta fora da janela de 30 minutos não sorteia', async () => {
+    expect(await cabines(minuto + 31)).toEqual([]);
+    expect(await cabines(minuto - 31)).toEqual([]);
+  });
+
+  it('transferido depois do sorteio: a volta gravada guarda o setor com que girou', async () => {
+    await db.exec(`update public.perfis set setor_id = '${S2}' where id = '${BRUNO}';`);
+    const linhas = await cabines(minuto);
+    expect(linhas.find(l => l.perfil_id === BRUNO)?.setor_nome).toBe('Play 2');
+  });
+
+  it('o próximo sorteio já usa o setor novo: Bruno faz par com a Carla no Play 5', async () => {
+    await entrar(DIEGO);                                   // Play 5: Carla, Diego e agora o Bruno
+    await entrar(EVA);                                     // Play 2: Ana e Eva
+    const linhas = await cabines(minuto + 1);
+    const porCabine = new Map<number, Linha[]>();
+    for (const l of linhas) porCabine.set(l.cabine, [...(porCabine.get(l.cabine) ?? []), l]);
+    // todas as cabines com par completo e do mesmo setor
+    for (const par of porCabine.values()) {
+      expect(par).toHaveLength(2);
+      expect(par[0].setor_nome).toBe(par[1].setor_nome);
+    }
+    const bruno = linhas.find(l => l.perfil_id === BRUNO);
+    if (bruno) expect(bruno.setor_nome).toBe('Play 5');
+    // Play 2 tem um par (Ana + Eva); Play 5 tem três pessoas: um par e um esperando
+    expect(porCabine.size).toBe(2);
+  });
+});

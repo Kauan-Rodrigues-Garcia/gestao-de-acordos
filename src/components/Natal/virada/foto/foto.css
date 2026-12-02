@@ -1,0 +1,146 @@
+/* A foto da cabine (`TelaDaFoto.tsx`, `BolhaDaCamera.tsx`). Estilo de desenho
+   animado do resto do tema: contorno escuro grosso e sombra deslocada. */
+
+/* ── A câmera presa na cabine ─────────────────────────────────────────────── */
+
+.fc-bolha {
+  position: absolute; top: 4px; z-index: 6; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none;
+  cursor: pointer; pointer-events: auto; white-space: nowrap; font: inherit;
+}
+.fc-bolha.dir { left: calc(100% + 2px); }
+.fc-bolha.esq { right: calc(100% + 2px); flex-direction: row-reverse; }
+.fc-bolha-camera {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #FFF6DC;
+  border: 2.5px solid #2A2530; box-shadow: 2px 3px 0 #2A2530; transition: transform .15s ease;
+  animation: fc-pula 1.6s ease-in-out infinite;
+}
+.fc-bolha:hover .fc-bolha-camera { transform: scale(1.1) rotate(-6deg); }
+.fc-bolha:active .fc-bolha-camera { transform: scale(.94); }
+.fc-bolha-texto {
+  padding: 3px 9px; border-radius: 999px; background: #FFFFFF; color: #2A2530; font-size: 11px; font-weight: 800;
+  border: 2px solid #2A2530; box-shadow: 2px 2px 0 #2A2530;
+}
+@keyframes fc-pula { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.fc-bolha.esperando .fc-bolha-camera { animation: none; position: relative; }
+.fc-bolha.esperando .fc-bolha-camera::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2.5px dashed #FF5C8A; animation: fc-anel 3s linear infinite;
+}
+@keyframes fc-anel { to { transform: rotate(360deg); } }
+.fc-bolha.esperando .fc-bolha-texto { background: #FFF1BE; }
+.fc-bolha.convite .fc-bolha-camera { width: 46px; height: 46px; background: #FFE58A; animation: fc-chama .9s ease-in-out infinite; }
+.fc-bolha.convite .fc-bolha-texto { background: #FF5C8A; color: #FFFFFF; font-size: 12px; animation: fc-chama .9s ease-in-out infinite reverse; }
+@keyframes fc-chama {
+  0%, 100% { transform: rotate(-7deg) scale(1); box-shadow: 2px 3px 0 #2A2530, 0 0 0 0 rgba(255, 92, 138, .55); }
+  50% { transform: rotate(7deg) scale(1.08); box-shadow: 2px 3px 0 #2A2530, 0 0 0 8px rgba(255, 92, 138, 0); }
+}
+.fc-bolha.quieta * { animation: none !important; }
+
+/* O aviso (toast) de que o par quer foto. */
+.fc-aviso {
+  display: flex; align-items: center; gap: 12px; width: 360px; padding: 12px 14px; border-radius: 16px; background: #FFF6DC; color: #2A2530;
+  border: 3px solid #2A2530; box-shadow: 4px 5px 0 #2A2530;
+}
+.fc-aviso-camera { font-size: 28px; animation: fc-chama .9s ease-in-out infinite; display: inline-block; }
+
+/* ── A tela da foto ───────────────────────────────────────────────────────── */
+
+.fc-tela {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px;
+  background: radial-gradient(circle at 50% 40%, rgba(40, 30, 80, .78), rgba(6, 8, 22, .9));
+  animation: fc-entra .3s ease-out both;
+}
+@keyframes fc-entra { from { opacity: 0; } }
+.fc-confete { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 82; pointer-events: none; }
+
+/* O visor da câmera, com a contagem. */
+.fc-visor {
+  position: relative; width: min(720px, 90vw); aspect-ratio: 16 / 9; display: grid; place-items: center; color: #FFFFFF;
+  border-radius: 18px; background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, .08), rgba(0, 0, 0, .25));
+}
+.fc-canto { position: absolute; width: 46px; height: 46px; border: 0 solid #FFFFFF; }
+.fc-canto.a { left: 14px; top: 14px; border-left-width: 5px; border-top-width: 5px; border-top-left-radius: 12px; }
+.fc-canto.b { right: 14px; top: 14px; border-right-width: 5px; border-top-width: 5px; border-top-right-radius: 12px; }
+.fc-canto.c { left: 14px; bottom: 14px; border-left-width: 5px; border-bottom-width: 5px; border-bottom-left-radius: 12px; }
+.fc-canto.d { right: 14px; bottom: 14px; border-right-width: 5px; border-bottom-width: 5px; border-bottom-right-radius: 12px; }
+.fc-rec { position: absolute; left: 30px; top: 30px; display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 14px; letter-spacing: 2px; }
+.fc-rec i { width: 11px; height: 11px; border-radius: 50%; background: #FF3B5C; animation: fc-rec 1s steps(1, end) infinite; }
+@keyframes fc-rec { 50% { opacity: 0; } }
+.fc-visor-dupla { position: absolute; top: 22%; display: flex; align-items: center; gap: 14px; }
+.fc-visor-dupla .fc-avatar { width: 84px; height: 84px; border-width: 4px; }
+.fc-visor-e { font-size: 34px; font-weight: 900; color: #FFE58A; }
+.fc-numero {
+  position: absolute; bottom: 16%; font-size: 120px; line-height: 1; font-weight: 900; color: #FFFFFF;
+  -webkit-text-stroke: 5px #2A2530; paint-order: stroke; text-shadow: 6px 7px 0 #2A2530;
+  animation: fc-numero .7s cubic-bezier(.3, 1.6, .5, 1) both;
+}
+.fc-numero.sorriam { font-size: 84px; color: #FFE58A; }
+@keyframes fc-numero { 0% { opacity: 0; transform: scale(2.2); } 60% { opacity: 1; transform: scale(.92); } 100% { transform: scale(1); } }
+.fc-visor-dica { position: absolute; bottom: 26px; font-size: 13px; opacity: .8; }
+
+/* O flash e o obturador. */
+.fc-flash { position: fixed; inset: 0; z-index: 85; background: #FFFFFF; animation: fc-flash .65s ease-out forwards; }
+@keyframes fc-flash { 0% { opacity: 0; } 8% { opacity: 1; } 100% { opacity: 0; } }
+.fc-obturador { position: fixed; left: 50%; top: 50%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax; z-index: 84;
+  animation: fc-obturador .5s ease-in-out forwards; }
+@keyframes fc-obturador { 0% { transform: rotate(0deg) scale(1.4); opacity: 0; } 35% { opacity: 1; transform: rotate(40deg) scale(.08); } 100% { opacity: 0; transform: rotate(80deg) scale(1.4); } }
+
+/* A foto pronta. */
+.fc-moldura { position: relative; width: min(1060px, 94vw); max-height: 96vh; display: flex; flex-direction: column; gap: 14px;
+  animation: fc-chega .55s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes fc-chega { from { opacity: 0; transform: translateY(26px) rotate(-2deg) scale(.92); } }
+.fc-fechar { position: absolute; right: -10px; top: -14px; z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: #FFFFFF; color: #2A2530; border: 3px solid #2A2530; box-shadow: 2px 3px 0 #2A2530; cursor: pointer; }
+.fc-polaroid { position: relative; padding: 10px; border-radius: 14px; background: #FFFDF7; border: 3px solid #2A2530; box-shadow: 6px 8px 0 #2A2530; }
+.fc-imagem { display: block; width: 100%; height: auto; max-height: 62vh; border-radius: 6px; }
+.fc-polaroid.revelando .fc-imagem { animation: fc-revela 1.8s ease-out both; }
+@keyframes fc-revela { 0% { filter: brightness(2.2) saturate(0) blur(6px); } 40% { filter: brightness(1.5) saturate(.4) blur(2px); } 100% { filter: none; } }
+.fc-selo { position: absolute; right: 22px; bottom: -14px; padding: 3px 12px; border-radius: 999px; background: #FF5C8A; color: #FFFFFF;
+  font-size: 12px; font-weight: 800; border: 2.5px solid #2A2530; transform: rotate(-3deg); }
+
+.fc-barra { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: stretch; color: #FFFFFF; }
+.fc-titulo { font-size: 20px; font-weight: 900; }
+.fc-sub { margin-top: 2px; font-size: 12.5px; opacity: .8; }
+.fc-botoes { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+.fc-btn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer;
+  background: #3B5BDB; color: #FFFFFF; border: 3px solid #2A2530; box-shadow: 3px 4px 0 #2A2530; transition: transform .1s ease, box-shadow .1s ease;
+}
+.fc-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.fc-btn:active:not(:disabled) { transform: translate(2px, 3px); box-shadow: 1px 1px 0 #2A2530; }
+.fc-btn:disabled { opacity: .6; cursor: default; }
+.fc-btn.claro { background: #FFFFFF; color: #2A2530; }
+.fc-btn.ouro { background: #FFD23F; color: #2A2530; }
+.fc-btn.largo { width: 100%; justify-content: center; margin-top: 8px; }
+
+/* A caixa do livro: deixa claro que são os DOIS. */
+.fc-livro { width: 330px; padding: 10px 12px; border-radius: 16px; background: #FFF6DC; color: #2A2530; border: 3px solid #2A2530; box-shadow: 4px 5px 0 #2A2530; }
+.fc-livro.pronto { background: #E6FFEF; }
+.fc-livro-titulo { font-size: 15px; font-weight: 900; }
+.fc-livro-regra { font-size: 12.5px; margin-top: 1px; }
+.fc-livro-regra b { color: #D6336C; }
+.fc-livro-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.fc-livro-pessoa { position: relative; display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 12px; background: #FFFFFF; border: 2px dashed #B9AFC6; }
+.fc-livro-pessoa.ok { border-style: solid; border-color: #2FAE78; }
+.fc-livro-pessoa > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.fc-livro-pessoa b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-livro-pessoa small { font-size: 10.5px; color: #6B6478; }
+.fc-livro-pessoa i { position: absolute; right: -6px; top: -7px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: #E6E0EE; color: #6B6478; font-style: normal; font-weight: 900; font-size: 12px; border: 2px solid #2A2530; }
+.fc-livro-pessoa.ok i { background: #2FAE78; color: #FFFFFF; }
+.fc-livro .fc-avatar { width: 30px; height: 30px; border-width: 2px; }
+.fc-livro-espera { display: flex; align-items: center; gap: 6px; margin-top: 9px; font-size: 12.5px; font-weight: 700; }
+.fc-livro-fim { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.fc-carimbo {
+  display: inline-block; padding: 2px 10px; border: 3px solid #D6336C; border-radius: 8px; color: #D6336C; font-weight: 900; font-size: 18px;
+  letter-spacing: 2px; transform: rotate(-8deg); animation: fc-carimbo .45s cubic-bezier(.3, 1.8, .5, 1) both;
+}
+@keyframes fc-carimbo { 0% { opacity: 0; transform: rotate(-8deg) scale(2.6); } 100% { opacity: 1; transform: rotate(-8deg) scale(1); } }
+
+.fc-avatar { display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; background: #E9DDF7; border: 3px solid #2A2530; }
+.fc-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.fc-avatar b { font-weight: 900; color: #6A5A86; }
+
+@media (max-width: 760px) {
+  .fc-barra { grid-template-columns: 1fr; }
+  .fc-livro { width: auto; }
+}

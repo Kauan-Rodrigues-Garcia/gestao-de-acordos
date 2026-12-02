@@ -1,0 +1,228 @@
+/*
+ * A roda-gigante da virada (`RodaGigante.tsx`) e o que fica em volta dela
+ * (`FaixaDaRoda.tsx`: a bilheteria e o bilhete do embarque).
+ *
+ * A REGRA DESTE ARQUIVO (a mesma do chalé): toda animação é de `transform` ou
+ * `opacity` numa caixa HTML (um `<svg>` inteiro conta), UMA por elemento, sem
+ * variável nos quadros-chave e sem filtro. O giro e a contra-rotação das
+ * cabines têm a mesma duração e o mesmo atraso (postos no `style`). Os
+ * quadros-chave dos LEDs são gerados em `leds.ts` (um `<style>` da roda).
+ */
+.vr-roda { position: relative; pointer-events: none; }
+.vr-roda-armacao, .vr-roda-cubo { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
+.vr-roda-cubo { z-index: 3; }
+
+.vr-roda-giro { position: absolute; animation: vr-gira linear infinite; will-change: transform; z-index: 2; }
+.vr-roda-giro > svg { position: absolute; left: 0; top: 0; display: block; }
+@keyframes vr-gira { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+/* ── Os LEDs ─────────────────────────────────────────────────────────────────
+   Os programas dos raios: cada camada só muda de opacidade, no ciclo de 24 s
+   (o nome da animação vem da classe `vr-led-<camada>`, gerada em `leds.ts`). */
+.vr-led { opacity: 0; animation-duration: 24s; animation-timing-function: linear; animation-iteration-count: infinite; will-change: opacity; }
+/* As lâmpadas do aro correm em volta: três camadas, cada uma acesa um terço do tempo. */
+.vr-aro-luz { animation: vr-aro-corre .75s steps(1, end) infinite; will-change: opacity; }
+.vr-aro-luz.c1 { animation-delay: -.25s; }
+.vr-aro-luz.c2 { animation-delay: -.5s; }
+@keyframes vr-aro-corre { 0% { opacity: 1; } 33.34% { opacity: .12; } }
+
+/* Parada (modo leve): o arco-íris aceso e o aro inteiro, sem programa. Fechada: tudo apagado. */
+.vr-roda.parada .vr-led, .vr-roda.parada .vr-aro-luz { animation: none; opacity: 0; }
+.vr-roda.parada:not(.fechada) .vr-led-arco { opacity: .9; }
+.vr-roda.parada:not(.fechada) .vr-aro-luz { opacity: .85; }
+
+/* ── As cabines ──────────────────────────────────────────────────────────── */
+/* O pino: um ponto sem tamanho no aro. A cabine pendura dele. */
+.vr-cabine-pino { position: absolute; width: 0; height: 0; z-index: 2; }
+.vr-cabine-contra { position: absolute; left: 0; top: 0; width: 0; height: 0; animation: vr-desgira linear infinite; }
+@keyframes vr-desgira { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+/* O balanço: pequeno, apoiado no pino. */
+.vr-cabine-balanco { position: absolute; left: -38px; top: -1px; width: 76px; height: 54px; transform-origin: 38px 1px; animation: vr-balanco 3.4s ease-in-out infinite; }
+@keyframes vr-balanco { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.4deg); } }
+
+.vr-roda.parada .vr-roda-giro,
+.vr-roda.parada .vr-cabine-contra,
+.vr-roda.parada .vr-cabine-balanco { animation: none; }
+
+.vr-cabine { position: relative; isolation: isolate; width: 76px; height: 54px; pointer-events: auto; cursor: default; }
+.vr-cabine-desenho { position: absolute; left: 0; top: 0; display: block; }
+.vr-cabine-fotos {
+  position: absolute; left: 6.5px; top: 18.5px; width: 63px; height: 31px;
+  display: flex; align-items: center; justify-content: center; gap: 3px;
+  animation: vr-embarca .7s cubic-bezier(.3, 1.6, .5, 1) both;
+}
+@keyframes vr-embarca { from { opacity: 0; transform: translateY(6px) scale(.7); } to { opacity: 1; transform: none; } }
+/* O reflexo do vidro, por cima das fotos (não pega o mouse). */
+.vr-cabine-reflexo {
+  position: absolute; left: 7px; top: 19px; width: 62px; height: 30px; border-radius: 6.5px; pointer-events: none;
+  background: linear-gradient(115deg, transparent 0 22%, rgba(255, 255, 255, .26) 22% 30%, transparent 30% 36%, rgba(255, 255, 255, .14) 36% 39%, transparent 39%);
+}
+.vr-foto {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  border-radius: 9999px; overflow: hidden; background: #E9EEF7;
+  box-shadow: 0 0 0 1.5px #FFFFFF, 0 1px 2px rgba(0, 0, 0, .25);
+}
+.vr-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vr-foto-iniciais { font: 800 10px/1 system-ui, sans-serif; color: #3A4664; }
+.vr-foto.focavel { pointer-events: auto; cursor: pointer; transition: transform .15s ease; }
+.vr-foto.focavel:hover { transform: scale(1.12); }
+.vr-foto.eu { box-shadow: 0 0 0 2px #F2C14E, 0 0 0 3.5px #FFFFFF; }
+/* A minha cabine brilha de leve (opacidade numa camada própria). */
+.vr-cabine.minha::after {
+  content: ''; position: absolute; inset: 10px -5px -5px; border-radius: 14px;
+  background: radial-gradient(closest-side, rgba(242, 193, 78, .6), rgba(242, 193, 78, 0));
+  animation: vr-minha 1.4s ease-in-out infinite; z-index: -1;
+}
+@keyframes vr-minha { 50% { opacity: .35; } }
+
+/* O aviso de embarque (toast). */
+.vr-aviso-embarque {
+  display: flex; align-items: center; gap: .75rem; padding: .8rem 1rem; border-radius: .9rem;
+  background: linear-gradient(135deg, #141B33, #2A2350); color: #FFF6DA;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(242, 193, 78, .45);
+  max-width: 360px;
+}
+
+/* ── A faixa do alto do Analítico (`FaixaDaRoda.tsx`) ─────────────────────── */
+.vr-faixa { position: relative; }
+.vr-faixa-chao {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 26px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--primary) 8%, transparent));
+}
+/* O grupo: a bilheteria, a roda e o bilhete do embarque, lado a lado, com o pé no chão. */
+.vr-grupo { position: relative; display: flex; align-items: flex-end; pointer-events: none; }
+.vr-grupo-lado { display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 2px; }
+.vr-grupo-lado.esq { align-items: flex-end; }
+.vr-grupo-lado.dir { align-items: flex-start; }
+.vr-grupo-lado > * { flex: none; }
+.vr-grupo-no-meio { position: absolute; z-index: 6; pointer-events: none; }
+
+/* ── O letreiro de LED (o bilhete do embarque e o ticket) ─────────────────────
+   O texto corre por trás de uma grade de furinhos: parece painel de pontos. */
+.vr-led-painel { position: relative; height: 22px; border-radius: 6px; background: #06081A; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
+.vr-led-trilho { position: absolute; left: 0; top: 0; display: flex; white-space: nowrap; animation: vr-led-corre 13s linear infinite; will-change: transform; }
+.vr-led-trilho.parado { animation: none; left: 50%; transform: translateX(-50%); }
+.vr-led-trilho span { padding-right: 26px; font: 800 12px/22px ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: 1.2px; color: #FFC54D; text-shadow: 0 0 5px rgba(255, 197, 77, .7); }
+.vr-led-painel.verde .vr-led-trilho span { color: #7DFFB0; text-shadow: 0 0 6px rgba(125, 255, 176, .7); }
+.vr-led-painel::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle, transparent 0 .8px, rgba(6, 8, 26, .55) 1.1px) 0 0 / 2.4px 2.4px;
+}
+@keyframes vr-led-corre { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+/* ── O bilhete do embarque ───────────────────────────────────────────────── */
+.vr-bil {
+  position: relative; width: 218px; overflow: hidden; border-radius: 14px; color: #FFF6DA; pointer-events: auto;
+  background: linear-gradient(155deg, #141B33 0%, #1F2A55 58%, #2C2456 100%);
+  box-shadow: inset 0 0 0 1px rgba(242, 193, 78, .42);
+  /* os dois recortes de ingresso, na altura do picote */
+  -webkit-mask: radial-gradient(circle 7px at 0 calc(100% - 32px), transparent 97%, #000 100%), radial-gradient(circle 7px at 100% calc(100% - 32px), transparent 97%, #000 100%);
+  -webkit-mask-composite: source-in;
+          mask: radial-gradient(circle 7px at 0 calc(100% - 32px), transparent 97%, #000 100%), radial-gradient(circle 7px at 100% calc(100% - 32px), transparent 97%, #000 100%);
+          mask-composite: intersect;
+}
+.vr-bil.agora { box-shadow: inset 0 0 0 1.5px rgba(242, 193, 78, .95); }
+.vr-bil .vr-led-painel { margin: 8px 8px 0; }
+.vr-bil-corpo { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 9px 12px 9px; animation: vr-embarca .6s cubic-bezier(.3, 1.6, .5, 1) both; }
+.vr-bil-num {
+  flex: none; width: 44px; height: 46px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: linear-gradient(160deg, #FFE08A, #F2C14E 45%, #C68A1E); color: #1B2440;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .15);
+}
+.vr-bil-num small { font: 800 7.5px/1 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.vr-bil-num b { font: 900 21px/1 system-ui, sans-serif; }
+.vr-bil-info { min-width: 0; flex: 1; }
+.vr-bil-par { display: flex; align-items: center; margin-bottom: 4px; }
+.vr-bil-par .vr-foto + .vr-foto { margin-left: -7px; }
+.vr-bil-par .vr-foto { box-shadow: 0 0 0 2px #1F2A55; }
+.vr-bil-nomes { font: 800 13px/1.2 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr-bil-grande { font: 800 14px/1.25 system-ui, sans-serif; }
+.vr-bil-setor {
+  display: inline-block; max-width: 100%; margin-top: 3px; padding: 1px 7px; border-radius: 999px; vertical-align: top;
+  font: 700 9.5px/1.45 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase;
+  background: rgba(242, 193, 78, .16); color: #F2C14E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vr-bil-pe {
+  position: relative; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px;
+  border-top: 1.5px dashed rgba(255, 246, 218, .22); font: 600 10.5px/1 system-ui, sans-serif; color: rgba(255, 246, 218, .78); white-space: nowrap;
+}
+.vr-bil-barra { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.vr-bil-barra i { display: block; height: 100%; background: linear-gradient(90deg, #FF6B9A, #FFD54F, #6BD3FF); transform-origin: 0 50%; transition: transform 1s linear; }
+.vr-bil-ponto { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #FF5A5A; animation: vr-ponto 1s ease-in-out infinite; }
+@keyframes vr-ponto { 50% { opacity: .3; } }
+/* O brilho holográfico que passa pelo bilhete de vez em quando. */
+.vr-bil-brilho {
+  position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
+  background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, .13) 44%, rgba(197, 155, 255, .14) 50%, rgba(107, 211, 255, .1) 55%, transparent 66%);
+  animation: vr-bil-brilho 7s ease-in-out infinite;
+}
+@keyframes vr-bil-brilho { 0%, 62% { transform: translateX(-110%); } 88%, 100% { transform: translateX(110%); } }
+
+/* ── A bilheteria: o quiosque com o letreiro TICKETS. Clicar abre o ticket. ── */
+.vr-bilheteria { position: relative; display: block; background: none; border: 0; padding: 0; cursor: pointer; pointer-events: auto; }
+.vr-bilheteria svg { display: block; transition: transform .2s ease; }
+.vr-bilheteria:hover svg { transform: translateY(-2px); }
+.vr-bilheteria-luzes { position: absolute; left: 0; top: 0; pointer-events: none; animation: vr-aro-corre 1.2s steps(1, end) infinite; }
+.vr-bilheteria-luzes.b { animation-delay: -.4s; }
+.vr-bilheteria-luzes.c { animation-delay: -.8s; }
+.vr-bilheteria-balao {
+  position: absolute; left: 50%; bottom: 100%; margin-bottom: 6px; transform: translateX(-50%);
+  white-space: nowrap; padding: 3px 9px; border-radius: 9999px; font: 800 10.5px/1.25 system-ui, sans-serif; letter-spacing: .02em;
+  background: #FFC54D; color: #141B33; box-shadow: 0 3px 10px -2px rgba(0, 0, 0, .3);
+  animation: vr-balao 2.4s ease-in-out infinite;
+}
+.vr-bilheteria-balao::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; margin-left: -4px; background: #FFC54D; transform: rotate(45deg); }
+@keyframes vr-balao { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-3px); } }
+
+/* O ticket (o popover da bilheteria). */
+.vr-ticket {
+  position: absolute; z-index: 30; width: 296px; padding: 10px 14px 14px; border-radius: 16px; pointer-events: auto;
+  background: var(--popover); color: var(--popover-foreground);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .3), inset 0 0 0 1px color-mix(in oklab, #F2C14E 55%, transparent);
+  animation: vr-ticket .22s cubic-bezier(.2, 1.4, .5, 1) both;
+}
+.vr-ticket .vr-led-painel { margin: 0 -4px 10px; }
+/* O cartão novo da bilheteria (`CartaoDoTicket.tsx`, `ticket.css`): só a posição. */
+.vr-ticket-novo { position: absolute; z-index: 30; pointer-events: auto; }
+@keyframes vr-ticket { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
+
+.vr-dev { position: absolute; top: 6px; display: flex; gap: 6px; pointer-events: auto; z-index: 5; }
+.vr-dev button { font: 600 10px/1 system-ui, sans-serif; padding: 4px 6px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; }
+
+/* ── O cartão de quem está com o mouse em cima de uma foto: um ingresso pequeno. ── */
+.vr-cartao {
+  position: absolute; z-index: 10; display: flex; min-width: 230px; max-width: 290px; pointer-events: none;
+  border-radius: 12px; overflow: hidden; color: #FFF6DA;
+  background: linear-gradient(155deg, #141B33, #23305E 70%, #2C2456);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, .32), inset 0 0 0 1px rgba(242, 193, 78, .5);
+  transform: translate(-50%, calc(-100% - 10px));
+  animation: vr-cartao .2s cubic-bezier(.2, 1.4, .5, 1) both;
+}
+.vr-cartao.embaixo { transform: translate(-50%, 10px); animation-name: vr-cartao-baixo; }
+@keyframes vr-cartao { from { opacity: 0; transform: translate(-50%, calc(-100% - 2px)) scale(.94); } to { opacity: 1; transform: translate(-50%, calc(-100% - 10px)); } }
+@keyframes vr-cartao-baixo { from { opacity: 0; transform: translate(-50%, 2px) scale(.94); } to { opacity: 1; transform: translate(-50%, 10px); } }
+.vr-cartao-canhoto {
+  flex: none; width: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: linear-gradient(160deg, #FFE08A, #F2C14E 45%, #C68A1E); color: #1B2440;
+  border-right: 1.5px dashed rgba(27, 36, 64, .45);
+}
+.vr-cartao-canhoto span { font: 800 7.5px/1 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.vr-cartao-canhoto b { font: 900 20px/1 system-ui, sans-serif; }
+.vr-cartao-corpo { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; }
+.vr-cartao .vr-foto { box-shadow: 0 0 0 2px #F2C14E; }
+.vr-cartao-nome { font: 800 13px/1.2 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr-cartao-setor { font: 700 9.5px/1.4 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #F2C14E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr-cartao-linha { font: 500 11px/1.3 system-ui, sans-serif; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* O livrinho de recordações no pé da roda (`LivroNoChao`): abre o livro. */
+.vr-livro-chao {
+  position: absolute; left: 4px; bottom: 2px; z-index: 4; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto;
+  filter: drop-shadow(1px 2px 0 rgba(20, 16, 38, .55)); transition: transform .15s ease; animation: vr-livro-flutua 2.8s ease-in-out infinite;
+}
+.vr-livro-chao:hover { transform: scale(1.15) rotate(-6deg); }
+.vr-livro-chao svg { display: block; }
+.vr-livro-chao-brilho { position: absolute; right: -4px; top: -6px; width: 10px; height: 10px; background: #FFE58A;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: vr-livro-pisca 1.8s ease-in-out infinite; }
+@keyframes vr-livro-flutua { 50% { transform: translateY(-3px); } }
+@keyframes vr-livro-pisca { 0%, 100% { opacity: .2; transform: scale(.5) rotate(0deg); } 50% { opacity: 1; transform: scale(1.1) rotate(45deg); } }
+.vr-roda.parada .vr-livro-chao, .vr-roda.parada .vr-livro-chao-brilho { animation: none; }
