@@ -304,7 +304,7 @@ export function CalendarioGibi(p: PropsCalendarioGibi) {
                               <span className="gb-ag-item" style={estiloTipo(d.feriado.folga ? COR_FERIADO : COR_FERIADO_TRABALHADO)}>
                                 <span className="gb-ag-txt">
                                   <b>{d.feriado.nome}</b>
-                                  <span>{d.feriado.folga ? 'Feriado: não trabalha' : 'Feriado com expediente normal'}</span>
+                                  <span>{d.feriado.ferias ? 'Férias: não trabalha' : d.feriado.folga ? 'Feriado: não trabalha' : 'Feriado com expediente normal'}</span>
                                 </span>
                               </span>
                             )}
@@ -384,7 +384,7 @@ function Quadrinho({ iso, eventos, util, feriado, hoje, escolhido, tema, paleta,
     `Dia ${dia}`,
     hoje ? 'hoje' : null,
     util ? 'dia útil' : 'não é dia útil',
-    feriado ? (folga ? `feriado: ${feriado.nome}` : `${feriado.nome}, expediente normal`) : null,
+    feriado ? (feriado.ferias ? 'férias coletivas' : folga ? `feriado: ${feriado.nome}` : `${feriado.nome}, expediente normal`) : null,
     ...eventos.map(e => [e.titulo, e.detalhe, e.pessoa_nome].filter(Boolean).join(' ')),
   ].filter(Boolean).join(', ');
 
@@ -477,7 +477,7 @@ function CaixaDoDia({ iso, hojeISO, eventos, util, feriado, podeEditar, onAbrir 
               <span className="gb-ic" style={estiloTipo(feriado.folga ? COR_FERIADO : COR_FERIADO_TRABALHADO)}>
                 <PartyPopper aria-hidden />
               </span>
-              <div><b>{feriado.nome}</b><span>{feriado.folga ? 'Feriado: não trabalha' : 'Feriado com expediente normal'}</span></div>
+              <div><b>{feriado.nome}</b><span>{feriado.ferias ? 'Férias: não trabalha' : feriado.folga ? 'Feriado: não trabalha' : 'Feriado com expediente normal'}</span></div>
             </li>
           )}
           {eventos.map(e => {

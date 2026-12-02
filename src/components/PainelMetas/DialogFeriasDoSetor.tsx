@@ -38,6 +38,8 @@ export interface SetorParaFerias {
 export interface DialogFeriasDoSetorProps {
   aberto: boolean;
   setorNome: string;
+  /** Título no lugar de «Férias do setor …» (a régua geral, de todos os setores). */
+  titulo?: string;
   /** 'yyyy-MM' */
   mes: string;
   /** Feriados da configuração geral do mês: o atalho nunca os põe como dia de trabalho. */
@@ -68,7 +70,7 @@ function semanasDoMes(mes: string): (string | null)[][] {
 const dataBR = (iso: string) => iso.split('-').reverse().slice(0, 2).join('/');
 
 export function DialogFeriasDoSetor({
-  aberto, setorNome, mes, feriadosGerais, feriadosDoSetor, outrosSetores = [], cidadeDoSetor,
+  aberto, setorNome, titulo, mes, feriadosGerais, feriadosDoSetor, outrosSetores = [], cidadeDoSetor,
   onSalvar, onFechar,
 }: DialogFeriasDoSetorProps) {
   const [ano, m] = mes.split('-').map(Number);
@@ -140,7 +142,7 @@ export function DialogFeriasDoSetor({
       <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Palmtree className="h-4 w-4 text-primary" /> Férias do setor {setorNome}
+            <Palmtree className="h-4 w-4 text-primary" /> {titulo ?? `Férias do setor ${setorNome}`}
           </DialogTitle>
           <DialogDescription>
             {NOMES_MES[m - 1]} de {ano}. Escolha os dias em que o setor trabalha: a meta diária, a projeção e os quartis passam a contar só eles.

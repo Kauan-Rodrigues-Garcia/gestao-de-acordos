@@ -115,6 +115,22 @@ describe('o feriado vem das Metas', () => {
     expect(f.get('2026-11-15')).toEqual({ nome: 'Proclamação da República', folga: true });
   });
 
+  it('dez/2026 até 18/12: o fim do mês sai como férias coletivas, o Natal continua Natal', () => {
+    const f = feriadosDoMes('2026-12', [
+      '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25',
+      '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31',
+    ]);
+    expect(f.get('2026-12-21')).toEqual({ nome: 'Férias coletivas', folga: true, ferias: true });
+    expect(f.get('2026-12-31')).toEqual({ nome: 'Férias coletivas', folga: true, ferias: true });
+    expect(f.get('2026-12-25')).toEqual({ nome: 'Natal', folga: true });
+    expect(f.get('2026-12-18')).toBeUndefined();
+  });
+
+  it('feriado municipal solto no fim do mês continua feriado', () => {
+    const f = feriadosDoMes('2026-12', ['2026-12-25', '2026-12-31']);
+    expect(f.get('2026-12-31')).toEqual({ nome: 'Feriado', folga: true });
+  });
+
   it('o formulário não lança feriado nem tem modelo dele', () => {
     expect(TIPOS_LANCAVEIS).not.toContain('feriado');
     expect(MODELOS.some(m => m.tipo === 'feriado')).toBe(false);

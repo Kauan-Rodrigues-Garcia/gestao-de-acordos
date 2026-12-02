@@ -24,6 +24,7 @@
  * contar certo sem mudar. Passe o `perfilId` para a régua ser a da pessoa.
  */
 import { listarDiasUteis } from '@/lib/diasUteis';
+import { feriadosNacionais } from '@/lib/feriadosNacionais';
 
 /** O que o setor pode trocar: só o que decide o dia útil. */
 export interface DiasUteisSetor {
@@ -169,6 +170,33 @@ export function feriasDoSetor(
   const bloco = semana.slice(i);
   if (bloco.length === 0 || bloco.every(d => gerais.has(d))) return null;
   return { trabalhaAte: i > 0 ? semana[i - 1] : null, feriasDesde: bloco[0], dias: bloco.length };
+}
+
+/**
+ * As férias de qualquer régua do mês — a geral ou a do setor (02/12/2026).
+ *
+ * Em dez/2026 a empresa inteira para depois do dia 18, e quem fica trabalhando
+ * é gente de todo setor: não há setor de férias, há MÊS de férias. Por isso o
+ * fim do mês vai na configuração geral, e a exceção do setor vira o que sempre
+ * foi — o setor que trabalha diferente.
+ *
+ * Mesma leitura de `feriasDoSetor`, mas medida contra os feriados NACIONAIS, e
+ * não contra a geral: senão as férias da geral, que são de todo mundo, nunca
+ * apareceriam. E pede pelo menos `MINIMO_DIAS_DE_FERIAS` dias fora dos
+ * nacionais, para um feriado municipal no último dia do mês não virar férias.
+ */
+export const MINIMO_DIAS_DE_FERIAS = 3;
+
+export function feriasDoMes(
+  ano: number, mes: number, feriados: readonly string[],
+): FeriasDoSetor | null {
+  const nacionais = new Set(feriadosNacionais(ano).map(f => f.dia));
+  const ferias = feriasDoSetor(ano, mes, feriados, [...nacionais]);
+  if (!ferias) return null;
+  const semana = listarDiasUteis(ano, mes);
+  const proprios = semana.filter(d => d >= ferias.feriasDesde && !nacionais.has(d)).length;
+  // `dias` aqui são os dias úteis perdidos: o Natal já não era dia útil.
+  return proprios >= MINIMO_DIAS_DE_FERIAS ? { ...ferias, dias: proprios } : null;
 }
 
 /**

@@ -5,15 +5,26 @@
  *
  * Saiu de `pages/MetasConfig.tsx` (22/10/2026). O estado continua na página:
  * a régua do setor, as equipes de treinamento e a gravação dependem dele.
+ *
+ * Férias do mês (02/12/2026): em dez/2026 a empresa inteira para depois do dia
+ * 18, e quem fica é gente de todo setor — não dá para ser por setor. O botão
+ * «Férias / dias de trabalho» monta os feriados da GERAL pelo último dia de
+ * trabalho (o mesmo `DialogFeriasDoSetor`), e o cartão lê de volta «trabalha
+ * até…» (`feriasDoMes`). Grava pelo mesmo salvamento automático dos feriados.
  */
-import { useState } from 'react';
-import { CalendarDays, Plus, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { CalendarDays, Palmtree, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SectionCard } from './SectionCard';
+import { DialogFeriasDoSetor } from './DialogFeriasDoSetor';
+import { feriadosNacionais } from '@/lib/feriadosNacionais';
+import { feriadosPelosDiasTrabalhados, feriasDoMes } from '@/lib/diasUteisDoSetor';
+
+const dataBR = (iso: string) => iso.split('-').reverse().join('/');
 
 const MESES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -39,6 +50,14 @@ export function CardDiasUteisGeral({
   totalDiasUteis, diasTrabalhados, podeEditar, className,
 }: Props) {
   const [feriadoNovo, setFeriadoNovo] = useState('');
+  const [feriasAberto, setFeriasAberto] = useState(false);
+  const mesISO = `${ano}-${String(mes).padStart(2, '0')}`;
+  const ferias = feriasDoMes(ano, mes, feriados);
+  // No diálogo, «feriado de todo mundo» é o nacional: o atalho nunca põe o Natal como dia de trabalho.
+  const nacionaisDoMes = useMemo(
+    () => feriadosNacionais(ano).map(f => f.dia).filter(d => d.startsWith(mesISO)),
+    [ano, mesISO],
+  );
 
   function adicionarFeriado() {
     if (!feriadoNovo) return;
@@ -73,6 +92,40 @@ export function CardDiasUteisGeral({
             </p>
           </div>
         </div>
+
+        {ferias && (
+          <p className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-[11px] leading-tight">
+            <Palmtree className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>
+              <span className="font-medium text-foreground">
+                {ferias.trabalhaAte ? `Todos os setores trabalham até ${dataBR(ferias.trabalhaAte)}` : 'Ninguém trabalha neste mês'}
+              </span>
+              <span className="block text-muted-foreground">
+                Férias a partir de {dataBR(ferias.feriasDesde)} ({ferias.dias} {ferias.dias === 1 ? 'dia útil' : 'dias úteis'} fora).
+              </span>
+            </span>
+          </p>
+        )}
+
+        {podeEditar && (
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setFeriasAberto(true)}>
+            <Palmtree className="h-3.5 w-3.5" /> Férias / dias de trabalho
+          </Button>
+        )}
+
+        <DialogFeriasDoSetor
+          aberto={feriasAberto}
+          setorNome=""
+          titulo="Férias do mês (todos os setores)"
+          mes={mesISO}
+          feriadosGerais={nacionaisDoMes}
+          feriadosDoSetor={feriados}
+          onSalvar={async trabalha => {
+            onFeriados(feriadosPelosDiasTrabalhados(mesISO, trabalha));
+            return true;
+          }}
+          onFechar={() => setFeriasAberto(false)}
+        />
 
         {/* O dia de hoje ainda está acontecendo: contá-lo infla o esperado
             e derruba a projeção/quartil de todo mundo durante o dia. */}

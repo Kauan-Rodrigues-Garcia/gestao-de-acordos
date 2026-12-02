@@ -35,7 +35,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { diasUteisDecorridos, diasUteisDoMes } from '@/lib/diasUteis';
 import {
-  feriadosPelosDiasTrabalhados, feriasDoSetor,
+  feriadosPelosDiasTrabalhados, feriasDoMes,
   type DiasUteisPorSetor, type DiasUteisSetor,
 } from '@/lib/diasUteisDoSetor';
 import { DialogFeriasDoSetor, type SetorParaFerias } from './DialogFeriasDoSetor';
@@ -129,7 +129,8 @@ export function CardDiasUteisSetor({
   const alterado = !!rascunho && !!base && chave(rascunho) !== chave(base);
   const igualAGeral = !!rascunho && chave(rascunho) === chave(geral);
   const proprio = automatico ? !!original : !!rascunho;
-  const ferias = rascunho ? feriasDoSetor(ano, mes, rascunho.feriados, geral.feriados) : null;
+  // A régua que vale (a do setor ou a geral): férias da geral também aparecem aqui.
+  const ferias = feriasDoMes(ano, mes, vale.feriados);
   const mesISO = `${ano}-${String(mes).padStart(2, '0')}`;
 
   /** Grava as férias: este setor e, se a gestão marcou, os outros com o mesmo calendário. */

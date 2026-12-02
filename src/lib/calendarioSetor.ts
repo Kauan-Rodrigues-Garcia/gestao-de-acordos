@@ -15,6 +15,7 @@
  */
 import { diasNoMes } from '@/lib/mesReferencia';
 import { feriadosNacionais } from '@/lib/feriadosNacionais';
+import { feriasDoMes } from '@/lib/diasUteisDoSetor';
 
 // ── Os tipos de evento ───────────────────────────────────────────────────────
 
@@ -408,6 +409,12 @@ export function eventosPorDia(eventos: readonly EventoCalendario[]): Map<string,
 export interface FeriadoDoDia {
   nome: string;
   folga: boolean;
+  /**
+   * O dia é das férias do fim do mês (02/12/2026), e não um feriado: o bloco
+   * de dias sem trabalho que as Metas puseram depois do último dia de trabalho
+   * (`feriasDoMes`). Sai como «Férias coletivas», não como «Feriado».
+   */
+  ferias?: boolean;
 }
 
 function ehDomingo(iso: string): boolean {
@@ -419,10 +426,13 @@ export function feriadosDoMes(mes: string, feriadosOficiais: readonly string[]):
   const ano = Number(mes.slice(0, 4));
   const nacionais = new Map(feriadosNacionais(ano).map(f => [f.dia, f.nome]));
   const oficiais = new Set(feriadosOficiais);
+  const ferias = feriasDoMes(ano, Number(mes.slice(5, 7)), feriadosOficiais);
   const mapa = new Map<string, FeriadoDoDia>();
   for (const iso of diasDoMes(mes)) {
     const nome = nacionais.get(iso);
-    if (oficiais.has(iso)) mapa.set(iso, { nome: nome ?? 'Feriado', folga: true });
+    if (oficiais.has(iso) && !nome && ferias && iso >= ferias.feriasDesde) {
+      mapa.set(iso, { nome: 'Férias coletivas', folga: true, ferias: true });
+    } else if (oficiais.has(iso)) mapa.set(iso, { nome: nome ?? 'Feriado', folga: true });
     // Feriado no domingo nunca é expediente: domingo já não se trabalha.
     else if (nome) mapa.set(iso, { nome, folga: ehDomingo(iso) });
   }
