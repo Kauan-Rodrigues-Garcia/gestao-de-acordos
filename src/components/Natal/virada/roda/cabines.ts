@@ -1,7 +1,8 @@
 /**
  * Quem vai em cada cabine da roda-gigante (Cleber, 30/11/2026): duas pessoas
- * do MESMO setor por cabine, sorteadas da mesma fila do trenzinho — quem já
- * tinha inserido o ticket do trem está na roda, sem fazer nada.
+ * do MESMO setor por cabine, sorteadas da FILA PRÓPRIA da roda
+ * (`natal_roda_inscricoes`, migration 20261202110000: a fila do trenzinho NÃO
+ * conta — Cleber, 02/12/2026).
  *
  * O sorteio é do banco e fica gravado, igual ao do trem (migration
  * 20261130180000, `fn_natal_roda_cabines`): a primeira pergunta pela volta

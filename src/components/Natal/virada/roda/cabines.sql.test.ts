@@ -18,6 +18,8 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const MIGRATION = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261130180000_natal_roda_cabines.sql'), 'utf8');
+// A fila própria da roda (02/12/2026): o sorteio lê `natal_roda_inscricoes`, não a fila do trem.
+const FILA_PROPRIA = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261202110000_natal_roda_fila_propria.sql'), 'utf8');
 
 const P = (n: number) => `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`;
 const S1 = '00000000-0000-4000-8000-0000000000b1', S2 = '00000000-0000-4000-8000-0000000000b2';
@@ -33,7 +35,7 @@ async function cabines(chave: number, quem = ANA) {
   return (await db.query<Linha>('select * from public.fn_natal_roda_cabines($1)', [chave])).rows;
 }
 const voltasGravadas = async () => Number((await db.query<{ n: number }>('select count(*)::int as n from public.natal_roda_voltas')).rows[0].n);
-const entrar = (...ids: string[]) => db.exec(`insert into public.natal_trem_inscricoes values ${ids.map(i => `('${i}')`).join(', ')};`);
+const entrar = (...ids: string[]) => db.exec(`insert into public.natal_roda_inscricoes (perfil_id) values ${ids.map(i => `('${i}')`).join(', ')};`);
 
 beforeAll(async () => {
   db = new PGlite();
@@ -58,12 +60,20 @@ beforeAll(async () => {
       ('${GIL}', 'Gil', 'f', '${S2}');
   `);
   await db.exec(MIGRATION);
+  await db.exec(FILA_PROPRIA);
   minuto = Number((await db.query<{ m: number }>('select floor(extract(epoch from now()) / 60)::bigint as m')).rows[0].m);
 });
 
 afterAll(async () => { await db.close(); });
 
 describe('sorteio das cabines da roda-gigante', () => {
+  it('quem está na fila do TREM não gira na roda', async () => {
+    await db.exec(`insert into public.natal_trem_inscricoes values ('${ANA}'), ('${BRUNO}');`);
+    expect(await cabines(minuto)).toEqual([]);
+    expect(await voltasGravadas()).toBe(0);
+    await db.exec('delete from public.natal_trem_inscricoes;');
+  });
+
   it('fila vazia: volta vazia e nada gravado', async () => {
     expect(await cabines(minuto)).toEqual([]);
     expect(await voltasGravadas()).toBe(0);

@@ -36,7 +36,7 @@ const pedindo = new Set<number>();
 const ouvintes = new Set<() => void>();
 const avisar = () => { for (const f of ouvintes) f(); };
 
-const semFuncao = (msg: string) => /fn_natal_trem|could not find|does not exist/i.test(msg);
+const semFuncao = (msg: string) => /fn_natal_trem|fn_natal_roda|could not find|does not exist/i.test(msg);
 
 // ── O sorteio local (só no dev, sem as funções no banco) ─────────────────────
 
@@ -133,9 +133,18 @@ interface LinhaDaInscricao { inscrito: boolean; total: number | null; tem_foto?:
 /** O banco recusou a entrada porque a pessoa está sem foto. */
 export class SemFotoDePerfil extends Error {}
 
-const CHAVE_LOCAL = 'natal:trem:inscrito-dev';
-const inscritoLocal = () => {
-  try { return localStorage.getItem(CHAVE_LOCAL) === '1'; } catch { return false; }
+/**
+ * Qual fila: a do trenzinho ou a da roda-gigante da virada. A roda tem fila
+ * PRÓPRIA (Cleber, 02/12/2026: quem estava na fila do trem não pode ir parar
+ * na roda sem pedir; migration 20261202110000).
+ */
+export type Fila = 'trem' | 'roda';
+const RPC_LER: Record<Fila, string> = { trem: 'fn_natal_trem_inscricao', roda: 'fn_natal_roda_inscricao' };
+const RPC_MUDAR: Record<Fila, string> = { trem: 'fn_natal_trem_inscrever', roda: 'fn_natal_roda_inscrever' };
+
+const chaveLocal = (fila: Fila) => (fila === 'trem' ? 'natal:trem:inscrito-dev' : 'natal:roda:inscrito-dev');
+const inscritoLocal = (fila: Fila) => {
+  try { return localStorage.getItem(chaveLocal(fila)) === '1'; } catch { return false; }
 };
 
 /** Sem a coluna `tem_foto` (o banco antes de 20261105090000, ou o dev sem as funções): lê a própria foto. */
@@ -146,10 +155,10 @@ async function minhaFoto(): Promise<boolean> {
   return Boolean(data?.foto_url?.trim());
 }
 
-async function lerInscricao(): Promise<Inscricao> {
-  const { data, error } = await rpcSemTipo<LinhaDaInscricao[]>('fn_natal_trem_inscricao', {});
+async function lerInscricao(fila: Fila): Promise<Inscricao> {
+  const { data, error } = await rpcSemTipo<LinhaDaInscricao[]>(RPC_LER[fila], {});
   if (error) {
-    if (import.meta.env.DEV && semFuncao(error.message)) return { inscrito: inscritoLocal(), total: null, temFoto: await minhaFoto() };
+    if (import.meta.env.DEV && semFuncao(error.message)) return { inscrito: inscritoLocal(fila), total: null, temFoto: await minhaFoto() };
     return { inscrito: false, total: null, temFoto: await minhaFoto() };
   }
   return paraInscricao(data?.[0], false);
@@ -167,14 +176,14 @@ async function paraInscricao(l: LinhaDaInscricao | undefined, inscrito: boolean)
  * Estou na fila? Entrar e sair. `total` é quantos estão na fila (sem o banco,
  * `null`). `reler` busca de novo (o mural chama ao abrir).
  */
-export function useInscricao(): { inscricao: Inscricao | null; mudando: boolean; mudar: (entrar: boolean) => Promise<void>; reler: () => void } {
+export function useInscricao(fila: Fila = 'trem'): { inscricao: Inscricao | null; mudando: boolean; mudar: (entrar: boolean) => Promise<void>; reler: () => void } {
   const [inscricao, setInscricao] = useState<Inscricao | null>(null);
   const [mudando, setMudando] = useState(false);
   const vivo = useRef(true);
 
   const reler = useCallback(() => {
-    void lerInscricao().then(i => { if (vivo.current) setInscricao(i); });
-  }, []);
+    void lerInscricao(fila).then(i => { if (vivo.current) setInscricao(i); });
+  }, [fila]);
 
   useEffect(() => {
     vivo.current = true;
@@ -187,7 +196,7 @@ export function useInscricao(): { inscricao: Inscricao | null; mudando: boolean;
   const mudar = useCallback(async (entrar: boolean) => {
     setMudando(true);
     try {
-      const { data, error } = await rpcSemTipo<LinhaDaInscricao[]>('fn_natal_trem_inscrever', { p_entrar: entrar });
+      const { data, error } = await rpcSemTipo<LinhaDaInscricao[]>(RPC_MUDAR[fila], { p_entrar: entrar });
       if (error) {
         if (/SEM_FOTO/.test(error.message)) {
           reler();
@@ -196,8 +205,8 @@ export function useInscricao(): { inscricao: Inscricao | null; mudando: boolean;
         if (import.meta.env.DEV && semFuncao(error.message)) {
           const temFoto = await minhaFoto();
           if (entrar && !temFoto) throw new SemFotoDePerfil('SEM_FOTO');
-          try { localStorage.setItem(CHAVE_LOCAL, entrar ? '1' : '0'); } catch { /* modo privado */ }
-          if (vivo.current) setInscricao({ inscrito: inscritoLocal(), total: null, temFoto });
+          try { localStorage.setItem(chaveLocal(fila), entrar ? '1' : '0'); } catch { /* modo privado */ }
+          if (vivo.current) setInscricao({ inscrito: inscritoLocal(fila), total: null, temFoto });
           return;
         }
         throw new Error(error.message);
@@ -205,11 +214,11 @@ export function useInscricao(): { inscricao: Inscricao | null; mudando: boolean;
       const nova = await paraInscricao(data?.[0], entrar);
       if (vivo.current) setInscricao(nova);
       // A fila mudou: a primeira viagem pode ter acabado de completar os cinco.
-      void recarregarAgenda();
+      if (fila === 'trem') void recarregarAgenda();
     } finally {
       if (vivo.current) setMudando(false);
     }
-  }, [reler]);
+  }, [reler, fila]);
 
   return { inscricao, mudando, mudar, reler };
 }

@@ -135,7 +135,7 @@ export function CartaoDoTicket({ inscricao, agenda, mudando, leve, aoInserir, ao
               </button>
             )}
           </div>
-          <p className="tk-pe">É a mesma fila do trenzinho{inscricao?.total ? ` · ${inscricao.total} ${inscricao.total === 1 ? 'pessoa' : 'pessoas'} na fila` : ''}</p>
+          <p className="tk-pe">Gira com alguém do seu setor{inscricao?.total ? ` · ${inscricao.total} ${inscricao.total === 1 ? 'pessoa' : 'pessoas'} na fila` : ''}</p>
         </div>
       </div>
       <button type="button" className="tk-livro" onClick={aoAbrirLivro}>

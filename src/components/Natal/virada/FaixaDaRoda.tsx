@@ -32,8 +32,8 @@ import './roda/roda.css';
  * estreita), vai para a ponta da faixa. O letreiro «FELIZ 2027» saiu (o
  * Cleber vai pôr outra coisa ali).
  *
- * A fila é a MESMA do trenzinho (`trem/passageiros.ts`): quem já tinha
- * inserido o ticket está na roda sem fazer nada; a bilheteria só entra e sai.
+ * A fila é PRÓPRIA da roda (02/12/2026, migration 20261202110000): começa
+ * vazia e só gira quem inserir o ticket aqui; a do trenzinho não conta.
  */
 
 const LARGURA_GRUPO = LARG_ESQ + LARGURA_RODA + LARG_DIR;
@@ -208,9 +208,9 @@ function LuzesDaPlaca({ c }: { c: 0 | 1 | 2 }) {
   );
 }
 
-/** A bilheteria: o ticket da roda (a mesma fila do trenzinho). */
+/** A bilheteria: o ticket da roda (fila própria da roda). */
 function Bilheteria({ leve }: { leve: boolean }) {
-  const { inscricao, mudando, mudar, reler } = useInscricao();
+  const { inscricao, mudando, mudar, reler } = useInscricao('roda');
   const [aberto, setAberto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
   const agenda = useAgendaDoTrem();
