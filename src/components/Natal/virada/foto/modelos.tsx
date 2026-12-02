@@ -111,6 +111,12 @@ const FOFAS_TODAS: readonly string[] = [...FRASES_FOFAS,
   'Fofura nível roda-gigante',
   'O coração da cabine bateu forte',
   'Pertinho do céu e um do outro',
+  'Gira o ano que a gente gira junto',
+  'Dupla que não sai do topo',
+  'Cada volta, mais parceria',
+  'A cabine favorita de 2026',
+  'Sorriso de quem já venceu o ano',
+  'Rumo a 2027, de mãos dadas',
 ];
 const SERIAS_TODAS: readonly string[] = [...FRASES_SERIAS,
   'Subiram como colegas, desceram como lenda.',
@@ -118,6 +124,11 @@ const SERIAS_TODAS: readonly string[] = [...FRASES_SERIAS,
   'Uma dupla, uma cabine e uma meta: 2027.',
   'Registro histórico do alto da roda-gigante.',
   'Onde a vista alcança, a parceria também.',
+  'Duas trajetórias, uma cabine, um ano novo.',
+  'Do alto, 2026 fez sentido; 2027 espera.',
+  'A parceria que atravessa o ano inteiro.',
+  'Quem sobe junto, comemora junto.',
+  'Último giro de 2026, primeiro brinde a 2027.',
 ];
 const GIBI_TODAS: readonly (readonly [string, string])[] = [...FALAS_DO_GIBI,
   ['A CABINE TÁ BALANÇANDO!', 'É o vento. Ou o meu sucesso.'],
@@ -125,6 +136,11 @@ const GIBI_TODAS: readonly (readonly [string, string])[] = [...FALAS_DO_GIBI,
   ['QUE ALTURA É ESSA?!', 'A mesma da nossa produção.'],
   ['ACHO QUE VI UM PÁSSARO!', 'Era o boleto voando. Deixa ir.'],
   ['NINGUÉM ME AVISOU!', 'Tava no e-mail. Ninguém lê e-mail.'],
+  ['TÁ RODANDO RÁPIDO DEMAIS!', 'É o fim do ano chegando.'],
+  ['CADÊ O CHÃO?!', 'Ficou lá embaixo, com as pendências.'],
+  ['E ESSE VENTO TODO?!', 'É só a meta soprando a favor.'],
+  ['SEGURA MINHA MÃO!', 'Segurei. Agora segura a meta.'],
+  ['NÃO OLHA PRA BAIXO!', 'Eu tô olhando é pra 2027.'],
 ];
 const FESTA_TODAS: readonly string[] = [...FRASES_DA_FESTA,
   'Saideira de 2026 lá em cima',
@@ -132,6 +148,11 @@ const FESTA_TODAS: readonly string[] = [...FRASES_DA_FESTA,
   'Fechando o ano no alto',
   'Confete, roda-gigante e muita meta',
   'Que 2027 venha de cabine cheia',
+  'Brinde ao ano que vem!',
+  'Confete não acaba, meta também não',
+  'A dupla que fecha 2026 no alto',
+  'Já é 2027 na nossa cabine',
+  'De mãos pro alto rumo ao ano novo',
 ];
 /** A cabine de fotos: uma linha só, até 40 letras. */
 export const FRASES_DA_TIRINHA: readonly string[] = [
@@ -142,6 +163,11 @@ export const FRASES_DA_TIRINHA: readonly string[] = [
   'Uma foto só é pouco pra essa dupla',
   'Foto 1: fofos. Foto 2: ok. Foto 3: caos.',
   'Direto da roda-gigante para o álbum',
+  'Pose séria? A gente até tentou.',
+  'A dupla que não leva nada a sério',
+  'Três fotos, zero vergonha',
+  'A cabine mais animada do dia',
+  'Clica logo que a roda já vai girar',
 ];
 /** As manchetes do jornal: em caixa-alta, cabem em duas linhas de 26 letras. */
 export const MANCHETES: readonly string[] = [
@@ -153,6 +179,9 @@ export const MANCHETES: readonly string[] = [
   'FLAGRA! DUPLA SORRI A 40 METROS DE ALTURA',
   'DUPLA DESCE DA RODA COM 2027 GARANTIDO',
   'PARCERIA DO SETOR BATE RECORDE DE ALTURA',
+  'DUPLA PROMETE REPETIR A DOSE EM 2027',
+  'RODA-GIGANTE REGISTRA A FOTO DO ANO',
+  'SETOR INTEIRO INVEJA ESSA CABINE DAQUI',
 ];
 export const FALAS_DO_JORNAL: readonly string[] = [
   'a vista de 2027 é linda',
@@ -161,6 +190,9 @@ export const FALAS_DO_JORNAL: readonly string[] = [
   'lá de cima a meta parece pequena',
   'recomendo a cabine e a companhia',
   'foi a volta mais rápida do ano',
+  'já quero logo a foto de 2027',
+  'a companhia fez a altura valer',
+  'desço, mas já quero subir de novo',
 ];
 /** O verso do postal: até duas linhas de 30 letras. */
 export const FRASES_DO_POSTAL: readonly string[] = [
@@ -170,6 +202,10 @@ export const FRASES_DO_POSTAL: readonly string[] = [
   'Tempo bom, vista linda e meta batida',
   'Voltamos em 2027 com mais histórias',
   'A vista daqui de cima já é de outro ano',
+  'De cabine cheia, 2027 parece bem perto',
+  'Um abraço do topo de 2026 para você',
+  'A vista daqui pede um feliz ano novo',
+  'Guardo esse giro para contar em 2027',
 ];
 
 /** Quantas frases as fotos de ANTES da variedade sorteiam (não mudar). */
@@ -239,8 +275,10 @@ const coracao = (x: number, y: number, r: number) =>
 
 // ── Os bonequinhos ───────────────────────────────────────────────────────────
 
-export type Pose = 'tchau' | 'vitoria' | 'coracao' | 'joinha' | 'susto' | 'relax' | 'selfie'
-  | 'apontar' | 'abracoE' | 'abracoD' | 'cruzado' | 'pensando' | 'danca' | 'brinde' | 'faisca';
+export type Pose = 'tchau' | 'vitoria' | 'coracao' | 'susto' | 'relax' | 'selfie'
+  | 'abracoE' | 'abracoD' | 'cruzado' | 'pensando' | 'danca' | 'brinde' | 'faisca'
+  // as duas mãos ou segurando algo (02/12/2026: nada de braço único levantado, que parecia um gesto feio)
+  | 'aceno2' | 'confete' | 'tacaDupla' | 'estrelas' | 'balao' | 'megafone' | 'fogos2';
 type Braco = [cotovelo: [number, number], mao: [number, number]];
 
 /** Os braços de cada pose (cotovelo e mão), em raios da cabeça a partir do centro dela: [esquerdo da tela, direito]. */
@@ -248,12 +286,9 @@ const POSES: Record<Pose, [Braco, Braco]> = {
   tchau: [[[-1.05, 1.85], [-0.7, 2.45]], [[1.4, 0.95], [1.5, -0.25]]],
   vitoria: [[[-1.35, 0.75], [-1.6, -0.35]], [[1.35, 0.75], [1.6, -0.35]]],
   coracao: [[[-1.3, 0.25], [-0.34, -1.12]], [[1.3, 0.25], [0.34, -1.12]]],
-  joinha: [[[-1.15, 1.8], [-0.55, 2.1]], [[1.35, 1.65], [1.75, 1.0]]],
   susto: [[[-1.5, 0.55], [-1.85, -0.55]], [[1.5, 0.55], [1.85, -0.55]]],
   relax: [[[-1.3, -0.25], [-0.55, -0.4]], [[1.3, -0.25], [0.55, -0.4]]],
   selfie: [[[-1.1, 1.85], [-0.5, 2.05]], [[1.55, 0.45], [2.15, -0.45]]],
-  // as novas (02/12/2026)
-  apontar: [[[-1.15, 1.8], [-0.55, 2.1]], [[1.45, 0.55], [2.35, -0.75]]],
   abracoE: [[[-1.05, 1.85], [-0.7, 2.45]], [[1.6, 0.95], [2.65, 1.05]]],
   abracoD: [[[-1.6, 0.95], [-2.65, 1.05]], [[1.05, 1.85], [0.7, 2.45]]],
   cruzado: [[[-1.15, 1.75], [0.5, 1.55]], [[1.15, 1.75], [-0.5, 1.4]]],
@@ -261,6 +296,14 @@ const POSES: Record<Pose, [Braco, Braco]> = {
   danca: [[[-1.4, 0.5], [-1.75, -0.65]], [[1.35, 1.55], [2.0, 1.95]]],
   brinde: [[[-1.15, 1.8], [-0.55, 2.1]], [[1.4, 1.25], [1.3, 0.05]]],
   faisca: [[[-1.05, 1.85], [-0.7, 2.45]], [[1.4, 0.35], [2.3, -0.5]]],
+  // 02/12/2026: poses com as DUAS mãos ou segurando um objeto (sem braço único levantado).
+  aceno2: [[[-1.4, 0.55], [-1.95, -0.55]], [[1.4, 0.55], [1.95, -0.55]]],
+  confete: [[[-1.35, 0.5], [-1.8, -0.72]], [[1.35, 0.5], [1.8, -0.72]]],
+  tacaDupla: [[[-1.25, 0.95], [-0.8, 0.12]], [[1.25, 0.95], [0.8, 0.12]]],
+  estrelas: [[[-1.3, 0.5], [-1.82, -0.5]], [[1.3, 0.5], [1.82, -0.5]]],
+  balao: [[[-1.2, 1.0], [-0.72, 1.68]], [[1.3, 0.6], [1.55, -0.05]]],
+  megafone: [[[-1.05, 0.95], [-0.42, 0.42]], [[1.05, 0.95], [0.42, 0.42]]],
+  fogos2: [[[-1.3, 0.42], [-1.82, -0.42]], [[1.3, 0.42], [1.82, -0.42]]],
 };
 
 function Boneco({ p, x, y, r, pessoa, href, pose, camisa, chapeu, suor, anel = '#FFFFFF' }: {
@@ -287,7 +330,53 @@ function Boneco({ p, x, y, r, pessoa, href, pose, camisa, chapeu, suor, anel = '
     return (
       <g key={k}>
         <circle cx={hx} cy={hy} r={r * 0.25} fill="#FFFFFF" stroke={TINTA} strokeWidth={r * 0.06} />
-        {pose === 'joinha' && lado === 1 && <ellipse cx={hx + r * 0.17} cy={hy - r * 0.26} rx={r * 0.09} ry={r * 0.17} fill="#FFFFFF" stroke={TINTA} strokeWidth={r * 0.05} transform={`rotate(32 ${hx + r * 0.17} ${hy - r * 0.26})`} />}
+        {pose === 'estrelas' && <path d={brilho(hx + lado * r * 0.05, hy - r * 0.5, r * 0.3)} fill="#FFE08A" stroke={TINTA} strokeWidth={r * 0.04} />}
+        {pose === 'confete' && [[-0.12, -0.5, '#FF5C8A'], [0.14, -0.72, '#FFD23F'], [-0.02, -0.95, '#7FD0FF'], [0.2, -0.4, '#8FE36B'], [-0.22, -0.78, '#C59BFF']].map(([dx, dy, cor], j) => (
+          <rect key={j} x={hx + (dx as number) * r} y={hy + (dy as number) * r} width={r * 0.12} height={r * 0.12} rx={r * 0.02} fill={cor as string} transform={`rotate(${j * 40} ${hx + (dx as number) * r} ${hy + (dy as number) * r})`} />
+        ))}
+        {pose === 'tacaDupla' && (() => {
+          const dir = -lado, tx = hx + dir * r * 0.33, ty = hy - r * 0.92;
+          return (
+            <g stroke={TINTA} strokeWidth={r * 0.05} strokeLinejoin="round">
+              <path d={`M${hx} ${hy - r * 0.15} L${tx} ${ty + r * 0.58}`} strokeWidth={r * 0.06} />
+              <path d={`M${tx - r * 0.22} ${ty} L${tx + r * 0.22} ${ty} L${tx + r * 0.08} ${ty + r * 0.58} L${tx - r * 0.08} ${ty + r * 0.58} Z`} fill="#FFE08A" />
+              <path d={`M${tx - r * 0.18} ${ty + r * 0.16} H${tx + r * 0.18}`} stroke="#FFFFFF" strokeWidth={r * 0.045} />
+            </g>
+          );
+        })()}
+        {pose === 'fogos2' && (() => {
+          const tx = hx + lado * r * 0.12, ty = hy - r * 0.95;
+          return (
+            <g>
+              <path d={`M${hx} ${hy} L${tx} ${ty}`} stroke="#8A8F9E" strokeWidth={r * 0.06} strokeLinecap="round" />
+              {Array.from({ length: 8 }, (_, j) => {
+                const a = (j / 8) * Math.PI * 2;
+                return <path key={j} d={`M${tx + Math.cos(a) * r * 0.1} ${ty + Math.sin(a) * r * 0.1} L${tx + Math.cos(a) * r * 0.36} ${ty + Math.sin(a) * r * 0.36}`} stroke={j % 2 ? '#FFD23F' : '#FFF4C2'} strokeWidth={r * 0.045} strokeLinecap="round" />;
+              })}
+              <path d={brilho(tx, ty, r * 0.18)} fill="#FFFFFF" />
+            </g>
+          );
+        })()}
+        {pose === 'balao' && lado === 1 && (() => {
+          const cores = ['#FF5C8A', '#FFD23F', '#7FD0FF'];
+          return (
+            <g>
+              {[[-0.28, -1.35], [0.0, -1.62], [0.3, -1.33]].map(([dx, dy], j) => {
+                const bx = hx + dx * r, by = hy + dy * r;
+                return (
+                  <g key={j}>
+                    <path d={`M${hx} ${hy} Q${bx - r * 0.1} ${by + r * 0.5} ${bx} ${by + r * 0.42}`} stroke={TINTA} strokeWidth={r * 0.03} fill="none" />
+                    <ellipse cx={bx} cy={by} rx={r * 0.3} ry={r * 0.37} fill={cores[j]} stroke={TINTA} strokeWidth={r * 0.045} />
+                    <path d={`M${bx} ${by + r * 0.37} l${-r * 0.05} ${r * 0.08} h${r * 0.1} Z`} fill={TINTA} />
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })()}
+        {pose === 'megafone' && lado === 1 && [0.3, 0.6, 0.9].map((a, j) => (
+          <path key={j} d={`M${hx + r * 0.3} ${hy - r * 0.1} q${r * 0.2 * Math.cos(a)} ${-r * 0.2 * Math.sin(a)} ${r * 0.4 * Math.cos(a)} ${-r * 0.1}`} stroke={TINTA} strokeWidth={r * 0.05} fill="none" strokeLinecap="round" opacity={0.6} />
+        ))}
         {pose === 'susto' && [-0.5, 0, 0.5].map(a => (
           <path key={a} d={`M${hx + Math.sin(a) * r * 0.25} ${hy - Math.cos(a) * r * 0.25} l${Math.sin(a) * r * 0.16} ${-Math.cos(a) * r * 0.16}`} stroke={TINTA} strokeWidth={r * 0.06} strokeLinecap="round" />
         ))}
@@ -316,10 +405,6 @@ function Boneco({ p, x, y, r, pessoa, href, pose, camisa, chapeu, suor, anel = '
         : <text x={x} y={y + r * 0.22} textAnchor="middle" fontSize={r * 0.66} fontWeight={800} fill="#6A5A86" fontFamily={F_REDONDA}>{iniciais(pessoa.nome)}</text>}
       {pose !== 'relax' && <>{mao(be[1], -1, 0)}{mao(bd[1], 1, 1)}</>}
       {pose === 'coracao' && <path d={coracao(x, y - r * 1.25, r * 0.22)} fill="#FF5C8A" stroke={TINTA} strokeWidth={r * 0.04} />}
-      {pose === 'apontar' && (() => {
-        const [mx, my] = bd[1], hx = x + mx * r, hy = y + my * r;
-        return <path d={`M${hx} ${hy - r * 0.22} L${hx + r * 0.04} ${hy - r * 0.6}`} stroke={TINTA} strokeWidth={r * 0.2} strokeLinecap="round" />;
-      })()}
       {pose === 'brinde' && (() => {
         const [mx, my] = bd[1], hx = x + mx * r, hy = y + my * r;
         return (
@@ -1046,7 +1131,7 @@ export const VARIACOES: readonly Variacao[] = [
   { id: 'fofo-noite', modelo: 'fofo', nome: 'Fofinha · noite de lua cheia', poses: ['abracoE', 'abracoD'], fofo: {
     ceu: ['#0B1033', '#1B2A6B', '#3A4FA0', '#6F7FD1'], astro: 'lua-cheia', estrelas: 90,
     casco: ['#E2D3FF', '#9C7BEA'], telhado: '#B79CFF', destaque: '#FF7BB0', camisas: ['#FF7BB0', '#4FD1C5'], rotulo: '#6B4FD8', rodape: '#DDE3FF' } },
-  { id: 'fofo-dia', modelo: 'fofo', nome: 'Fofinha · dia de sol', poses: ['vitoria', 'joinha'], fofo: {
+  { id: 'fofo-dia', modelo: 'fofo', nome: 'Fofinha · dia de sol', poses: ['vitoria', 'aceno2'], fofo: {
     ceu: ['#4AAEF5', '#86CDFF', '#C6EBFF', '#FFF4D2'], astro: 'sol', estrelas: 0,
     casco: ['#C2F5DE', '#4FC99A'], telhado: '#7FE0B5', destaque: '#FF7A59', camisas: ['#FF7A59', '#5B6CFF'], rotulo: '#2C9C6E', rodape: '#FFFFFF' } },
   { id: 'fofo-aurora', modelo: 'fofo', nome: 'Fofinha · aurora', poses: ['faisca', 'coracao'], fofo: {
@@ -1060,7 +1145,7 @@ export const VARIACOES: readonly Variacao[] = [
   { id: 'estreia-noir', modelo: 'estreia', nome: 'Estreia · preto e rosé', poses: ['tchau', 'tchau'], estreia: {
     fundo: ['#2E2A2E', '#141216', '#060507'], ouro: ['#FFE6DD', '#E8A99A', '#A8665A'], linha: '#E8A99A', retrato: '#0E0C0E', semFoto: '#2A2226' } },
 
-  { id: 'gibi-azul', modelo: 'gibi', nome: 'Gibi · azul', poses: ['pensando', 'apontar'], gibi: {
+  { id: 'gibi-azul', modelo: 'gibi', nome: 'Gibi · azul', poses: ['pensando', 'relax'], gibi: {
     fundo: '#5BC0FF', raios: '#2E9BEA', reticula: '#1C6FB8', telhado: '#FF8A3D', casco: '#FFD23F', explosao: '#FF5C5C', camisas: ['#FF6FB5', '#2FBF71'] } },
   { id: 'gibi-rosa', modelo: 'gibi', nome: 'Gibi · rosa choque', poses: ['susto', 'danca'], gibi: {
     fundo: '#FF8CC0', raios: '#FF5AA2', reticula: '#C2185B', telhado: '#2FB5B0', casco: '#FFD23F', explosao: '#3F6FE0', camisas: ['#FFD23F', '#3F6FE0'] } },
@@ -1189,20 +1274,23 @@ export const FUNDOS: Record<Modelo, readonly Fundo[]> = {
 type Par = readonly [Pose, Pose];
 /** Os pares de poses que combinam com cada modelo (o gibi: um apavorado à esquerda, do lado do grito). */
 export const POSES_DO_MODELO: Record<Modelo, readonly Par[]> = {
-  fofo: [['coracao', 'tchau'], ['abracoE', 'abracoD'], ['vitoria', 'joinha'], ['faisca', 'coracao'], ['tchau', 'vitoria'], ['joinha', 'coracao'],
-    ['selfie', 'tchau'], ['brinde', 'brinde'], ['danca', 'vitoria'], ['coracao', 'coracao'], ['tchau', 'tchau'], ['apontar', 'joinha']],
+  fofo: [['coracao', 'tchau'], ['abracoE', 'abracoD'], ['vitoria', 'aceno2'], ['faisca', 'coracao'], ['tchau', 'vitoria'], ['estrelas', 'coracao'],
+    ['selfie', 'tchau'], ['brinde', 'brinde'], ['danca', 'vitoria'], ['coracao', 'coracao'], ['tchau', 'tchau'], ['confete', 'confete'],
+    ['balao', 'tchau'], ['tacaDupla', 'tacaDupla'], ['aceno2', 'aceno2'], ['megafone', 'vitoria']],
   estreia: [['tchau', 'tchau']],
-  gibi: [['susto', 'relax'], ['susto', 'cruzado'], ['susto', 'joinha'], ['susto', 'pensando'], ['susto', 'apontar'], ['susto', 'brinde'],
-    ['susto', 'tchau'], ['pensando', 'apontar'], ['susto', 'danca'], ['susto', 'susto']],
+  gibi: [['susto', 'relax'], ['susto', 'cruzado'], ['susto', 'tchau'], ['susto', 'pensando'], ['susto', 'brinde'], ['susto', 'danca'],
+    ['susto', 'vitoria'], ['pensando', 'relax'], ['susto', 'selfie'], ['susto', 'susto'], ['susto', 'tacaDupla'], ['susto', 'aceno2']],
   festa: [['selfie', 'vitoria'], ['danca', 'faisca'], ['brinde', 'brinde'], ['abracoE', 'abracoD'], ['vitoria', 'brinde'], ['faisca', 'danca'],
-    ['selfie', 'coracao'], ['tchau', 'brinde'], ['danca', 'danca'], ['vitoria', 'vitoria']],
-  // a tirinha usa três pares seguidos de 3 em 3 (10 pares: os três sempre diferentes)
+    ['selfie', 'coracao'], ['tchau', 'brinde'], ['danca', 'danca'], ['vitoria', 'vitoria'], ['confete', 'confete'], ['tacaDupla', 'tacaDupla'],
+    ['fogos2', 'fogos2'], ['estrelas', 'estrelas'], ['aceno2', 'confete'], ['balao', 'brinde'], ['megafone', 'danca']],
+  // a tirinha usa três pares seguidos de 3 em 3 (os três sempre diferentes)
   tirinha: [['tchau', 'tchau'], ['coracao', 'coracao'], ['susto', 'susto'], ['vitoria', 'vitoria'], ['abracoE', 'abracoD'],
-    ['selfie', 'joinha'], ['pensando', 'apontar'], ['danca', 'danca'], ['brinde', 'brinde'], ['joinha', 'joinha']],
-  jornal: [['tchau', 'vitoria'], ['joinha', 'joinha'], ['abracoE', 'abracoD'], ['apontar', 'susto'], ['vitoria', 'vitoria'],
-    ['coracao', 'tchau'], ['cruzado', 'pensando'], ['brinde', 'brinde']],
-  postal: [['tchau', 'tchau'], ['coracao', 'tchau'], ['abracoE', 'abracoD'], ['vitoria', 'joinha'], ['selfie', 'vitoria'],
-    ['tchau', 'coracao'], ['faisca', 'danca'], ['joinha', 'tchau']],
+    ['selfie', 'aceno2'], ['confete', 'confete'], ['danca', 'danca'], ['brinde', 'brinde'], ['estrelas', 'estrelas'],
+    ['tacaDupla', 'tacaDupla'], ['aceno2', 'aceno2']],
+  jornal: [['tchau', 'vitoria'], ['aceno2', 'aceno2'], ['abracoE', 'abracoD'], ['confete', 'susto'], ['vitoria', 'vitoria'],
+    ['coracao', 'tchau'], ['cruzado', 'pensando'], ['brinde', 'brinde'], ['estrelas', 'estrelas'], ['megafone', 'vitoria']],
+  postal: [['tchau', 'tchau'], ['coracao', 'tchau'], ['abracoE', 'abracoD'], ['vitoria', 'aceno2'], ['selfie', 'vitoria'],
+    ['tchau', 'coracao'], ['faisca', 'danca'], ['balao', 'tchau'], ['tacaDupla', 'tacaDupla'], ['confete', 'confete']],
 };
 
 /** Um número de 32 bits embaralhado (o finalizador do murmur3): um «canal» por parte da foto. */
