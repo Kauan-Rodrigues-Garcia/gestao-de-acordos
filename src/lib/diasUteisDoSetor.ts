@@ -135,3 +135,48 @@ export function diasDoSetorNoIntervalo(
   return listarDiasUteis(ano, m, [...feriadosDoSetor])
     .filter(d => (!desde || d >= desde) && (!ate || d <= ate));
 }
+
+/**
+ * Férias do setor (02/12/2026, ticket 21).
+ *
+ * Em dezembro os setores param antes do fim do mês (Marília trabalha até
+ * 18/12). Não há tabela nova: os dias de férias entram na exceção do setor
+ * como feriados dele, e toda régua que já lia `feriados` conta certo.
+ *
+ * O que esta função faz é LER a exceção de volta como férias, para a tela
+ * dizer «trabalha até 18/12» em vez de listar oito feriados: é o bloco de dias
+ * de segunda a sexta no fim do mês em que o setor não trabalha, desde que
+ * pelo menos um deles não seja feriado de todo mundo (um 31/12 da geral
+ * sozinho não é férias de ninguém).
+ */
+export interface FeriasDoSetor {
+  /** Último dia de segunda a sexta em que o setor trabalha. `null` = não trabalha no mês. */
+  trabalhaAte: string | null;
+  /** Primeiro dia de folga do bloco do fim do mês. */
+  feriasDesde: string;
+  /** Quantos dias de segunda a sexta ficam de fora no bloco. */
+  dias: number;
+}
+
+export function feriasDoSetor(
+  ano: number, mes: number, feriadosDoSetor: readonly string[], feriadosGerais: readonly string[],
+): FeriasDoSetor | null {
+  const semana = listarDiasUteis(ano, mes);
+  const folga = new Set(feriadosDoSetor);
+  const gerais = new Set(feriadosGerais);
+  let i = semana.length;
+  while (i > 0 && folga.has(semana[i - 1])) i--;
+  const bloco = semana.slice(i);
+  if (bloco.length === 0 || bloco.every(d => gerais.has(d))) return null;
+  return { trabalhaAte: i > 0 ? semana[i - 1] : null, feriasDesde: bloco[0], dias: bloco.length };
+}
+
+/**
+ * Os feriados de um setor a partir dos dias em que ele TRABALHA: todo dia de
+ * segunda a sexta do mês fora da lista. É a gravação do diálogo de férias.
+ */
+export function feriadosPelosDiasTrabalhados(mes: string, trabalha: readonly string[]): string[] {
+  const [ano, m] = mes.split('-').map(Number);
+  const dias = new Set(trabalha);
+  return listarDiasUteis(ano, m).filter(d => !dias.has(d));
+}

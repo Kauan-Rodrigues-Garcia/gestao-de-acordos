@@ -18,9 +18,15 @@
  * marcar «contar o dia de hoje» já grava a exceção do setor, e voltar a ficar
  * igual à geral apaga a exceção sozinho. Os feriados aparecem, mas só a gestão
  * os muda («até segunda ordem») — inclusive os de uma exceção que ela criou.
+ *
+ * Férias (02/12/2026, ticket 21): o botão «Férias» abre `DialogFeriasDoSetor`
+ * para quem pode editar os dias úteis — inclusive o líder no automático, que
+ * não mexe em feriado solto. Ali se escolhe o último dia de trabalho (ou clica
+ * dia a dia), e a gestão replica o calendário para outros setores. Grava como
+ * exceção do setor; o cartão lê de volta «trabalha até…» (`feriasDoSetor`).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Loader2, Plus, Undo2, X } from 'lucide-react';
+import { CalendarDays, Loader2, Palmtree, Plus, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,7 +34,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { diasUteisDecorridos, diasUteisDoMes } from '@/lib/diasUteis';
-import type { DiasUteisSetor } from '@/lib/diasUteisDoSetor';
+import {
+  feriadosPelosDiasTrabalhados, feriasDoSetor,
+  type DiasUteisPorSetor, type DiasUteisSetor,
+} from '@/lib/diasUteisDoSetor';
+import { DialogFeriasDoSetor, type SetorParaFerias } from './DialogFeriasDoSetor';
 import { getTodayISO } from '@/lib/index';
 import { cn } from '@/lib/utils';
 import {
@@ -64,6 +74,12 @@ interface Props {
   impedir: (acao?: string) => boolean;
   /** Mexer já vira exceção do setor; igual à geral, a exceção some. Ver o topo. */
   automatico?: boolean;
+  /** Só para a gestão: setores que podem receber o mesmo calendário de férias. */
+  outrosSetores?: readonly SetorParaFerias[];
+  /** A cidade deste setor, para o atalho «todos de <cidade>». */
+  cidadeDoSetor?: string | null;
+  /** As exceções gravadas de todos os setores (para manter o «contar hoje» de cada um). */
+  excecoes?: DiasUteisPorSetor;
   className?: string;
 }
 
@@ -72,7 +88,8 @@ const chave = (r: Regua) => `${r.contarDiaAtual}|${[...r.feriados].sort().join('
 
 export function CardDiasUteisSetor({
   empresaId, perfilId, setorId, setorNome, mes, ano, geral, excecao, onExcecao,
-  podeEditar, podeExcluir, impedir, automatico = false, className,
+  podeEditar, podeExcluir, impedir, automatico = false,
+  outrosSetores, cidadeDoSetor, excecoes, className,
 }: Props) {
   const podeMexerFeriados = podeEditar && !automatico;
   const copiaDaGeral = (): Regua => ({ feriados: [...geral.feriados].sort(), contarDiaAtual: geral.contarDiaAtual });
@@ -84,6 +101,7 @@ export function CardDiasUteisSetor({
   const [rascunho, setRascunho] = useState<Regua | null>(inicial ?? (automatico ? copiaDaGeral() : null));
   const [feriadoNovo, setFeriadoNovo] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [feriasAberto, setFeriasAberto] = useState(false);
 
   const hojeISO = getTodayISO();
   const hoje = new Date();
@@ -111,6 +129,35 @@ export function CardDiasUteisSetor({
   const alterado = !!rascunho && !!base && chave(rascunho) !== chave(base);
   const igualAGeral = !!rascunho && chave(rascunho) === chave(geral);
   const proprio = automatico ? !!original : !!rascunho;
+  const ferias = rascunho ? feriasDoSetor(ano, mes, rascunho.feriados, geral.feriados) : null;
+  const mesISO = `${ano}-${String(mes).padStart(2, '0')}`;
+
+  /** Grava as férias: este setor e, se a gestão marcou, os outros com o mesmo calendário. */
+  async function salvarFerias(trabalha: string[], tambemPara: string[]): Promise<boolean> {
+    if (impedir('alterar os dias úteis do setor neste mês')) return false;
+    const feriadosNovos = feriadosPelosDiasTrabalhados(mesISO, trabalha);
+    const regua: Regua = { feriados: feriadosNovos, contarDiaAtual: vale.contarDiaAtual };
+    if (!(await gravar(regua))) return false;
+    setRascunho(regua);
+    const falhas: string[] = [];
+    for (const id of tambemPara) {
+      const contarHoje = excecoes?.[id]?.contar_dia_atual ?? geral.contarDiaAtual;
+      const { error } = await upsertDiasUteisSetor({
+        empresaId, setorId: id, mes, ano,
+        feriados: feriadosNovos, contarDiaAtual: contarHoje, atualizadoPor: perfilId,
+      });
+      if (error) falhas.push(outrosSetores?.find(s => s.id === id)?.nome ?? id);
+      else onExcecao(id, { feriados: feriadosNovos, contar_dia_atual: contarHoje });
+    }
+    if (falhas.length) {
+      toast.error('Alguns setores não foram salvos', { description: falhas.join(', ') });
+    } else {
+      toast.success(tambemPara.length
+        ? `Férias salvas em ${tambemPara.length + 1} setores`
+        : 'Férias do setor salvas');
+    }
+    return true;
+  }
 
   async function gravar(regua: Regua): Promise<boolean> {
     const { error } = await upsertDiasUteisSetor({
@@ -214,6 +261,39 @@ export function CardDiasUteisSetor({
             </p>
           </div>
         </div>
+
+        {ferias && (
+          <p className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-[11px] leading-tight">
+            <Palmtree className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>
+              <span className="font-medium text-foreground">
+                {ferias.trabalhaAte ? `Trabalha até ${dataBR(ferias.trabalhaAte)}` : 'Não trabalha neste mês'}
+              </span>
+              <span className="block text-muted-foreground">
+                Férias a partir de {dataBR(ferias.feriasDesde)} ({ferias.dias} {ferias.dias === 1 ? 'dia útil' : 'dias úteis'} fora).
+              </span>
+            </span>
+          </p>
+        )}
+
+        {podeEditar && (
+          <Button size="sm" variant="outline" className="gap-1.5" disabled={ocupado}
+            onClick={() => { if (!impedir('alterar os dias úteis do setor neste mês')) setFeriasAberto(true); }}>
+            <Palmtree className="h-3.5 w-3.5" /> Férias / dias de trabalho
+          </Button>
+        )}
+
+        <DialogFeriasDoSetor
+          aberto={feriasAberto}
+          setorNome={setorNome}
+          mes={mesISO}
+          feriadosGerais={geral.feriados}
+          feriadosDoSetor={vale.feriados}
+          outrosSetores={outrosSetores}
+          cidadeDoSetor={cidadeDoSetor}
+          onSalvar={salvarFerias}
+          onFechar={() => setFeriasAberto(false)}
+        />
 
         {!rascunho ? (
           podeEditar && (

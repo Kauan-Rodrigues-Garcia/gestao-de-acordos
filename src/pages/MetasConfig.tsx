@@ -137,7 +137,14 @@ interface Meta {
   mes: number;
   ano: number;
 }
-interface Setor  { id: string; nome: string; ativo?: boolean | null; tipo?: string | null; regra?: string | null; }
+// `string` de propósito: o embed da cidade, escrito literal, estoura a inferência de tipos do supabase-js.
+const COLUNAS_SETOR_COM_CIDADE: string = `${COLUNAS_SETOR_DO_FILTRO}, regra, cidade:rh_celulas!setores_cidade_fkey(nome)`;
+
+interface Setor  {
+  id: string; nome: string; ativo?: boolean | null; tipo?: string | null; regra?: string | null;
+  /** A cidade (rh_celulas), para o «aplicar a todos de <cidade>» das férias. */
+  cidade?: { nome: string | null } | null;
+}
 interface Equipe {
   id: string; nome: string; setor_id: string;
   treinamento: boolean | null; treinamento_inicio: string | null;
@@ -882,7 +889,7 @@ export default function MetasConfig() {
     if (!empresa?.id) return;
     setLoadingSetores(true);
     try {
-      const { data, error } = await supabase.from("setores").select(`${COLUNAS_SETOR_DO_FILTRO}, regra`)
+      const { data, error } = await supabase.from("setores").select(COLUNAS_SETOR_COM_CIDADE)
         .eq("empresa_id", empresa.id).order("nome");
       if (error) throw error;
       const validos: Setor[] = ((data ?? []) as unknown as Setor[]).filter((s): s is Setor => typeof s?.id === "string" && s.id.length > 0);
@@ -1499,6 +1506,16 @@ export default function MetasConfig() {
   }, [configAlterada, salvarConfigMes]);
 
   const setorNome = setores.find(s => s.id === setorSelecionado)?.nome ?? "";
+  const cidadeDoSetorEmTela = setores.find(s => s.id === setorSelecionado)?.cidade?.nome ?? null;
+  // Férias para vários setores de uma vez: só a gestão (02/12/2026, ticket 21).
+  const outrosSetoresParaFerias = useMemo(
+    () => ehGestao
+      ? setoresDosFiltros(setores)
+        .filter(s => s.id !== setorSelecionado && s.ativo !== false)
+        .map(s => ({ id: s.id, nome: s.nome, cidade: s.cidade?.nome ?? null }))
+      : [],
+    [ehGestao, setores, setorSelecionado],
+  );
   const divisoesDoSetorAtual = useMemo(
     () => divisoesDoSetor(todasDivisoes, setorSelecionado),
     [todasDivisoes, setorSelecionado],
@@ -1525,6 +1542,9 @@ export default function MetasConfig() {
       podeExcluir={podeExcluirDiasUteis && !fechamento.bloqueado}
       impedir={fechamento.impedir}
       automatico={automatico}
+      outrosSetores={outrosSetoresParaFerias}
+      cidadeDoSetor={cidadeDoSetorEmTela}
+      excecoes={diasPorSetor}
     />
   );
 
