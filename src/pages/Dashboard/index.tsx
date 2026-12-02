@@ -19,6 +19,7 @@ import { useLideroEquipe } from '@/hooks/useLideroEquipe';
 import { FiltroEscopo } from './FiltroEscopo';
 import { useDivisoes } from '@/hooks/useDivisoes';
 import { divisoesDoSetor } from '@/services/setores/divisoes';
+import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
 import { type VisaoFiltro, saudacao } from './helpers';
 
 export default function Dashboard() {
@@ -266,15 +267,27 @@ export default function Dashboard() {
    */
   const { divisoes: todasDivisoes } = useDivisoes();
   const setorDaDivisao = niveis.includes('todos_setores') ? setorFiltroAtivo : lugar.setorId;
+  /*
+   * Divisão travada (02/12/2026): operador, elite e líder de setor com divisão
+   * só veem a própria — «Meu setor» passa a ser a divisão, a linha de divisões
+   * some e as equipes são só as dela. A gerência para cima escolhe, como antes.
+   */
+  const { travada: divisaoTravada } = useDivisaoTravada();
+  const divisaoDoPainel = divisaoTravada && setorDaDivisao === divisaoTravada.setorId
+    ? divisaoTravada : null;
   const divisoesEmFoco = useMemo(
-    () => divisoesDoSetor(todasDivisoes, setorDaDivisao),
-    [todasDivisoes, setorDaDivisao],
+    () => (divisaoDoPainel ? [] : divisoesDoSetor(todasDivisoes, setorDaDivisao)),
+    [todasDivisoes, setorDaDivisao, divisaoDoPainel],
+  );
+  const equipesDoFiltro = useMemo(
+    () => (divisaoDoPainel ? equipesDoSetor.filter(e => divisaoDoPainel.equipes.has(e.id)) : equipesDoSetor),
+    [equipesDoSetor, divisaoDoPainel],
   );
   const [divisaoFiltro, setDivisaoFiltro] = useState<string | null>(null);
   useEffect(() => { setDivisaoFiltro(null); }, [setorDaDivisao]);
-  const divisaoFiltroAtivo = !soOsMeus && visaoFiltro === 'setor'
-    && divisaoFiltro && divisoesEmFoco.some(d => d.id === divisaoFiltro)
-    ? divisaoFiltro
+  const divisaoFiltroAtivo = soOsMeus || visaoFiltro !== 'setor' ? null
+    : divisaoDoPainel ? divisaoDoPainel.id
+    : divisaoFiltro && divisoesEmFoco.some(d => d.id === divisaoFiltro) ? divisaoFiltro
     : null;
 
   // Mês fechado: o Direto/Extra que valia NAQUELE mês (retrato) — o painel de indicadores separa por ele.
@@ -356,8 +369,9 @@ export default function Dashboard() {
               setores={setoresList}
               setorFiltro={setorFiltro}
               onSetor={setSetorFiltro}
-              equipes={equipesDoSetor}
+              equipes={equipesDoFiltro}
               podeTodasEquipes={podeTodasEquipes}
+              nomeDivisaoTravada={divisaoDoPainel?.nome ?? null}
               visao={visaoFiltro}
               onVisao={setVisaoFiltro}
               setorDoPerfil={lugar.setorId}

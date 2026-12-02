@@ -19,6 +19,8 @@ vi.mock('@/services/plantaoElite/plantaoElite', async (original) => ({
 }));
 vi.mock('@/lib/copiarImagem', () => ({ copiarImagemDoElemento }));
 vi.mock('@/lib/sinais', () => ({ assinarSinal: () => () => undefined }));
+// Sem divisão travada (02/12/2026): a tela como sempre foi.
+vi.mock('@/hooks/useDivisaoTravada', () => ({ useDivisaoTravada: () => ({ travada: null, pendente: false }) }));
 vi.mock('@/lib/index', async (original) => ({
   ...(await original<typeof import('@/lib/index')>()),
   getTodayISO: () => '2026-09-18',

@@ -127,6 +127,7 @@ function QuadroDoDia({ empresaId }: Props) {
   const {
     hoje, data, setData, resposta, quadro, carregando, erro, carregar,
     plantaoFixo, anterior, seguinte, diaDeEntrada, foraDoPlantao, nomeArquivo,
+    semTotalDoSetor, nomeDaDivisao,
   } = usePlantaoElite(empresaId);
   const [copiando, setCopiando] = useState(false);
   const folhaRef = useRef<HTMLDivElement>(null);
@@ -205,15 +206,22 @@ function QuadroDoDia({ empresaId }: Props) {
 
       {quadro && resposta && quadro.membros.length === 0 && (
         <div className="p-6 rounded-xl border border-dashed border-border text-sm text-muted-foreground text-center">
-          Nenhuma dupla cadastrada para o plantão {ROTULO_PLANTAO[resposta.plantao].toLowerCase()}.
-          O cadastro fica na tabela <code>elite_plantao</code>.
+          {nomeDaDivisao ? (
+            <>Ninguém da dupla do plantão {ROTULO_PLANTAO[resposta.plantao].toLowerCase()} é da {nomeDaDivisao}.</>
+          ) : (
+            <>
+              Nenhuma dupla cadastrada para o plantão {ROTULO_PLANTAO[resposta.plantao].toLowerCase()}.
+              O cadastro fica na tabela <code>elite_plantao</code>.
+            </>
+          )}
         </div>
       )}
 
       {/* ── A folha: o que aparece aqui é o que vai na imagem ─────────────── */}
       {quadro && resposta && quadro.membros.length > 0 && (
         <FolhaPlantaoElite folhaRef={folhaRef} resposta={resposta} quadro={quadro} data={data}
-          foraDoPlantao={foraDoPlantao} carregando={carregando} />
+          foraDoPlantao={foraDoPlantao} carregando={carregando}
+          semTotalDoSetor={semTotalDoSetor} nomeDaDivisao={nomeDaDivisao} />
       )}
     </div>
   );
@@ -227,7 +235,12 @@ function QuadroDoDia({ empresaId }: Props) {
  */
 export function FolhaPlantaoElite({
   resposta, quadro, data, foraDoPlantao, carregando = false, larguraFixa = false, folhaRef,
+  semTotalDoSetor = false, nomeDaDivisao = null,
 }: {
+  /** Divisão travada: o total do dia é do setor inteiro e não aparece. */
+  semTotalDoSetor?: boolean;
+  /** Divisão travada: o nome dela no cabeçalho («Receptivo · 0800»). */
+  nomeDaDivisao?: string | null;
   resposta: RespostaPlantaoElite;
   quadro: QuadroElite;
   data: string;
@@ -254,7 +267,7 @@ export function FolhaPlantaoElite({
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em]" style={{ color: cor('primario') }}>
-              Plantão Elite · {resposta.setor?.nome ?? 'Receptivo'}
+              Plantão Elite · {resposta.setor?.nome ?? 'Receptivo'}{nomeDaDivisao ? ` · ${nomeDaDivisao}` : ''}
             </div>
             <div className="mt-1 text-xl font-bold leading-tight">
               Plantão {ROTULO_PLANTAO[resposta.plantao]} — {quadro.membros.map(m => primeiroNome(m.nome)).join(' & ')}
@@ -317,6 +330,7 @@ export function FolhaPlantaoElite({
               </div>
             </div>
           ))}
+          {!semTotalDoSetor && (
           <div className="rounded-xl px-3 py-2.5" style={{ background: cor('realce'), border: `1px solid ${cor('primarioClaro')}` }}>
             <div className="text-xs font-semibold truncate" style={{ color: cor('primarioEscuro') }}>
               Total do {resposta.setor?.nome ?? 'Receptivo'} no dia
@@ -328,6 +342,7 @@ export function FolhaPlantaoElite({
               {resposta.setor ? `${resposta.setor.qtd} pagamento${resposta.setor.qtd === 1 ? '' : 's'}` : 'sem setor'}
             </div>
           </div>
+          )}
         </div>
     
         {/* Rodapé */}

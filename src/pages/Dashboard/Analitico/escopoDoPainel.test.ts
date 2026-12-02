@@ -264,3 +264,21 @@ describe('marcação múltipla', () => {
     expect(r.setorIds).toEqual(['setorA']);
   });
 });
+
+describe('divisão travada (02/12/2026)', () => {
+  it('sem escolha, mostra as equipes da divisão — nunca o setor inteiro', () => {
+    const e = escopo({ equipesPermitidas: new Set(['eqA1']) });
+    expect(e.equipeIds).toEqual(['eqA1']);
+    expect(e.equipesDisponiveis.map(x => x.id)).toEqual(['eqA1']);
+    expect(e.temFiltroAtivo).toBe(false);
+  });
+
+  it('equipe de fora da divisão não entra nem marcada', () => {
+    const e = escopo({ equipesPermitidas: new Set(['eqA1']), equipesEscolhidas: ['eqA2'] });
+    expect(e.equipeIds).toEqual(['eqA1']);
+  });
+
+  it('sem trava, nada muda: lista vazia é o setor', () => {
+    expect(escopo().equipeIds).toEqual([]);
+  });
+});

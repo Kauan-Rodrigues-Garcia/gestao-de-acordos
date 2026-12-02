@@ -111,6 +111,11 @@ interface Props {
   divisoes?: readonly DivisaoResumo[];
   /** Divisão escolhida. `null` = o setor inteiro. */
   divisao?: string | null;
+  /**
+   * Divisão travada de quem olha (02/12/2026): o degrau «Meu setor» vira o
+   * nome da divisão, porque é ela — e não o setor — que a pessoa enxerga.
+   */
+  nomeDivisaoTravada?: string | null;
   onDivisao?: (id: string | null) => void;
   /**
    * Os controles do painel — mês e, na regra Cofen, H.O./Bruto — à direita
@@ -137,7 +142,7 @@ const TopoNevado = lazy(() => comNovaTentativa(() => import('@/components/Natal/
 export function FiltroEscopo({
   niveis, setores, setorFiltro, onSetor, equipes, podeTodasEquipes,
   visao, onVisao, setorDoPerfil, equipeDoPerfil, controles,
-  divisoes = SEM_DIVISOES, divisao = null, onDivisao,
+  divisoes = SEM_DIVISOES, divisao = null, onDivisao, nomeDivisaoTravada = null,
 }: Props) {
   const natal = useTemaNatal();
   const podeEscolherSetor = niveis.includes('todos_setores');
@@ -207,8 +212,10 @@ export function FiltroEscopo({
     },
     meuSetorDisponivel && {
       key: 'setor' as const,
-      rotulo: podeEscolherSetor && !setorDoPerfil ? 'Setores' : 'Meu setor',
-      titulo: podeEscolherSetor && !setorDoPerfil
+      rotulo: nomeDivisaoTravada ? `Divisão ${nomeDivisaoTravada}`
+        : podeEscolherSetor && !setorDoPerfil ? 'Setores' : 'Meu setor',
+      titulo: nomeDivisaoTravada ? `Ver os números consolidados da divisão ${nomeDivisaoTravada}`
+        : podeEscolherSetor && !setorDoPerfil
         ? 'Ver os números por setor — escolha o setor na linha abaixo'
         : 'Ver os números consolidados do seu setor',
       Icone: Building2,

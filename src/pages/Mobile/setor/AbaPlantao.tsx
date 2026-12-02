@@ -117,7 +117,8 @@ export function AbaPlantao({ empresaId, rodape }: { empresaId: string; rodape: R
         <>
           <div className="s-plantao-folha">
             <FolhaPlantaoElite resposta={resposta!} quadro={quadro!} data={data}
-              foraDoPlantao={foraDoPlantao} carregando={p.carregando} />
+              foraDoPlantao={foraDoPlantao} carregando={p.carregando}
+              semTotalDoSetor={p.semTotalDoSetor} nomeDaDivisao={p.nomeDaDivisao} />
           </div>
 
           {compartilhavel && (
@@ -133,7 +134,8 @@ export function AbaPlantao({ empresaId, rodape }: { empresaId: string; rodape: R
           {/* A cópia que vira imagem: largura fixa, fora da tela. */}
           <div className="s-plantao-copia" aria-hidden="true">
             <FolhaPlantaoElite folhaRef={copiaRef} resposta={resposta!} quadro={quadro!} data={data}
-              foraDoPlantao={foraDoPlantao} larguraFixa />
+              foraDoPlantao={foraDoPlantao} larguraFixa
+              semTotalDoSetor={p.semTotalDoSetor} nomeDaDivisao={p.nomeDaDivisao} />
           </div>
         </>
       )}

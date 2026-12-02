@@ -13,11 +13,13 @@ import {
   outroDiaDePlantao, plantaoDoDia, primeiroNome, ultimoDiaDoPlantao,
   type RespostaPlantaoElite,
 } from '@/services/plantaoElite/plantaoElite';
+import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
+import { estaNaDivisao } from '@/services/setores/divisaoTravada';
 
 export function usePlantaoElite(empresaId: string) {
   const hoje = getTodayISO();
   const [data, setData] = useState(hoje);
-  const [resposta, setResposta] = useState<RespostaPlantaoElite | null>(null);
+  const [respostaDoBanco, setResposta] = useState<RespostaPlantaoElite | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   /** A última busca pedida: resposta de busca antiga não sobrescreve a nova. */
@@ -61,6 +63,26 @@ export function usePlantaoElite(empresaId: string) {
       { minimoSoUpdateMs: 5 * 60_000 });
   }, [empresaId, carregar]);
 
+  /*
+   * Divisão travada (02/12/2026): quem é da 0800 vê só quem da dupla é da
+   * 0800, e o mesmo no A Vencer. O total do setor no dia é o Receptivo
+   * inteiro — por isso some para quem está travado (`semTotalDoSetor`).
+   */
+  const { travada: divisao } = useDivisaoTravada();
+  const divisaoDoPlantao = divisao && respostaDoBanco?.setor?.id === divisao.setorId ? divisao : null;
+  const resposta = useMemo<RespostaPlantaoElite | null>(() => {
+    if (!respostaDoBanco || !divisaoDoPlantao) return respostaDoBanco;
+    const membros = respostaDoBanco.membros.filter(m => estaNaDivisao(divisaoDoPlantao, m.id, m.usuario));
+    const ids = new Set(membros.map(m => m.id));
+    return {
+      ...respostaDoBanco,
+      membros,
+      chegadas: respostaDoBanco.chegadas.filter(c => ids.has(c.operador_id)),
+    };
+  }, [respostaDoBanco, divisaoDoPlantao]);
+  const semTotalDoSetor = !!divisaoDoPlantao;
+  const nomeDaDivisao = divisaoDoPlantao?.nome ?? null;
+
   const quadro = useMemo(() => (resposta
     ? montarQuadroElite(resposta, faixasApuradas(data, hoje, horaAgoraSaoPaulo()))
     : null), [resposta, data, hoje]);
@@ -79,5 +101,6 @@ export function usePlantaoElite(empresaId: string) {
   return {
     hoje, data, setData, resposta, quadro, carregando, erro, carregar,
     plantaoFixo, anterior, seguinte, diaDeEntrada, foraDoPlantao, nomeArquivo,
+    semTotalDoSetor, nomeDaDivisao,
   };
 }

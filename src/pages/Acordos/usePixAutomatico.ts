@@ -89,6 +89,7 @@ import { reconciliarLista, reconciliarMapa } from '@/lib/dadosVivos';
 import { chaveDeCache, gravarInstantaneo, valorInstantaneo } from '@/lib/cacheInstantaneo';
 import { COLUNAS_SETOR_DO_FILTRO, setoresDosFiltros } from '@/lib/setoresDosFiltros';
 import { useEstadoLembrado } from '@/hooks/useEstadoLembrado';
+import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
 import { buscarConfigDoMes } from '@/services/fechamento/configDoMes';
 import {
   donosIguais, lerVinculosDeClone, mapasDeSetoresIguais, TODOS_SETORES,
@@ -201,9 +202,9 @@ export function usePixAutomatico() {
   );
   const guardado = valorInstantaneo<InstantaneoPix>(chaveDados);
 
-  const [itens, setItens]           = useState<PixAutoAcordo[]>(() => guardado?.itens ?? []);
+  const [itensDoSetor, setItens]    = useState<PixAutoAcordo[]>(() => guardado?.itens ?? []);
   const [configs, setConfigs]       = useState<Record<string, PixAutoConfig>>(() => guardado?.configs ?? {});
-  const [operadores, setOperadores] = useState<OperadorInfo[]>(() => guardado?.operadores ?? []);
+  const [operadoresDoSetor, setOperadores] = useState<OperadorInfo[]>(() => guardado?.operadores ?? []);
   /*
    * `setor_id` viaja junto, e é ele que faz o recorte por setor existir.
    *
@@ -211,7 +212,7 @@ export function usePixAutomatico() {
    * de todos os setores no painel de metas e no seletor de equipe — a lista
    * vinha da empresa inteira e não havia como estreitá-la depois.
    */
-  const [equipes, setEquipes]       = useState<EquipeComSetor[]>(() => guardado?.equipes ?? []);
+  const [equipesDoSetor, setEquipes] = useState<EquipeComSetor[]>(() => guardado?.equipes ?? []);
   const [setores, setSetores]       = useState<SetorDaAba[]>(() => guardado?.setores ?? []);
   /** Os setores que a barra oferece: sem setor de sistema, e sem inativo do
    *  mês corrente em diante — mês passado mantém quem existia nele. */
@@ -235,7 +236,36 @@ export function usePixAutomatico() {
    */
   const [donosDeNr, setDonosDeNr] = useState<Map<string, DonoDeNrPix[]>>(new Map());
   const nrsBloqueados = useMemo(() => new Set(donosDeNr.keys()), [donosDeNr]);
-  const [saldos, setSaldos]         = useState<PixAutoSaldo[]>(() => guardado?.saldos ?? []);
+  const [saldosDoSetor, setSaldos]  = useState<PixAutoSaldo[]>(() => guardado?.saldos ?? []);
+
+  /*
+   * Divisão travada (02/12/2026): operador, elite e líder de setor com divisão
+   * — o Receptivo «0800» / «A Vencer» — veem o Pix só da divisão deles. O
+   * recorte é feito AQUI, na fonte: registros, pessoas, equipes e saldos. Tudo
+   * o que sai deles (ranking, premiação, metas por equipe, tabela, comissão)
+   * segue sozinho. As outras equipes do mesmo setor somem; as de outros
+   * setores não são tocadas. A gerência para cima vê como antes.
+   */
+  const { travada: divisaoTravada } = useDivisaoTravada();
+  const divisaoDoPix = divisaoTravada && meuSetor === divisaoTravada.setorId ? divisaoTravada : null;
+  const itens = useMemo(
+    () => (divisaoDoPix ? itensDoSetor.filter(i => divisaoDoPix.pessoas.has(i.operador_id)) : itensDoSetor),
+    [itensDoSetor, divisaoDoPix],
+  );
+  const operadores = useMemo(
+    () => (divisaoDoPix ? operadoresDoSetor.filter(o => divisaoDoPix.pessoas.has(o.id)) : operadoresDoSetor),
+    [operadoresDoSetor, divisaoDoPix],
+  );
+  const equipes = useMemo(
+    () => (divisaoDoPix
+      ? equipesDoSetor.filter(e => e.setor_id !== divisaoDoPix.setorId || divisaoDoPix.equipes.has(e.id))
+      : equipesDoSetor),
+    [equipesDoSetor, divisaoDoPix],
+  );
+  const saldos = useMemo(
+    () => (divisaoDoPix ? saldosDoSetor.filter(x => divisaoDoPix.pessoas.has(x.operador_id)) : saldosDoSetor),
+    [saldosDoSetor, divisaoDoPix],
+  );
   const [pagamentosPremiacao, setPagamentosPremiacao] = useState<PixPremiacaoPagamento[]>(
     () => guardado?.pagamentos ?? [],
   );

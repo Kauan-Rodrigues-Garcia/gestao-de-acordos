@@ -53,6 +53,8 @@ import {
 import { ehMesAtual } from '@/lib/mesReferencia';
 import { buscarForaDoRanking } from '@/services/situacaoUsuario.service';
 import { posicaoNoRanking } from '@/services/analitico/posicaoNoRanking';
+import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
+import { estaNaDivisao } from '@/services/setores/divisaoTravada';
 import {
   janelaDoDetalhe, mesDoRecorte, type Recorte,
 } from '@/pages/Analitico/recorte';
@@ -118,8 +120,22 @@ export function AnaliticoOperador({
   useEffect(() => { onAbaMudou?.(abaOp); }, [abaOp, onAbaMudou]);
 
   // ── Ranking (carregado sob demanda ao abrir a aba / trocar de mês) ──────────
-  const [ranking, setRanking] = useState<ResumoOperadorAnalitico[]>([]);
-  const [loadingRanking, setLoadingRanking] = useState(false);
+  const [rankingDoSetor, setRanking] = useState<ResumoOperadorAnalitico[]>([]);
+  const [loadingRankingSetor, setLoadingRanking] = useState(false);
+
+  /*
+   * Setor com divisão (Receptivo «0800» / «A Vencer», 02/12/2026): o operador
+   * disputa só com quem é da divisão dele. O servidor entrega o setor; o
+   * recorte é aqui, e enquanto a divisão é lida a aba fica carregando.
+   */
+  const { travada: divisaoTravada, pendente: divisaoPendente } = useDivisaoTravada();
+  const ranking = useMemo(
+    () => (divisaoTravada
+      ? rankingDoSetor.filter(r => estaNaDivisao(divisaoTravada, r.operador_id, r.operador_usuario))
+      : rankingDoSetor),
+    [rankingDoSetor, divisaoTravada],
+  );
+  const loadingRanking = loadingRankingSetor || divisaoPendente;
 
   // Férias e líderes somem do ranking (recebimento deles segue nos totais).
   const [operadoresOcultos, setOperadoresOcultos] = useState<Set<string>>(new Set());
@@ -165,13 +181,13 @@ export function AnaliticoOperador({
    * custa nada e evita a viagem à outra aba só para responder "onde eu estou?".
    */
   useEffect(() => {
-    if (podeVerRanking && ranking.length === 0) void carregarRanking();
-  }, [podeVerRanking, ranking.length, carregarRanking]);
+    if (podeVerRanking && rankingDoSetor.length === 0) void carregarRanking();
+  }, [podeVerRanking, rankingDoSetor.length, carregarRanking]);
 
   const minhaPosicao = useMemo(() => {
-    if (!podeVerRanking || ranking.length === 0) return null;
+    if (!podeVerRanking || divisaoPendente || ranking.length === 0) return null;
     return posicaoNoRanking(ranking, operadoresOcultos, operadorId);
-  }, [podeVerRanking, ranking, operadoresOcultos, operadorId]);
+  }, [podeVerRanking, divisaoPendente, ranking, operadoresOcultos, operadorId]);
 
   /*
    * A lente recorta de verdade aqui também.

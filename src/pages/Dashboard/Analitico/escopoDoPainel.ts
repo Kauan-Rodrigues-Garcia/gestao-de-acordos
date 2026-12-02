@@ -74,6 +74,12 @@ export interface EntradaEscopoPainel {
   equipesEscolhidas: readonly string[];
   /** Equipes da empresa no mês, para validar a escolha e montar a lista. */
   equipes: readonly EquipeAnalitico[];
+  /**
+   * Divisão travada (02/12/2026): as equipes da divisão de quem olha. Com ela,
+   * o painel só oferece e só mostra essas equipes — «nenhuma marcada» passa a
+   * ser «todas as da divisão», e não o setor inteiro. Nulo = sem trava.
+   */
+  equipesPermitidas?: ReadonlySet<string> | null;
 }
 
 export interface EscopoPainel {
@@ -133,13 +139,19 @@ export function resolverEscopoPainel(e: EntradaEscopoPainel): EscopoPainel {
     : (setorDoPerfil ? [setorDoPerfil] : []);
 
   const noFoco = new Set(setorIds);
+  const permitidas = e.equipesPermitidas ?? null;
   const equipesDisponiveis = equipes.filter(
-    eq => noFoco.size === 0 || (eq.setor_id ? noFoco.has(eq.setor_id) : false),
+    eq => (noFoco.size === 0 || (eq.setor_id ? noFoco.has(eq.setor_id) : false))
+      && (!permitidas || permitidas.has(eq.id)),
   );
 
   // A equipe só sobrevive se estiver entre as disponíveis.
   const disponivel = new Set(equipesDisponiveis.map(eq => eq.id));
-  const equipeIds = limpar(e.equipesEscolhidas).filter(id => disponivel.has(id));
+  const escolhidas = limpar(e.equipesEscolhidas).filter(id => disponivel.has(id));
+  // Divisão travada sem escolha: todas as equipes da divisão — nunca o setor.
+  const equipeIds = permitidas && escolhidas.length === 0
+    ? equipesDisponiveis.map(eq => eq.id)
+    : escolhidas;
 
   return {
     setorIds,
@@ -150,6 +162,6 @@ export function resolverEscopoPainel(e: EntradaEscopoPainel): EscopoPainel {
     // O setor só conta como filtro para quem tinha a opção de não filtrar: para
     // um líder travado no setor dele, "limpar filtros" não deveria oferecer
     // remover o próprio escopo.
-    temFiltroAtivo: (podeFiltrarSetor && setorIds.length > 0) || equipeIds.length > 0,
+    temFiltroAtivo: (podeFiltrarSetor && setorIds.length > 0) || escolhidas.length > 0,
   };
 }

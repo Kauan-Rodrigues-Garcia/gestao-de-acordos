@@ -22,6 +22,8 @@ const { tenantRef } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/tenant-config', () => ({ useTenant: () => tenantRef.current }));
+// Sem divisão travada (02/12/2026): a tela como sempre foi.
+vi.mock('@/hooks/useDivisaoTravada', () => ({ useDivisaoTravada: () => ({ travada: null, pendente: false }) }));
 // O card de mudancas chama o banco ao montar; aqui nao ha banco.
 vi.mock('@/hooks/useMudancasImportacao', () => ({
   useMudancasImportacao: () => ({

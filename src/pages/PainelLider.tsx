@@ -66,6 +66,8 @@ import { FiltrosEscopo } from '@/pages/Dashboard/Analitico/FiltrosEscopo';
 import { resolverEscopoPainel } from '@/pages/Dashboard/Analitico/escopoDoPainel';
 import { useDivisoes } from '@/hooks/useDivisoes';
 import { divisoesDoSetor } from '@/services/setores/divisoes';
+import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
+import { rotuloDaDivisao } from '@/services/setores/divisaoTravada';
 import { escopoEfetivo, niveisLiberados } from '@/lib/permissoes-escopo';
 import { useSubAbaUso } from '@/providers/RastreioUsoProvider';
 import {
@@ -269,6 +271,14 @@ export default function PainelLider() {
     equipesExtrasPorOperador: Record<string, string[]>;
   } | null>(null);
 
+  /*
+   * Divisão travada (02/12/2026): líder e elite de setor com divisão — o
+   * Receptivo «0800» / «A Vencer» — só veem as equipes da divisão deles, em
+   * todas as abas. A gerência segue com o setor e o atalho de divisão.
+   */
+  const { travada: divisaoTravada } = useDivisaoTravada();
+  const divisaoDoPainel = divisaoTravada && setorNoMes === divisaoTravada.setorId ? divisaoTravada : null;
+
   const escopoAbas = useMemo(() => resolverEscopoPainel({
     cargo:           perfil?.perfil,
     temPermissao,
@@ -276,16 +286,19 @@ export default function PainelLider() {
     setoresEscolhidos: filtroSetores,
     equipesEscolhidas: filtroEquipes,
     equipes:           equipesInfo?.equipes ?? [],
-  }), [perfil?.perfil, setorNoMes, temPermissao, filtroSetores, filtroEquipes, equipesInfo?.equipes]);
+    equipesPermitidas: divisaoDoPainel?.equipes ?? null,
+  }), [perfil?.perfil, setorNoMes, temPermissao, filtroSetores, filtroEquipes, equipesInfo?.equipes,
+      divisaoDoPainel]);
 
   /** Setores em foco. Lista vazia = todos. É este valor que as abas recebem. */
   const setoresAbas = escopoAbas.setorIds;
 
   // Divisões do setor em foco (05/11/2026): só com UM setor no recorte.
   const { divisoes: todasDivisoes } = useDivisoes();
+  // Quem está travado na divisão não ganha o atalho: não há outra para escolher.
   const divisoesDoFiltro = useMemo(
-    () => divisoesDoSetor(todasDivisoes, setoresAbas.length === 1 ? setoresAbas[0] : null),
-    [todasDivisoes, setoresAbas],
+    () => (divisaoDoPainel ? [] : divisoesDoSetor(todasDivisoes, setoresAbas.length === 1 ? setoresAbas[0] : null)),
+    [todasDivisoes, setoresAbas, divisaoDoPainel],
   );
 
   /**
@@ -306,6 +319,8 @@ export default function PainelLider() {
       const vistos = new Set<string>();
       return [...operadores, ...liderancaAjuste]
         .filter(o => (vistos.has(o.id) ? false : (vistos.add(o.id), true)))
+        // Divisão travada: só lança para quem é da divisão.
+        .filter(o => !divisaoDoPainel || divisaoDoPainel.pessoas.has(o.id))
         .map(o => ({
           id: o.id,
           nome: o.nome ?? o.email ?? 'Sem nome',
@@ -314,7 +329,7 @@ export default function PainelLider() {
         }))
         .sort((a, b) => a.nome.localeCompare(b.nome));
     },
-    [operadores, liderancaAjuste, equipesInfo],
+    [operadores, liderancaAjuste, equipesInfo, divisaoDoPainel],
   );
   /*
    * Equipes e setores que o Ajuste de recebimento oferece (26/10/2026): os do
@@ -324,9 +339,10 @@ export default function PainelLider() {
   const equipesParaAjuste = useMemo(
     () => (equipesInfo?.equipes ?? [])
       .filter(e => !setoresAbas.length || (e.setor_id != null && setoresAbas.includes(e.setor_id)))
+      .filter(e => !divisaoDoPainel || divisaoDoPainel.equipes.has(e.id))
       .map(e => ({ id: e.id, nome: e.nome, setorId: e.setor_id }))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
-    [equipesInfo, setoresAbas],
+    [equipesInfo, setoresAbas, divisaoDoPainel],
   );
   const setoresParaAjuste = useMemo(
     () => setoresDoFiltro
@@ -335,12 +351,11 @@ export default function PainelLider() {
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
     [setoresDoFiltro, setoresAbas, escopoAbas.podeFiltrarSetor, setorNoMes],
   );
-  const nomeSetorTravado = useMemo(
-    () => (escopoAbas.podeFiltrarSetor || !escopoAbas.setorUnico
-      ? null
-      : setoresLista.find(s => s.id === escopoAbas.setorUnico)?.nome ?? null),
-    [escopoAbas.podeFiltrarSetor, escopoAbas.setorUnico, setoresLista],
-  );
+  const nomeSetorTravado = useMemo(() => {
+    if (escopoAbas.podeFiltrarSetor || !escopoAbas.setorUnico) return null;
+    const nome = setoresLista.find(s => s.id === escopoAbas.setorUnico)?.nome ?? null;
+    return divisaoDoPainel ? rotuloDaDivisao(divisaoDoPainel, nome) : nome;
+  }, [escopoAbas.podeFiltrarSetor, escopoAbas.setorUnico, setoresLista, divisaoDoPainel]);
 
   /**
    * O recorte em palavras, para o cabeçalho do gráfico.

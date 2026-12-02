@@ -27,6 +27,7 @@ import {
 } from '@/pages/Dashboard/Analitico/ModalTabularAnalitico';
 import { AbaDesafios } from './Desafios';
 import { AbaRankingQuitacao } from './RankingQuitacao';
+import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
 import { useSetoresDoRanking } from './RankingQuitacao/useSetoresDoRanking';
 import { useSetoresDoDesafio } from '@/hooks/useDesafios';
 import { useMesGlobal } from '@/providers/MesProvider';
@@ -119,6 +120,8 @@ export default function PaginaAnalitico() {
    * todos os setores escolhe no filtro; sem filtro, o primeiro habilitado.
    */
   const setoresDoRanking = useSetoresDoRanking(empresa?.id, temPermissao('analitico_sub_ranking_quitacao'));
+  // Divisão travada (02/12/2026): a etiqueta do setor diz também a divisão.
+  const { travada: divisaoTravada } = useDivisaoTravada();
   const setorDoRanking = veTodosSetores
     ? (filtroSetorId ?? setoresDoRanking.habilitados[0] ?? null)
     : (setorProprio && setoresDoRanking.habilitados.includes(setorProprio) ? setorProprio : null);
@@ -536,6 +539,7 @@ export default function PaginaAnalitico() {
             <span className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
               <Building2 className="h-3.5 w-3.5" />
               {setores.find(s => s.id === setorProprio)?.nome ?? 'Meu setor'}
+              {divisaoTravada && divisaoTravada.setorId === setorProprio && ` · ${divisaoTravada.nome}`}
             </span>
           )}
         </div>

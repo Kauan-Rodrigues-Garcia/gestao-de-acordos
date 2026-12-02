@@ -146,6 +146,8 @@ import {
 import type { LinhaRecebidaDia } from '@/services/analitico/analitico.service';
 import { celulasDoMapa } from './fonteDoMapa';
 import { useFechamentoMes } from '@/hooks/useFechamentoMes';
+import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
+import { estaNaDivisao } from '@/services/setores/divisaoTravada';
 
 /*
  * Sob demanda, como em `AnaliticoOperador` — e é o MESMO `import()`.
@@ -672,10 +674,19 @@ export function AnaliticoLider({
   }, [setorId]);
 
   // ── Equipes filtradas pelo setor selecionado (para dropdowns internos) ────
+  /*
+   * Divisão travada (02/12/2026): líder e elite de setor com divisão — o
+   * Receptivo «0800» / «A Vencer» — veem só a divisão deles: as equipes, as
+   * pessoas, o ranking e o total. A gerência segue com o setor inteiro.
+   */
+  const { travada: divisaoTravada } = useDivisaoTravada();
+  const divisaoNoFoco = divisaoTravada && (!setorId || setorId === divisaoTravada.setorId)
+    ? divisaoTravada : null;
+
   const equipesFiltradas = useMemo(() => {
-    if (!setorId) return equipes;
-    return equipes.filter(e => e.setor_id === setorId);
-  }, [equipes, setorId]);
+    const doSetor = setorId ? equipes.filter(e => e.setor_id === setorId) : equipes;
+    return divisaoNoFoco ? doSetor.filter(e => divisaoNoFoco.equipes.has(e.id)) : doSetor;
+  }, [equipes, setorId, divisaoNoFoco]);
 
   // ── Escopo de setor (líder/gerência restritos) ────────────────────────────
   const restritoAoSetor = !podeVerTodosSetores && !!setorId;
@@ -727,10 +738,13 @@ export function AnaliticoLider({
     }),
   }), [setorId, idsDoSetor, isPP, setoresAlternativos]);
 
-  const orfaosVisiveisSetor = useMemo(
-    () => filtrarOrfaosDoSetor(orfaos, restritoAoSetor, operadorEquipeMap, setorId),
-    [orfaos, restritoAoSetor, operadorEquipeMap, setorId],
-  );
+  const orfaosVisiveisSetor = useMemo(() => {
+    const doSetor = filtrarOrfaosDoSetor(orfaos, restritoAoSetor, operadorEquipeMap, setorId);
+    // Na divisão travada, só a linha sem cadastro de um recebedor DELA.
+    return divisaoNoFoco
+      ? doSetor.filter(o => estaNaDivisao(divisaoNoFoco, o.operador_id, o.operador_usuario))
+      : doSetor;
+  }, [orfaos, restritoAoSetor, operadorEquipeMap, setorId, divisaoNoFoco]);
   // Órfão já está todo em memória: a busca filtra aqui mesmo, e também pelo
   // login da cobradora, que é o que a linha sem operador tem de nome.
   const orfaosDaBusca = useMemo(
@@ -924,17 +938,23 @@ export function AnaliticoLider({
     setorDaEquipe: mapaSetorDaEquipe(equipes),
   }), [operadorEquipeMap, equipesExtras, equipes]);
 
-  const resumosFiltrados = useMemo(
-    () => filtrarResumos(resumos, { setorId, equipeId: filtroEquipeId }, vinculos),
-    [resumos, setorId, filtroEquipeId, vinculos],
-  );
+  const resumosFiltrados = useMemo(() => {
+    const doRecorte = filtrarResumos(resumos, { setorId, equipeId: filtroEquipeId }, vinculos);
+    return divisaoNoFoco
+      ? doRecorte.filter(r => estaNaDivisao(divisaoNoFoco, r.operador_id, r.operador_usuario))
+      : doRecorte;
+  }, [resumos, setorId, filtroEquipeId, vinculos, divisaoNoFoco]);
 
-  const resumosPorEquipe = useMemo(
-    () => agruparPorEquipe(resumos, equipes, { setorId }, vinculos),
-    [resumos, equipes, setorId, vinculos],
-  );
+  const resumosPorEquipe = useMemo(() => {
+    const grupos = agruparPorEquipe(resumos, equipes, { setorId }, vinculos);
+    return divisaoNoFoco
+      ? grupos.filter(g => !g.equipeId || divisaoNoFoco.equipes.has(g.equipeId))
+        .map(g => ({ ...g, items: g.items.filter(r => estaNaDivisao(divisaoNoFoco, r.operador_id, r.operador_usuario)) }))
+        .filter(g => g.items.length > 0)
+      : grupos;
+  }, [resumos, equipes, setorId, vinculos, divisaoNoFoco]);
 
-  const metricas = useMemo(() => calcularMetricas({
+  const metricasDoSetor = useMemo(() => calcularMetricas({
     setorId, equipeId: filtroEquipeId, snapshot, resumosFiltrados,
     orfaosPorSetor, totalPorSetor, setoresAlternativos, isPaguePlay: isPP,
     recorteParcial: recorte.modo === 'periodo'
@@ -943,6 +963,27 @@ export function AnaliticoLider({
   }), [setorId, filtroEquipeId, snapshot, resumosFiltrados,
        orfaosPorSetor, totalPorSetor, setoresAlternativos, isPP,
        recorte.modo, pisoDoRecorte, tetoDoRecorte]);
+
+  /*
+   * O total da divisão travada é a soma do que está na tela: as pessoas dela
+   * e as linhas sem cadastro dos recebedores dela. O total do setor (carimbo,
+   * snapshot) é o Receptivo inteiro, e não pode aparecer para quem só vê a
+   * própria divisão.
+   */
+  const metricas = useMemo(() => {
+    if (!divisaoNoFoco || !metricasDoSetor || recorte.modo === 'periodo') return metricasDoSetor;
+    const orfasDaDivisao = filtroEquipeId ? [] : orfaosVisiveisSetor;
+    return {
+      ...metricasDoSetor,
+      totalRecebido: resumosFiltrados.reduce((s, r) => s + r.total_recebido, 0)
+        + orfasDaDivisao.reduce((s, o) => s + (Number(o.valor_recebido) || 0), 0),
+      totalHo: resumosFiltrados.reduce((s, r) => s + r.total_ho, 0)
+        + orfasDaDivisao.reduce((s, o) => s + (Number(o.total_ho) || 0), 0),
+      totalOperadores: resumosFiltrados.length,
+      totalPagamentos: resumosFiltrados.reduce((s, r) => s + r.total_pagamentos, 0)
+        + orfasDaDivisao.length,
+    };
+  }, [divisaoNoFoco, metricasDoSetor, recorte.modo, filtroEquipeId, orfaosVisiveisSetor, resumosFiltrados]);
 
   /*
    * O ranking configurável.
@@ -1095,7 +1136,11 @@ export function AnaliticoLider({
 
   const pulsoDoDia = useMemo(() => {
     if (!diaEmFoco || !escopoDia) return null;
-    const visiveis = linhasVisiveis(linhasDoDia, escopoDia, vinculosDiario);
+    const doEscopo = linhasVisiveis(linhasDoDia, escopoDia, vinculosDiario);
+    // Divisão travada: o dia também é só o da divisão.
+    const visiveis = divisaoNoFoco
+      ? doEscopo.filter(r => estaNaDivisao(divisaoNoFoco, r.operador_id, r.operador_usuario))
+      : doEscopo;
     // Dia sem nada no escopo não tem pulso. Sem isto a faixa apareceria dizendo
     // "importação nº 1" para um dia em que ninguém importou coisa alguma.
     if (visiveis.length === 0) return null;
@@ -1129,7 +1174,7 @@ export function AnaliticoLider({
       total: vivas.reduce((s, r) => s + r.valor_recebido, 0) + valorIgnorado,
       pagamentos: vivas.length,
     };
-  }, [diaEmFoco, linhasDoDia, escopoDia, vinculosDiario]);
+  }, [diaEmFoco, linhasDoDia, escopoDia, vinculosDiario, divisaoNoFoco]);
 
   /*
    * O esqueleto da lista.

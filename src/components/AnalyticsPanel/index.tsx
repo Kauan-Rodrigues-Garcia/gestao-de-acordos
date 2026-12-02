@@ -20,6 +20,7 @@ import { useCargoPermissoes } from '@/hooks/useCargoPermissoes';
 import { useEscopoAnalitico } from '@/hooks/useEscopoAnalitico';
 import { useSetorDoDashboard } from '@/hooks/useSetorDoDashboard';
 import { useLugarNoMes } from '@/hooks/useLugarNoMes';
+import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
 import { ESCOPO_EMPRESA } from '@/services/analitico/escopoAnalitico';
 import { niveisLiberados, veAlemDeSi } from '@/lib/permissoes-escopo';
 import {
@@ -252,9 +253,11 @@ export function AnalyticsPanel({
   }, [divisaoFiltroExterno, operadoresDaDivisaoChave, escopo?.tipo, setDivisaoFiltro]);
 
   /** «Sem divisão»: o que é do setor e não cabe em divisão nenhuma. */
+  // Quem está travado na própria divisão (02/12/2026) não vê o resto do setor.
+  const { travada: divisaoTravada } = useDivisaoTravada();
   const brutoSemDivisao = useMemo(
-    () => (escopoSemDivisao ? agregarAnalitico(analiticoDash.linhas, escopoSemDivisao).bruto : 0),
-    [analiticoDash.linhas, escopoSemDivisao],
+    () => (escopoSemDivisao && !divisaoTravada ? agregarAnalitico(analiticoDash.linhas, escopoSemDivisao).bruto : 0),
+    [analiticoDash.linhas, escopoSemDivisao, divisaoTravada],
   );
 
   const anal = useMemo(
