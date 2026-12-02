@@ -9,7 +9,8 @@
  * Na liberação, o desconto é «assado» nas variáveis de cada mensagem
  * ({{quitacao}} = R$ 700,00). Para refazer a conta com outro %, cada mensagem
  * guarda agora os números do cliente que a conta usa (`base`: parcelas em
- * atraso, valor, valor aberto e valor atualizado). A conta é a mesma do core
+ * atraso, valor, valor aberto, valor atualizado e, desde 02/12/2026, a parcela
+ * original do 247). A conta é a mesma do core
  * (`deriveRecord` + `variablesFor`) — o que sai na edição é o que sairia se a
  * campanha tivesse sido montada com o % novo.
  *
@@ -42,6 +43,8 @@ export interface BaseDoContato {
   valor: number;
   valor_aberto: number;
   valor_atualizado: number;
+  /** A parcela original do 247 (02/12/2026). Ausente nas campanhas de antes ou quando o arquivo não trouxe. */
+  parcela_original?: number;
 }
 
 /** A base de um item da campanha. Sem valores no arquivo (relatório 245): `null`. */
@@ -52,6 +55,7 @@ export function baseDoItem(item: CampaignItem): BaseDoContato | null {
     valor: item.value ?? 0,
     valor_aberto: item.openValue ?? 0,
     valor_atualizado: item.updatedValue ?? 0,
+    ...(item.reportInstallment ? { parcela_original: item.reportInstallment } : {}),
   };
 }
 
@@ -102,6 +106,7 @@ export function itemDaBase(base: BaseDoContato, discounts: Discounts, rowNumber 
       [h('Valor')]: numeroDoArquivo(base.valor),
       [h('Valor Aberto')]: numeroDoArquivo(base.valor_aberto),
       [h('Valor Atualizado')]: numeroDoArquivo(base.valor_atualizado),
+      ...(base.parcela_original ? { [h('Parcela original')]: numeroDoArquivo(base.parcela_original) } : {}),
     },
     sourceType: 'report-247',
     financialDataAvailable: true,

@@ -1289,6 +1289,32 @@ Contrato: *{{contrato}}*
     return { parcela: unico === null ? null : unico / 100, aVencer: true };
   }
 
+  /**
+   * A parcela ORIGINAL que o 247 traz (02/12/2026). O relatório tem duas
+   * colunas de nome que muda todo mês, «MM/AAAA (mês anterior)» e «MM/AAAA
+   * (mês atual)», com o valor cheio da parcela daquele mês — 0 quando o mês
+   * não tem parcela. Conferido no 247 de out/2026: 18 atrasadas somando 4.432
+   * (média 246,22) traziam 249, a parcela que se repete. A edição da campanha
+   * guarda esse valor na `base` e o devolve como «Parcela original».
+   *
+   * Fica o maior dos dois meses (um deles pode não ter parcela). `null` quando
+   * o arquivo não traz as colunas ou as duas vêm zeradas: aí a parcela é
+   * deduzida do Valor e do Valor Aberto (`parcelaDeNota`).
+   */
+  const COLUNA_PARCELA_DO_MES = /MES(?:ANTERIOR|ATUAL)$/;
+  const COLUNA_PARCELA_ORIGINAL = "PARCELAORIGINAL";
+
+  function parcelaDoRelatorio(record) {
+    const normalized = record?.normalized || {};
+    let maior = 0;
+    for (const [chave, bruto] of Object.entries(normalized)) {
+      if (chave !== COLUNA_PARCELA_ORIGINAL && !COLUNA_PARCELA_DO_MES.test(chave)) continue;
+      const lido = parseNumberStrict(bruto, { allowEmpty: true, min: 0 });
+      if (lido.valid && lido.value > maior) maior = lido.value;
+    }
+    return maior > 0 ? Math.round(maior * 100) / 100 : null;
+  }
+
   function deriveRecord(record, discounts = DEFAULT_DISCOUNTS) {
     const financialDataAvailable = record?.financialDataAvailable !== false
       && record?.sourceType !== "report-245";
@@ -1360,13 +1386,23 @@ Contrato: *{{contrato}}*
     const settlement = financialDataAvailable ? roundUp(openValue * (1 - rates.settlement)) : null;
     const valueWithInterest = financialDataAvailable ? roundUp(updatedValue * (1 - rates.interest)) : null;
     const installmentValue = financialDataAvailable && overdueCount > 0 ? value / overdueCount : null;
-    // Junção (27/11/2026): as atrasadas pelo que falta pagar nelas (a parcial
-    // entra pelo que sobrou) + a próxima pelo valor de nota, e o % sobre o
-    // total. Sempre o valor original: o Valor Atualizado (com juros) não entra.
-    // Parcela de nota que não fecha: a média, como antes, e o cliente sai para
-    // revisar se a mensagem citar a junção.
+    // Junção (02/12/2026, regra do usuário para todos): cada atrasada + a
+    // próxima pela parcela ORIGINAL cheia — a que se repete no contrato —, e o
+    // % sobre o total. A atrasada paga em parte entra cheia, não pelo que
+    // sobrou (NR 12910007: 2 × 189, não 94,50 + 189). Sempre o valor original:
+    // o Valor Atualizado (com juros) não entra. Parcela de nota que não fecha:
+    // a média, como antes, e o cliente sai para revisar se a mensagem citar a
+    // junção.
+    // A parcela vem do relatório quando ele traz (02/12/2026); deduzida só
+    // quando não traz, ou quando o valor do relatório não cabe nas atrasadas
+    // (Valor maior que atrasadas × parcela).
+    const reportInstallment = financialDataAvailable ? parcelaDoRelatorio(record) : null;
+    const reportInstallmentFits = reportInstallment !== null && overdueCount > 0
+      && Math.round(value * 100) <= overdueCount * Math.round(reportInstallment * 100);
     const nota = financialDataAvailable && overdueCount > 0
-      ? parcelaDeNota(overdueCount, value, openValue)
+      ? (reportInstallmentFits
+        ? { parcela: reportInstallment, aVencer: Math.round((openValue - value) * 100) > 0 }
+        : parcelaDeNota(overdueCount, value, openValue))
       : null;
     // A «1 parcela» das outras contas (27/11/2026): a de nota, e a média
     // quando não deu para achar (o cliente sai para revisar, se a mensagem citar).
@@ -1374,7 +1410,7 @@ Contrato: *{{contrato}}*
     const bundleNext = nota ? (nota.aVencer ? noteValue : 0) : null;
     const bundle = financialDataAvailable
       ? (overdueCount > 0
-        ? roundUp((value + bundleNext) * (1 - rates.bundle))
+        ? roundUp((overdueCount * noteValue + bundleNext) * (1 - rates.bundle))
         : 0)
       : null;
     const annual = financialDataAvailable
@@ -1485,6 +1521,7 @@ Contrato: *{{contrato}}*
       bundle,
       bundleNext,
       noteValue,
+      reportInstallment,
       // A junção só precisa da parcela de nota quando ainda há uma a vencer.
       bundleNoteFound: nota ? (!nota.aVencer || nota.parcela !== null) : true,
       noteFound: nota ? nota.parcela !== null : true,

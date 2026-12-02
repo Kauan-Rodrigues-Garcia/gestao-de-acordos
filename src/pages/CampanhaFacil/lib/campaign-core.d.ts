@@ -111,7 +111,9 @@ export interface CampaignItem {
   overdueOneDiscounted: number | null;
   settlement: number | null;
   valueWithInterest: number | null;
-  /** Junção: (atrasadas + próxima de nota) − % junção (27/11/2026). */
+  /** A parcela original que o 247 traz nas colunas «(mês anterior)»/«(mês atual)» (02/12/2026). `null` = não trouxe. */
+  reportInstallment: number | null;
+  /** Junção: (atrasadas + próxima) × parcela cheia − % junção (02/12/2026). */
   bundle: number | null;
   /** A próxima parcela da junção, pelo valor de nota; a média quando não deu para achar. */
   bundleNext: number | null;
