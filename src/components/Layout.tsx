@@ -163,6 +163,8 @@ const MapaDaLinha       = lazy(() => carregarTrem().then(m => ({ default: m.Mapa
 /** A abertura chama durante o vídeo: o código do tema desce antes de ele montar atrás do bilhete. */
 // A roda-gigante da virada, no alto do Analítico (só em dezembro, `Natal/virada/`).
 const FaixaDaRoda       = lazy(() => comNovaTentativa(() => import('@/components/Natal/virada/FaixaDaRoda'))().then(m => ({ default: m.FaixaDaRoda })));
+// A foto da roda-gigante em qualquer tela (02/12/2026): o aviso do par, com som, e a foto pronta.
+const FotoDaRodaGlobal  = lazy(() => comNovaTentativa(() => import('@/components/Natal/virada/FotoDaRodaGlobal'))().then(m => ({ default: m.FotoDaRodaGlobal })));
 const prepararNatal = () => Promise.all([carregarNatal(), carregarTrem(), carregarBotaoMusica()]);
 // GTA VI (18 e 19/11/2026): as camadas só descem no dia.
 const carregarVi     = comNovaTentativa(() => import('@/components/Vi/CenaVi'));
@@ -842,6 +844,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </Suspense>
       )}
       {rodaNaAba && <Suspense fallback={null}><FaixaDaRoda meuId={perfil?.id ?? null} leve={leve} /></Suspense>}
+      {virada && perfil?.id && <Suspense fallback={null}><FotoDaRodaGlobal meuId={perfil.id} /></Suspense>}
       {children}
       {tremNaAba && <Suspense fallback={null}><FaixaDoTremFim aba={tremNaAba} rota={ROTA_DO_TREM} meuId={perfil?.id ?? null} /></Suspense>}
       <BarraRolagemLateral raiz={areaConteudo} />

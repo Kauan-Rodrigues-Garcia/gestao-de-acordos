@@ -226,3 +226,9 @@
 @keyframes vr-livro-flutua { 50% { transform: translateY(-3px); } }
 @keyframes vr-livro-pisca { 0%, 100% { opacity: .2; transform: scale(.5) rotate(0deg); } 50% { opacity: 1; transform: scale(1.1) rotate(45deg); } }
 .vr-roda.parada .vr-livro-chao, .vr-roda.parada .vr-livro-chao-brilho { animation: none; }
+
+/* O bilhete refeito (02/12/2026): o rótulo «Vai embarcar / Embarcaram agora» e quem desce. */
+.vr-bil-rotulo { display: block; margin-bottom: 3px; font: 800 8.5px/1 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #FFD54F; }
+.vr-bil.agora .vr-bil-rotulo { color: #7CFFB0; }
+.vr-bil-desce { margin-top: 4px; font: 600 10.5px/1.2 system-ui, sans-serif; color: rgba(255, 255, 255, .62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr-bil-desce b { color: rgba(255, 255, 255, .85); font-weight: 800; }

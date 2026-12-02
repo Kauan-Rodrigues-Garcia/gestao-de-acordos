@@ -9,9 +9,9 @@ import { useAgendaDoTrem } from '../../trem/agenda';
 import {
   CABINES, VOLTA_MS, anguloDaRoda, chaveDaVolta, posicaoDaCabine, rodaAberta, viagemDaCabine, voltas,
 } from './giro';
-import { useFotoDaCabine, type FotoDaCabine } from '../foto/useFotoDaCabine';
+import type { FotoDaCabine } from '../foto/useFotoDaCabine';
+import { useFotoDaRoda } from '../foto/fotoDaRoda';
 import { BolhaDaCamera } from '../foto/BolhaDaCamera';
-import { TelaDaFoto } from '../foto/TelaDaFoto';
 import { abrirLivro } from '../foto/LivroDeRecordacoes';
 import { rodaEsperando, useCabines } from './cabines';
 import { ALTURA_RODA, CAB_A, CAB_L, CY, LARGURA_RODA, RAIO } from './lugar';
@@ -410,10 +410,9 @@ export function RodaGigante({ meuId, leve }: { meuId: string | null; leve: boole
     if (antes) viagens.forEach((n, i) => { if (n !== antes[i]) embarques.current.add(`${n}-${i}`); });
   }, [viagens]);
   const minha = meuId ? cabines.findIndex(c => c.some(p => p.id === meuId)) : -1;
-  // A foto da cabine: só com o par junto (cabine de um só não tem foto).
-  const foto = useFotoDaCabine({
-    meuId, pessoas: minha >= 0 ? cabines[minha] : [], chave: minha >= 0 && aberta ? chaveDaVolta(viagens[minha]) : null, cabine: Math.max(0, minha),
-  });
+  // A foto da cabine mora no Layout (`FotoDaRodaGlobal`, 02/12/2026): aqui só a câmera da cabine.
+  const daRoda = useFotoDaRoda();
+  const foto = daRoda && daRoda.minha === minha ? daRoda.foto : null;
   const nomePar = minha >= 0 ? cabines[minha].find(p => p.id !== meuId)?.nome ?? '' : '';
   const chaveMinha = minha >= 0 ? `${viagens[minha]}-${minha}` : null;
   const parDaMinha = minha >= 0 ? cabines[minha].find(p => p.id !== meuId)?.nome ?? null : null;
@@ -471,7 +470,7 @@ export function RodaGigante({ meuId, leve }: { meuId: string | null; leve: boole
               <div className="vr-cabine-contra" style={contraEstilo}>
                 <div className="vr-cabine-balanco" style={{ animationDelay: `${-i * 0.7}s` }}>
                   <Cabine i={i} pessoas={cabines[i]} viagem={n} meuId={meuId} acesa={aberta} aoFocar={aoFocar} aoSair={aoSair} />
-                  {i === minha && foto.ativo && <CameraNaCabine foto={foto} cabine={i} nomePar={nomePar} leve={leve} />}
+                  {i === minha && foto?.ativo && <CameraNaCabine foto={foto} cabine={i} nomePar={nomePar} leve={leve} />}
                 </div>
               </div>
             </div>
@@ -481,10 +480,6 @@ export function RodaGigante({ meuId, leve }: { meuId: string | null; leve: boole
       <Cubo />
       <LivroNoChao />
       {foco && <CartaoDaPessoa foco={foco} meuId={meuId} />}
-      {foto.foto && meuId && (
-        <TelaDaFoto dados={foto.foto} meuId={meuId} comDisparo parEnviouAoVivo={foto.parEnviou.has(foto.foto.semente)}
-          aoEnviar={foto.avisarEnvio} aoFechar={foto.fechar} aoAbrirLivro={() => { foto.fechar(); abrirLivro('livro'); }} />
-      )}
     </div>
   );
 }

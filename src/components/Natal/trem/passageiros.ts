@@ -190,8 +190,11 @@ export function useInscricao(fila: Fila = 'trem'): { inscricao: Inscricao | null
     reler();
     // Pôs a foto agora (ou tirou): a fila sabe na hora, sem F5.
     const parar = ouvirFotoMudou(reler);
-    return () => { vivo.current = false; parar(); };
-  }, [reler]);
+    // Entrou ou saiu da fila em outro lugar da tela (a bilheteria): os outros sabem na hora.
+    const evento = `natal:fila-mudou:${fila}`;
+    window.addEventListener(evento, reler);
+    return () => { vivo.current = false; parar(); window.removeEventListener(evento, reler); };
+  }, [reler, fila]);
 
   const mudar = useCallback(async (entrar: boolean) => {
     setMudando(true);
@@ -213,6 +216,7 @@ export function useInscricao(fila: Fila = 'trem'): { inscricao: Inscricao | null
       }
       const nova = await paraInscricao(data?.[0], entrar);
       if (vivo.current) setInscricao(nova);
+      window.dispatchEvent(new Event(`natal:fila-mudou:${fila}`));
       // A fila mudou: a primeira viagem pode ter acabado de completar os cinco.
       if (fila === 'trem') void recarregarAgenda();
     } finally {

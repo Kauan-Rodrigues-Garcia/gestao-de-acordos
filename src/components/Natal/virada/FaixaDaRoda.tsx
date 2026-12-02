@@ -5,11 +5,11 @@ import { pedirFotoDoPerfil } from '@/lib/fotoDoPerfil';
 import { relogioNatal, adiantarRelogioNatalParaTeste } from '../musica';
 import { horaDe, useAgendaDoTrem } from '../trem/agenda';
 import { SemFotoDePerfil, useInscricao } from '../trem/passageiros';
-import { CABINES, VOLTA_MS, chaveDaVolta, naPlataforma, rodaAberta, segundosAtePlataforma, viagemDaCabine } from './roda/giro';
+import { CABINES, VOLTA_MS, chaveDaVolta, rodaAberta, segundosAtePlataforma, viagemDaCabine } from './roda/giro';
 import { rodaEsperando, useCabines } from './roda/cabines';
 import { Foto, RodaGigante } from './roda/RodaGigante';
 import { CartaoDoTicket } from './roda/CartaoDoTicket';
-import { LivroDeRecordacoes, abrirLivro } from './foto/LivroDeRecordacoes';
+import { abrirLivro } from './foto/LivroDeRecordacoes';
 import { ALTURA_RODA, ALT_DIR, ALT_ESQ, ERGUE_DIR, LARGURA_RODA, LARG_DIR, LARG_ESQ, centroLivre, type Caixa } from './roda/lugar';
 import './roda/roda.css';
 
@@ -68,24 +68,48 @@ function PainelDeLed({ texto, parado, verde }: { texto: string; parado?: boolean
   );
 }
 
-/** O bilhete do embarque: a cabine que está na plataforma (ou a próxima), num ingresso com painel de LED. */
+/*
+ * O bilhete do embarque (refeito 02/12/2026, Cleber: «tá muito confuso, não sei
+ * quando alguém vai sair, quando alguém vai entrar; mostra quem vai ser a
+ * próxima dupla a embarcar na próxima cabine que está vindo, e quando a cabine
+ * chegar embaixo, troca»).
+ *
+ * Sempre a PRÓXIMA cabine a chegar na plataforma: quem SOBE nela (o par da
+ * volta seguinte), quem DESCE (quem está nela agora) e quanto falta. Quando
+ * ela chega, por `EMBARCOU_S` segundos o bilhete mostra «Embarcaram agora» em
+ * verde e depois passa para a cabine seguinte. (Antes, a janela de embarque
+ * começava 7 s ANTES da chegada e mostrava como «embarcando» a dupla que ia
+ * descer.)
+ */
+const EMBARCOU_S = 4;
+
 function BilheteDoEmbarque({ leve }: { leve: boolean }) {
   const agora = useTique(1000);
   const agenda = useAgendaDoTrem();
   const aberta = rodaAberta(agora, agenda);
-  // A cabine mais perto da plataforma (a que está nela, ou a próxima a chegar).
-  let i = 0, menor = Infinity;
+  // A próxima cabine a chegar e a que acabou de chegar (há menos de EMBARCOU_S).
+  let i = 0, menor = Infinity, chegou = -1;
   for (let k = 0; k < CABINES; k++) {
-    const s = naPlataforma(agora, k) ? -1 : segundosAtePlataforma(agora, k);
-    if (s < menor) { menor = s; i = k; }
+    const falta = segundosAtePlataforma(agora, k);
+    if (falta < menor) { menor = falta; i = k; }
+    if (VOLTA_MS / 1000 - falta < EMBARCOU_S) chegou = k;
   }
-  const embarcando = menor < 0;
-  const chave = aberta ? chaveDaVolta(viagemDaCabine(agora, i) + (embarcando ? 0 : 1)) : null;
+  const embarcou = chegou >= 0;
+  const cab = embarcou ? chegou : i;
+  const viagem = viagemDaCabine(agora, cab);
+  // Quem está na cabine agora (desce na chegada) e quem sobe nela na chegada.
+  const chaveAgora = aberta ? chaveDaVolta(viagem) : null;
+  const chaveSobe = aberta ? chaveDaVolta(viagem + 1) : null;
   // As voltas em que as cabines estão agora (as mesmas da roda): todas vazias = esperando a fila.
   const naRoda = aberta ? [...new Set(Array.from({ length: CABINES }, (_, k) => chaveDaVolta(viagemDaCabine(agora, k))))] : [];
-  const cabines = useCabines(chave === null ? naRoda : [...new Set([...naRoda, chave])]);
-  const pessoas = chave === null ? [] : cabines.get(chave)?.[i] ?? [];
-  const esperando = aberta && rodaEsperando(cabines, naRoda) && !pessoas.length;
+  const pedir = [...new Set([...naRoda, ...(chaveAgora === null ? [] : [chaveAgora]), ...(chaveSobe === null ? [] : [chaveSobe])])];
+  const cabines = useCabines(pedir);
+  const ocupantes = chaveAgora === null ? [] : cabines.get(chaveAgora)?.[cab] ?? [];
+  const sorteada = chaveSobe !== null && cabines.has(chaveSobe);
+  const sobem = chaveSobe === null ? [] : cabines.get(chaveSobe)?.[cab] ?? [];
+  // Embarcou: quem subiu é quem está nela agora. Vindo: quem sobe é o par da volta seguinte.
+  const destaque = embarcou ? ocupantes : sobem;
+  const esperando = aberta && rodaEsperando(cabines, naRoda) && !destaque.length && !sobem.length;
 
   if (!agenda) return null;
   if (!aberta) {
@@ -119,30 +143,30 @@ function BilheteDoEmbarque({ leve }: { leve: boolean }) {
       </div>
     );
   }
-  const progresso = embarcando ? 1 : Math.max(0, Math.min(1, 1 - menor / INTERVALO_S));
+  const progresso = embarcou ? 1 : Math.max(0, Math.min(1, 1 - menor / INTERVALO_S));
+  const nomes = (ps: readonly { nome: string }[]) => ps.map(p => primeiroNome(p.nome)).join(' & ');
   return (
-    <div className={cn('vr-bil', embarcando && 'agora')}>
-      <PainelDeLed parado={leve} verde={embarcando}
-        texto={embarcando ? `EMBARCANDO AGORA ★ CABINE ${i + 1} ★ FELIZ 2027 ★ ` : `RODA-GIGANTE DA VIRADA ★ PRÓXIMA: CABINE ${i + 1} ★ FELIZ 2027 ★ `} />
-      <div key={`${chave}-${i}`} className="vr-bil-corpo">
-        <div className="vr-bil-num"><small>cabine</small><b>{i + 1}</b></div>
+    <div className={cn('vr-bil', embarcou && 'agora')}>
+      <PainelDeLed parado={leve} verde={embarcou}
+        texto={embarcou ? `EMBARCOU ★ CABINE ${cab + 1} ★ BOA VIAGEM ★ ` : `PRÓXIMO EMBARQUE ★ CABINE ${cab + 1} ★ FELIZ 2027 ★ `} />
+      <div key={`${chaveSobe}-${cab}-${embarcou ? 'e' : 'v'}`} className="vr-bil-corpo">
+        <div className="vr-bil-num"><small>cabine</small><b>{cab + 1}</b></div>
         <div className="vr-bil-info">
-          {pessoas.length ? (
+          <span className="vr-bil-rotulo">{embarcou ? 'Embarcaram agora' : 'Vai embarcar'}</span>
+          {destaque.length ? (
             <>
-              <div className="vr-bil-par">{pessoas.map(p => <Foto key={p.id} pessoa={p} eu={false} tamanho={26} />)}</div>
-              <p className="vr-bil-nomes">{pessoas.map(p => primeiroNome(p.nome)).join(' & ')}</p>
-              <span className="vr-bil-setor">{pessoas[0].setor ?? 'Sem setor'}</span>
+              <div className="vr-bil-par">{destaque.map(p => <Foto key={p.id} pessoa={p} eu={false} tamanho={26} />)}</div>
+              <p className="vr-bil-nomes">{nomes(destaque)}</p>
+              <span className="vr-bil-setor">{destaque[0].setor ?? 'Sem setor'}</span>
             </>
           ) : (
-            <>
-              <p className="vr-bil-grande">{embarcando ? 'Cabine vazia' : 'Sorteando o par…'}</p>
-              <span className="vr-bil-setor">2 do mesmo setor</span>
-            </>
+            <p className="vr-bil-grande">{embarcou || sorteada ? 'Ninguém (cabine vazia)' : 'Sorteando a dupla…'}</p>
           )}
+          {!embarcou && <p className="vr-bil-desce">{ocupantes.length ? <>Desce: <b>{nomes(ocupantes)}</b></> : 'Chega vazia'}</p>}
         </div>
       </div>
       <div className="vr-bil-pe">
-        {embarcando ? <><i className="vr-bil-ponto" />embarcando</> : <>próxima em {menor}s</>}
+        {embarcou ? <><i className="vr-bil-ponto" />cabine {cab + 1} subindo</> : <>chega em {menor}s</>}
         <span className="vr-bil-barra"><i style={{ transform: `scaleX(${progresso.toFixed(3)})` }} /></span>
       </div>
       {!leve && <i className="vr-bil-brilho" aria-hidden="true" />}
@@ -340,7 +364,6 @@ export function FaixaDaRoda({ meuId, leve }: { meuId: string | null; leve: boole
     <div ref={raiz} className="vr-faixa" style={{ height: altura }}>
       {lugar?.modo === 'ponta' && <div className="vr-faixa-chao" />}
       <BotoesDoDev />
-      <LivroDeRecordacoes meuId={meuId} />
       {lugar?.modo === 'ponta' && (
         <div className="relative mx-auto h-full max-w-[1400px] px-6">
           <div className="absolute right-6" style={{ bottom: 0 }}><Grupo meuId={meuId} leve={leve} /></div>

@@ -6,6 +6,7 @@ import { abrirCanalDaCabine, topicoDaCabine, type CanalDaCabine } from './canal'
 import { guardarFoto } from './minhasFotos';
 import type { DadosDaFoto } from './modelos';
 import { prepararSomDaFoto } from './som';
+import { tocarSomNotificacao } from '@/lib/som-notificacao';
 
 /*
  * A foto da cabine, do lado de quem está nela (Cleber, 01/12/2026): abre o
@@ -52,6 +53,8 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
   // O que o efeito do canal precisa saber agora, sem refazer o canal a cada render.
   const dupla = useRef({ eu, par, chave, cabine });
   dupla.current = { eu, par, chave, cabine };
+  /** O botão do aviso tira a foto dali mesmo (o `clicar` é criado depois do `aplicar`). */
+  const clicarDoAviso = useRef<() => void>(() => {});
 
   const aplicar = useCallback((p: Passo) => {
     atual.current = p.estado;
@@ -66,15 +69,19 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
       setFoto(dados);
     }
     if (p.parPediu && pr) {
-      toast.custom(() => (
+      // Em qualquer tela, com o som de notificação (Cleber, 02/12/2026), e o
+      // botão para tirar a foto dali mesmo, sem ter de ir ao Analítico.
+      tocarSomNotificacao('atencao');
+      toast.custom(id => (
         <div className="fc-aviso">
           <span className="fc-aviso-camera" aria-hidden="true">📸</span>
           <div>
             <p className="font-extrabold">{primeiroNome(pr.nome)} quer tirar uma foto com você!</p>
-            <p className="text-xs opacity-80">Clique na câmera da sua cabine, lá na roda-gigante. A foto só sai com os dois.</p>
+            <p className="text-xs opacity-80">Vocês estão juntos na roda-gigante. A foto só sai com os dois.</p>
+            <button type="button" className="fc-aviso-botao" onClick={() => { toast.dismiss(id); clicarDoAviso.current(); }}>📸 Tirar a foto</button>
           </div>
         </div>
-      ), { duration: 10_000 });
+      ), { id: 'roda-foto-convite', duration: 20_000 });
     }
   }, []);
 
@@ -112,6 +119,7 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
     prepararSomDaFoto();
     aplicar(avancar(atual.current, { t: 'cliquei', em: Date.now() }, meuId, parId));
   }, [meuId, parId, aplicar]);
+  clicarDoAviso.current = clicar;
   const desistir = useCallback(() => {
     if (!meuId || !parId) return;
     aplicar(avancar(atual.current, { t: 'desisti' }, meuId, parId));

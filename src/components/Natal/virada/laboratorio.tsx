@@ -32,6 +32,7 @@ import { escolherVirada } from './fase';
 import { CABINES, chaveDaVolta, viagemDaCabine, voltas } from './roda/giro';
 import { semearCabinesParaLaboratorio } from './roda/cabines';
 import { FaixaDaRoda } from './FaixaDaRoda';
+import { FotoDaRodaGlobal } from './FotoDaRodaGlobal';
 import { TopoNevado } from '../BonecoDeNeve';
 import { BolaDaSaudacao } from '../BolaDaSaudacao';
 import { useState } from 'react';
@@ -84,7 +85,8 @@ function semearTudo(vazia: boolean) {
       const k = (n * CABINES + i) * 2;
       const setor = SETORES[(n + i) % SETORES.length];
       // De vez em quando uma cabine vazia (não havia par para ela: só par completo embarca).
-      return (n + i) % 7 === 3 ? [] : [pessoa(k), pessoa(k + 1)].map(p => ({ ...p, setor }));
+      // `+ n * 5`: os nomes de mentira mudam de uma volta para a outra (sem isso a dupla que desce e a que sobe tinham o mesmo nome).
+      return (n + i) % 7 === 3 ? [] : [pessoa(k + n * 5), pessoa(k + 1 + n * 5)].map(p => ({ ...p, setor }));
     }));
   }
 }
@@ -313,6 +315,7 @@ function Lab() {
           <main className={`relative isolate flex-1 overflow-y-auto ${cena && temFundo(cena) ? 'z-[1] bg-transparent' : 'bg-background'}`}>
             {cena && <CamadaNatal cena={cena} leve={leve} />}
             {aba === 'analitico' && <FaixaDaRoda meuId={MEU_ID} leve={leve} />}
+            <FotoDaRodaGlobal meuId={MEU_ID} semFila />
             <div className="p-6">
               <div className="mx-auto max-w-[1400px]">
                 {aba === 'acordos' ? <Acordos /> : aba === 'analitico' ? <CabecalhoAnalitico /> : (

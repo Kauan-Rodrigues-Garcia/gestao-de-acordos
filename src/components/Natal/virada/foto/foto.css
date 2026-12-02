@@ -144,3 +144,12 @@
   .fc-barra { grid-template-columns: 1fr; }
   .fc-livro { width: auto; }
 }
+
+/* O botão do aviso (02/12/2026): tira a foto de qualquer tela, sem ir ao Analítico. */
+.fc-aviso-botao {
+  margin-top: 8px; padding: 6px 14px; border: 2px solid #141026; border-radius: 999px; cursor: pointer;
+  background: #FF5C8A; color: #FFFFFF; font: 800 13px/1 system-ui, sans-serif; box-shadow: 2px 2px 0 #141026;
+  transition: transform .12s ease;
+}
+.fc-aviso-botao:hover { transform: translateY(-1px); }
+.fc-aviso-botao:active { transform: translateY(1px); box-shadow: 1px 1px 0 #141026; }
