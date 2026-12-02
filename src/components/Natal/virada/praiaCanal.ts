@@ -19,6 +19,8 @@ export interface PraiaNoCanal {
   mar(): MarNaTela | null;
   /** O sol entrou no mar em `x` (tela): a praia entardece. `null`: volta o dia. */
   entardecer(x: number | null): void;
+  /** O sol solto está em `x, y` (tela): as sombras da areia seguem. `null`: voltam ao normal. */
+  luz(sol: { x: number; y: number } | null): void;
 }
 
 let atual: PraiaNoCanal | null = null;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as PE } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as PE } from 'react';
 import { createPortal } from 'react-dom';
 import { useModoLeve } from '@/lib/modoLeve';
 import { ninguemOlhando, ouvirAtencao } from '@/lib/atencao';
@@ -7,8 +7,10 @@ import { velocidadeDoArremesso, type Amostra } from '../cesta/fisica';
 import { CICLO_MS, GIRO_BASE, QUADROS_DO_CICLO, desenharSol, pintarTira, tempoDoGiro } from './solGlobo';
 import { praiaDaVirada } from './praiaCanal';
 import {
-  ZOEIRAS_DO_SOL, descansando, desvioAngular, mergulhoEm, sortearZoeira, tocouNoMar, turboDepois,
+  FOLGA_PARADO_PX, ZOEIRAS_DO_SOL, cargaDepois, descansando, desvioAngular, mergulhoEm, sortearZoeira, tocouNoMar, turboDepois,
 } from './solBrincadeira';
+import { criarSombras } from './sombrasDoSol';
+import { somDoChoque } from './solSom';
 import '../saudacao.css';
 import './sol.css';
 
@@ -35,6 +37,14 @@ import './sol.css';
  *     depois ele nasce de novo e volta para o lugar;
  *   - depois de brincar, ele DESCANSA 5 minutos: puxar não o tira do lugar,
  *     ele faz que não e solta uma zoeira (o balão da bola de Natal).
+ *
+ * 02/12/2026 (Cleber: «puxou o sol, fica tudo escuro e não sai»):
+ *   - segurar o sol PARADO carrega energia (`cargaDepois`): ele vai ficando
+ *     branco, treme, junta faíscas e, cheio, solta uma ONDA DE CHOQUE — a
+ *     escuridão some com ela e o sol volta para o lugar;
+ *   - `Esc` também acaba a brincadeira na hora (a dica diz isso);
+ *   - com a tela escura, o sol é a lâmpada: os cards e os objetos da praia
+ *     fazem sombra para o lado oposto (`sombrasDoSol.ts`).
  */
 
 /** A caixa na linha do `text-2xl` (32 px): sai 2 px para cima e para baixo. */
@@ -55,6 +65,11 @@ const AR = 0.3;
 const VELOCIDADE_MAX = 1500;
 const QUIQUE = 0.7;
 const CHAVE_BRINCOU = 'virada:sol:brincou-em';
+/** A onda de choque: quanto o sol fica parado, branco, antes de voltar. */
+const CHOQUE_MS = 650;
+/** A dica («segura parado…») aparece um pouco depois de puxar, e some sozinha. */
+const DICA_DEPOIS_MS = 1600;
+const DICA_DURA_MS = 5200;
 
 function movimentoReduzido(): boolean {
   // Como a bola: só a escolha do CreatorsLab. O `prefers-reduced-motion` do
@@ -159,6 +174,15 @@ function Rajada() {
   );
 }
 
+/** As faíscas que vão juntando em volta do sol enquanto ele carrega. */
+function Faiscas() {
+  return (
+    <span className="sl-faiscas" aria-hidden="true">
+      {Array.from({ length: 8 }, (_, i) => <i key={i} style={{ '--a': `${i * 45 + 20}deg`, '--d': `${-(i % 4) * 0.18}s` } as CSSProperties} />)}
+    </span>
+  );
+}
+
 /** A luz do sol solto: os feixes longos (giram) por cima da tela escura. */
 function LuzDoSol() {
   const L = 560;
@@ -187,12 +211,17 @@ function Brilho({ solto = false }: { solto?: boolean }) {
   );
 }
 
-type FaseSolta = 'brincando' | 'mergulho' | 'voltando';
+type FaseSolta = 'brincando' | 'mergulho' | 'choque' | 'voltando';
 
-type Arrasto = Pegada & { amostras: Amostra[]; rumo: number | null; ultimo: Ponto; virou: number };
-const novoArrasto = (p: Pegada): Arrasto => ({
-  ...p, amostras: [{ x: p.px, y: p.py, t: performance.now() }], rumo: null, ultimo: { x: p.px, y: p.py }, virou: 0,
-});
+/**
+ * `ancora` e `paradoDesde`: onde o mouse parou e desde quando (a carga). Sair
+ * mais que `FOLGA_PARADO_PX` da âncora recomeça a contagem.
+ */
+type Arrasto = Pegada & { amostras: Amostra[]; rumo: number | null; ultimo: Ponto; virou: number; ancora: Ponto; paradoDesde: number };
+const novoArrasto = (p: Pegada): Arrasto => {
+  const t = performance.now();
+  return { ...p, amostras: [{ x: p.px, y: p.py, t }], rumo: null, ultimo: { x: p.px, y: p.py }, virou: 0, ancora: { x: p.px, y: p.py }, paradoDesde: t };
+};
 /** Menos que isso entre dois eventos não conta para medir a direção. */
 const PASSO_DO_RUMO = 4;
 
@@ -218,6 +247,11 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
   const [fase, setFase] = useState<FaseSolta>('brincando');
   const faseAtual = useRef<FaseSolta>('brincando');
   const [pondo, setPondo] = useState(false);
+  /** Onde estourou a onda de choque (`null`: não estourou). */
+  const [choque, setChoque] = useState<Ponto | null>(null);
+  const [dica, setDica] = useState(false);
+  /** `Esc`: acaba a brincadeira no próximo quadro. */
+  const sair = useRef(false);
   /** A escuridão é um degradê grande o bastante para cobrir a tela de qualquer ponto. */
   const [S] = useState(() => Math.ceil(Math.hypot(window.innerWidth, window.innerHeight)));
   const corpo = useRef({ x: de.x, y: de.y, vx: 0, vy: 0, giro: 0, turbo: 0 });
@@ -248,11 +282,27 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
     let mergulho: { desde: number; x: number; y0: number; anoiteceu: boolean; amanheceu: boolean } | null = null;
     /** Quando o giro das coroas foi ajustado. */
     let coroasEm = 0;
+    let carga = 0, cargaEscrita = -1;
+    let estouro: { desde: number; x: number; y: number } | null = null;
+    // Com a tela escura o sol é a lâmpada: cards e praia fazem sombra (modo leve: só a praia).
+    const sombras = criarSombras({ cartoes: !quieto });
+    /** A carga no visual: `--carga` no sol e na luz (só quando muda). */
+    const mostrarCarga = (k: number) => {
+      if (Math.abs(k - cargaEscrita) < 0.01 && !(k === 0 && cargaEscrita !== 0)) return;
+      cargaEscrita = k;
+      const v = k.toFixed(3);
+      sol.current?.style.setProperty('--carga', v);
+      luz.current?.style.setProperty('--carga', v);
+      sol.current?.classList.toggle('carregando', k > 0);
+    };
 
     const pousar = (x: number, y: number, escala: number) => {
-      const t = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-      if (sol.current) sol.current.style.transform = `${t} translate(-50%, -50%) scale(${escala.toFixed(3)})`;
-      if (luz.current) luz.current.style.transform = `${t} translate(-50%, -50%) scale(${(0.4 + 0.6 * escala).toFixed(3)})`;
+      // carregando, ele treme (mais forte perto de estourar)
+      const tremor = quieto ? 0 : carga * carga * 2.6;
+      const tx = x + (tremor ? (Math.random() - 0.5) * tremor : 0), ty = y + (tremor ? (Math.random() - 0.5) * tremor : 0);
+      const t = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px)`;
+      if (sol.current) sol.current.style.transform = `${t} translate(-50%, -50%) scale(${(escala * (1 + carga * 0.18)).toFixed(3)})`;
+      if (luz.current) luz.current.style.transform = `${t} translate(-50%, -50%) scale(${((0.4 + 0.6 * escala) * (1 + carga * 0.35)).toFixed(3)})`;
       if (noite.current) noite.current.style.transform = `translate(${(x - S).toFixed(1)}px, ${(y - S).toFixed(1)}px)`;
     };
     /** Corta o sol abaixo da linha da água (`linha` na tela); `null` tira o corte. */
@@ -277,6 +327,24 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
       if (!vivo) return;
       const dt = Math.min(0.033, (agora - antes) / 1000);
       antes = agora;
+
+      // ── A onda de choque: estourou, fica um instante branco e volta ──
+      if (estouro) {
+        const k = Math.min(1, (agora - estouro.desde) / CHOQUE_MS);
+        carga = 1 - k;
+        mostrarCarga(carga);
+        c.giro += (GIRO_BASE + 10 * (1 - k)) * dt;
+        desenharSol(cx, c.giro, LADO_SOLTO, RAIO_SOLTO);
+        // o soco do estouro: incha e desincha
+        pousar(estouro.x, estouro.y, 1 + 0.35 * Math.sin(Math.min(1, k * 2.2) * Math.PI));
+        if (k >= 1) {
+          volta = { desde: agora, x0: estouro.x, y0: estouro.y, escala0: 1 };
+          estouro = null;
+          mudarFase('voltando');
+        }
+        quadro = requestAnimationFrame(passo);
+        return;
+      }
 
       // ── A volta para o lugar ──
       if (volta) {
@@ -317,6 +385,7 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
           y = fundo + (nasceAte - fundo) * suave(m.k);
           brilho = suave(m.k);
         } else if (m.fase === 'fim') {
+          sombras.limpar();
           cortarNaAgua(0, 1, null);
           sol.current?.style.setProperty('--brilho', '1');
           volta = { desde: agora, x0: mergulho.x, y0: nasceAte, escala0: escala };
@@ -329,6 +398,7 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
         c.giro += (GIRO_BASE + c.turbo) * dt;
         desenharSol(cx, c.giro, LADO_SOLTO, RAIO_SOLTO);
         pousar(mergulho.x, y, escala);
+        sombras.mover(mergulho.x, y, agora);
         cortarNaAgua(y, escala, linha);
         sol.current?.style.setProperty('--brilho', brilho.toFixed(3));
         quadro = requestAnimationFrame(passo);
@@ -338,6 +408,28 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
       // ── Brincando: na mão ou flutuando ──
       const a = arrasto.current;
       let virou = 0;
+      // Segurando parado, carrega; mexeu ou largou, descarrega.
+      carga = cargaDepois(carga, a ? agora - a.paradoDesde : null, dt);
+      mostrarCarga(carga);
+      if (carga >= 1 || sair.current) {
+        arrasto.current = null;
+        sombras.limpar();
+        if (sair.current) {
+          // Esc: volta direto, sem estouro
+          carga = 0;
+          mostrarCarga(0);
+          volta = { desde: agora, x0: c.x, y0: c.y, escala0: 1 };
+          mudarFase('voltando');
+        } else {
+          estouro = { desde: agora, x: c.x, y: c.y };
+          c.vx = 0; c.vy = 0;
+          setChoque({ x: c.x, y: c.y });
+          somDoChoque();
+          mudarFase('choque');
+        }
+        quadro = requestAnimationFrame(passo);
+        return;
+      }
       if (a) {
         // Segurando: colado no mouse; a velocidade é para o giro e o embalo ao largar.
         const nx = a.px - a.dx, ny = a.py - a.dy;
@@ -360,7 +452,7 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
         if (c.y - r < p.cima) { c.y = p.cima + r; c.vy = Math.abs(c.vy) * QUIQUE; }
         if (c.y + r > p.baixo) { c.y = p.baixo - r; c.vy = -Math.abs(c.vy) * QUIQUE; }
         // Largado em cima do mar: o pôr do sol.
-        if (tocouNoMar(c.x, c.y, RAIO_SOLTO, Math.hypot(c.vx, c.vy), praiaDaVirada()?.mar() ?? null)) {
+        if (carga === 0 && tocouNoMar(c.x, c.y, RAIO_SOLTO, Math.hypot(c.vx, c.vy), praiaDaVirada()?.mar() ?? null)) {
           mergulho = { desde: agora, x: c.x, y0: c.y, anoiteceu: false, amanheceu: false };
           c.vx = 0; c.vy = 0;
           mudarFase('mergulho');
@@ -376,8 +468,10 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
       // Sai do lugar crescendo (do tamanho de preso ao de solto) no primeiro instante.
       const cresce = Math.min(1, (agora - inicio) / 260);
       pousar(c.x, c.y, ESCALA_PRESO + (1 - ESCALA_PRESO) * suave(cresce));
+      sombras.mover(c.x, c.y, agora);
       if ((agora - inicio) / 1000 >= BRINCADEIRA_S) {
         arrasto.current = null;
+        sombras.limpar();
         volta = { desde: agora, x0: c.x, y0: c.y, escala0: 1 };
         mudarFase('voltando');
       }
@@ -388,10 +482,27 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
       vivo = false;
       cancelAnimationFrame(quadro);
       window.removeEventListener('resize', remedir);
+      sombras.limpar();
       // Saiu no meio do pôr do sol (trocou de página): a praia volta ao dia.
       if (mergulho) praiaDaVirada()?.entardecer(null);
     };
-  }, [S, casa, aoTerminar]);
+  }, [S, casa, aoTerminar, quieto]);
+
+  // A dica: um pouco depois de puxar, diz como carregar e como sair; some sozinha.
+  useEffect(() => {
+    const a = window.setTimeout(() => setDica(true), DICA_DEPOIS_MS);
+    const b = window.setTimeout(() => setDica(false), DICA_DEPOIS_MS + DICA_DURA_MS);
+    return () => { window.clearTimeout(a); window.clearTimeout(b); };
+  }, []);
+
+  // Esc: acaba a brincadeira (só enquanto brinca; no pôr do sol e na volta já está indo embora).
+  useEffect(() => {
+    const tecla = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && faseAtual.current === 'brincando') sair.current = true;
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, []);
 
   // O mouse, pela janela: o arrasto que começou no sol preso também passa por aqui.
   useEffect(() => {
@@ -399,6 +510,10 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
       const a = arrasto.current;
       if (!a) return;
       a.px = ev.clientX; a.py = ev.clientY;
+      if (Math.hypot(ev.clientX - a.ancora.x, ev.clientY - a.ancora.y) > FOLGA_PARADO_PX) {
+        a.ancora = { x: ev.clientX, y: ev.clientY };
+        a.paradoDesde = performance.now();
+      }
       const dx = ev.clientX - a.ultimo.x, dy = ev.clientY - a.ultimo.y;
       if (Math.hypot(dx, dy) >= PASSO_DO_RUMO) {
         const r = Math.atan2(dy, dx);
@@ -440,16 +555,31 @@ function SolSolto({ de, pega, casa, aoTerminar, quieto }: {
   const t0 = `translate(${de.x}px, ${de.y}px) translate(-50%, -50%)`;
   return createPortal(
     <>
-      <div ref={noite} className={cn('sl-noite', clareia && 'clareando')} aria-hidden="true"
+      <div ref={noite} className={cn('sl-noite', clareia && 'clareando', choque && 'estourou')} aria-hidden="true"
         style={{ width: 2 * S, height: 2 * S, transform: `translate(${de.x - S}px, ${de.y - S}px)` }} />
       <div ref={luz} className={cn('sl-luz', clareia && 'apagando', quieto && 'quieto')} aria-hidden="true" style={{ transform: `${t0} scale(.4)` }}>
         <div className="sl-luz-gira"><LuzDoSol /></div>
+        <i className="sl-luz-branca" />
         <i className="sl-onda" /><i className="sl-onda b" />
       </div>
+      {choque && (
+        <>
+          <div className="sl-clarao" aria-hidden="true" />
+          <div className={cn('sl-choque', quieto && 'quieto')} aria-hidden="true"
+            style={{ left: choque.x, top: choque.y, '--fim': ((2 * S) / 200).toFixed(2) } as CSSProperties}>
+            <i /><i className="b" />
+          </div>
+        </>
+      )}
       <div ref={sol} className={cn('sl-solto', fase === 'voltando' && 'voltando', pondo && 'pondo', quieto && 'quieto')} aria-hidden="true"
         style={{ width: LADO_SOLTO, height: LADO_SOLTO, transform: `${t0} scale(${ESCALA_PRESO})` }} onPointerDown={aoApertar}>
+        <span className="sl-carga" />
         <Brilho solto />
         <canvas ref={tela} style={{ width: LADO_SOLTO, height: LADO_SOLTO }} />
+        <Faiscas />
+        {dica && fase === 'brincando' && (
+          <span className="sl-dica">Segura parado pra soltar a energia ⚡<small>Esc sai da brincadeira</small></span>
+        )}
       </div>
     </>,
     document.body,

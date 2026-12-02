@@ -2,6 +2,7 @@ import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, typ
 import { useModoLeve } from '@/lib/modoLeve';
 import { cn } from '@/lib/utils';
 import { registrarPraia } from './praiaCanal';
+import { sombraNaAreia } from './solBrincadeira';
 import './praia.css';
 
 /*
@@ -130,7 +131,7 @@ const Cenario = memo(function Cenario({ g, id, objetos }: { g: Geo; id: string; 
       {objetos && (
         <>
           {/* o coqueiro: o tronco em gomos, curvo para o mar (a copa balança à parte) */}
-          <ellipse cx={xP - 16} cy={sP + 1.6} rx={24} ry={2.6} fill="#000" opacity={0.1} />
+          <ellipse data-sombra={xP} cx={xP - 16} cy={sP + 1.6} rx={24} ry={2.6} fill="#000" opacity={0.1} />
           <TroncoDoCoqueiro x={xP} y={sP + 1} />
 
           {/* conchas e a estrela-do-mar */}
@@ -142,7 +143,8 @@ const Cenario = memo(function Cenario({ g, id, objetos }: { g: Geo; id: string; 
             </g>
           ))}
 
-          {/* o baldinho e a pazinha */}
+          {/* o baldinho e a pazinha (as sombras dele e do castelo só aparecem com o sol solto) */}
+          <ellipse data-sombra={xB} className="pr-sombra-extra" cx={xB + 1} cy={sB + 1.4} rx={7} ry={1.4} fill="#000" opacity={0.1} />
           <g transform={`translate(${xB} ${sB + 1})`}>
             <path d="M-5 -9 H5 L4 0 H-4 Z" fill="#E84A5F" />
             <rect x={-5.4} y={-10} width={10.8} height={1.8} rx={0.9} fill="#FF7A8C" />
@@ -152,6 +154,7 @@ const Cenario = memo(function Cenario({ g, id, objetos }: { g: Geo; id: string; 
           </g>
 
           {/* o castelo de areia, com a bandeirinha */}
+          <ellipse data-sombra={xCa} className="pr-sombra-extra" cx={xCa} cy={sCa + 1.4} rx={15} ry={1.8} fill="#000" opacity={0.1} />
           <g transform={`translate(${xCa} ${sCa + 1})`}>
             <rect x={-10} y={-10} width={20} height={10} fill="#E3B873" />
             <rect x={-13} y={-16} width={7} height={16} fill="#D9AA62" />
@@ -172,7 +175,7 @@ const Cenario = memo(function Cenario({ g, id, objetos }: { g: Geo; id: string; 
           </g>
 
           {/* a sombra do guarda-sol, a cadeira embaixo e o guarda-sol */}
-          <ellipse cx={xU + 6} cy={sU + 2} rx={36} ry={3.2} fill="#000" opacity={0.12} />
+          <ellipse data-sombra={xU} cx={xU + 6} cy={sU + 2} rx={36} ry={3.2} fill="#000" opacity={0.12} />
           {/* a cadeira de praia, de lado, virada para o mar */}
           <g transform={`translate(${xC} ${areia(xC) + 1})`}>
             {/* as pernas em X e o braço, de madeira */}
@@ -189,7 +192,7 @@ const Cenario = memo(function Cenario({ g, id, objetos }: { g: Geo; id: string; 
           </g>
           {/* a água de coco, com o canudinho */}
           <g transform={`translate(${xK} ${sK + 1})`}>
-            <ellipse cx={0} cy={0.6} rx={7} ry={1.4} fill="#000" opacity={0.12} />
+            <ellipse data-sombra={xK} cx={0} cy={0.6} rx={7} ry={1.4} fill="#000" opacity={0.12} />
             <ellipse cx={0} cy={-6} rx={6.4} ry={6.2} fill={`url(#${id}-coco)`} />
             <ellipse cx={0.4} cy={-11.2} rx={3.4} ry={1.4} fill="#EEF7CF" stroke="#B9D98F" strokeWidth={0.5} />
             <path d="M1 -11.4 L4.6 -21 L8.6 -22.4" stroke="#FF5FA2" strokeWidth={1.2} fill="none" strokeLinecap="round" />
@@ -400,6 +403,21 @@ export function PraiaDoRecorte() {
     entardecer: x => {
       const el = caixa.current;
       setTarde(x === null || !el ? null : x - el.getBoundingClientRect().left);
+    },
+    // As sombras da areia seguem o sol solto (Cleber, 02/12/2026): mexe só no
+    // `transform` das elipses marcadas com `data-sombra` (o x do objeto).
+    luz: sol => {
+      const el = caixa.current, gg = geo.current;
+      if (!el || !gg) return;
+      el.classList.toggle('com-sol', sol !== null);
+      const r = el.getBoundingClientRect();
+      for (const e of el.querySelectorAll<SVGElement>('[data-sombra]')) {
+        if (!sol) { e.style.transform = ''; e.style.opacity = ''; continue; }
+        const x = Number(e.dataset.sombra);
+        const s = sombraNaAreia(r.left + x, r.top + gg.areia(x), sol.x, sol.y);
+        e.style.transform = `translateX(${s.desvio.toFixed(1)}px) scaleX(${s.estica.toFixed(2)})`;
+        e.style.opacity = s.opacidade < 1 ? '0.03' : '';
+      }
     },
   }), []);
 

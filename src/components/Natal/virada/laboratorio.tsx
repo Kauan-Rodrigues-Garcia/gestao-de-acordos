@@ -13,6 +13,10 @@
  * e o livro mora no `localStorage`. Uma aba só: `?eu=1&par=auto` (a Ana
  * clica e manda sozinha, um pouquinho depois de você). `?aba=fotos` mostra os
  * quatro modelos lado a lado (`&frase=N` troca as frases).
+ *
+ * A roda esperando a fila (02/12/2026): `?fila=vazia` (nenhum par: a roda
+ * fica parada, com o bilhete «Esperando a fila») e `?fila=chega` (vazia, e
+ * 8 s depois chega um par: a roda dá a partida e volta a girar).
  */
 import { createRoot } from 'react-dom/client';
 import { ChevronLeft, ChevronRight, MessageSquare, Plus, RefreshCw } from 'lucide-react';
@@ -70,15 +74,20 @@ function retrato(i: number): string {
 const pessoa = (k: number): Sorteado => ({ id: `p${k}`, nome: NOMES[k % NOMES.length], setor: null, foto: retrato(k) });
 
 const n0 = Math.floor(voltas(relogioNatal()));
-for (let n = n0 - 3; n <= n0 + 40; n++) {
-  semearCabinesParaLaboratorio(chaveDaVolta(n), Array.from({ length: CABINES }, (_, i) => {
-    const k = (n * CABINES + i) * 2;
-    const setor = SETORES[(n + i) % SETORES.length];
-    // De vez em quando uma cabine só com uma pessoa (o setor não tinha par).
-    const par = (n + i) % 7 === 3 ? [pessoa(k)] : [pessoa(k), pessoa(k + 1)];
-    return par.map(p => ({ ...p, setor }));
-  }));
+const fila = new URLSearchParams(location.search).get('fila');
+function semearTudo(vazia: boolean) {
+  for (let n = n0 - 3; n <= n0 + 40; n++) {
+    semearCabinesParaLaboratorio(chaveDaVolta(n), Array.from({ length: CABINES }, (_, i) => {
+      if (vazia) return [];
+      const k = (n * CABINES + i) * 2;
+      const setor = SETORES[(n + i) % SETORES.length];
+      // De vez em quando uma cabine vazia (não havia par para ela: só par completo embarca).
+      return (n + i) % 7 === 3 ? [] : [pessoa(k), pessoa(k + 1)].map(p => ({ ...p, setor }));
+    }));
+  }
 }
+semearTudo(fila === 'vazia' || fila === 'chega');
+if (fila === 'chega') window.setTimeout(() => semearTudo(false), 8000);
 // O Cleber e a Ana: os dois na cabine 4 (índice 3) em todas as voltas.
 const CLEBER: Sorteado = { id: 'lab-cleber', nome: 'Cleber Junior', setor: 'Play 2', foto: retrato(4) };
 const ANA: Sorteado = { id: 'lab-ana', nome: 'Ana Paula', setor: 'Play 2', foto: retrato(7) };

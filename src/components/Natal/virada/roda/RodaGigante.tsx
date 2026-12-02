@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { ouvirVolta } from '@/lib/atencao';
@@ -13,7 +13,7 @@ import { useFotoDaCabine, type FotoDaCabine } from '../foto/useFotoDaCabine';
 import { BolhaDaCamera } from '../foto/BolhaDaCamera';
 import { TelaDaFoto } from '../foto/TelaDaFoto';
 import { abrirLivro } from '../foto/LivroDeRecordacoes';
-import { useCabines } from './cabines';
+import { rodaEsperando, useCabines } from './cabines';
 import { ALTURA_RODA, CAB_A, CAB_L, CY, LARGURA_RODA, RAIO } from './lugar';
 import { ANEIS, RAIOS_LED, camadasDosLeds, cssDosLeds, posicao, type Led } from './leds';
 import './roda.css';
@@ -358,13 +358,44 @@ function atrasoAgora() {
   return -((v - Math.floor(v)) * VOLTA_MS) / 1000;
 }
 
+/** A partida, quando a fila ganha um par e a roda volta a girar. */
+const PARTIDA_MS = 1800;
+
 export function RodaGigante({ meuId, leve }: { meuId: string | null; leve: boolean }) {
   const agenda = useAgendaDoTrem();
   const aberta = rodaAberta(relogioNatal(), agenda);
-  const parada = leve || !aberta;
+  // As voltas à vista saem do relógio, mesmo com a roda parada esperando a fila
+  // (o `useGiro` segue contando de 5 em 5 s): é assim que a volta nova é perguntada.
+  const [esperandoAntes, setEsperandoAntes] = useState(false);
+  const parada = leve || !aberta || esperandoAntes;
   const { viagens, agora, sincronia } = useGiro(parada);
   const chaves = useMemo(() => (aberta ? [...new Set(viagens.map(chaveDaVolta))] : []), [aberta, viagens]);
   const porChave = useCabines(chaves);
+  /*
+   * Sem par na fila, a roda ESPERA parada, com as luzes acesas (Cleber,
+   * 02/12/2026). O ângulo fica onde ela parou; quando o par chega, ela dá a
+   * partida: gira rápido do ângulo parado até onde o relógio manda e segue.
+   */
+  const esperando = aberta && rodaEsperando(porChave, chaves);
+  useEffect(() => { setEsperandoAntes(esperando); }, [esperando]);
+  const anguloParado = useRef<number | null>(null);
+  if (esperando && anguloParado.current === null) anguloParado.current = anguloDaRoda(relogioNatal());
+  const giroEl = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const de = anguloParado.current;
+    if (esperandoAntes || de === null) return;
+    anguloParado.current = null;
+    const el = giroEl.current;
+    if (leve || !el || typeof el.animate !== 'function') return;
+    // Até onde o relógio manda no fim da partida, sempre girando para a frente (e pelo menos meia volta).
+    let ate = anguloDaRoda(relogioNatal() + PARTIDA_MS);
+    while (ate < de + 180) ate += 360;
+    const opcoes: KeyframeAnimationOptions = { duration: PARTIDA_MS, easing: 'cubic-bezier(.5, 0, .3, 1)' };
+    el.animate([{ transform: `rotate(${de}deg)` }, { transform: `rotate(${ate}deg)` }], opcoes);
+    for (const c of el.querySelectorAll<HTMLElement>('.vr-cabine-contra')) {
+      c.animate([{ transform: `rotate(${-de}deg)` }, { transform: `rotate(${-ate}deg)` }], opcoes);
+    }
+  }, [esperandoAntes, leve]);
 
   const cabines = viagens.map((n, i) => (aberta ? porChave.get(chaveDaVolta(n))?.[i] ?? [] : []));
 
@@ -414,7 +445,7 @@ export function RodaGigante({ meuId, leve }: { meuId: string | null; leve: boole
   const ocupantes = cabines.map(c => c.map(p => p.id).join()).join('|');
   useEffect(() => { setFoco(null); }, [ocupantes]);
 
-  const angulo = parada ? (aberta ? anguloDaRoda(agora) : 0) : 0;
+  const angulo = parada ? (anguloParado.current ?? (aberta ? anguloDaRoda(agora) : 0)) : 0;
   const giroEstilo = parada
     ? { transform: `rotate(${angulo}deg)` }
     : { animationDuration: `${VOLTA_MS / 1000}s`, animationDelay: `${sincronia.atrasoS}s` };
@@ -423,11 +454,11 @@ export function RodaGigante({ meuId, leve }: { meuId: string | null; leve: boole
     : { animationDuration: `${VOLTA_MS / 1000}s`, animationDelay: `${sincronia.atrasoS}s` };
 
   return (
-    <div ref={raiz} className={cn('vr-roda', parada && 'parada', !aberta && 'fechada')} style={{ width: LARGURA_RODA, height: ALTURA_RODA }}>
+    <div ref={raiz} className={cn('vr-roda', parada && 'parada', !aberta && 'fechada', esperandoAntes && 'esperando')} style={{ width: LARGURA_RODA, height: ALTURA_RODA }}>
       <style>{CSS_LEDS}</style>
       <DefsDaRoda />
       <Armacao />
-      <div key={sincronia.chave} className="vr-roda-giro" style={{ left: CX - C, top: CY - C, width: DISCO, height: DISCO, ...giroEstilo }}>
+      <div ref={giroEl} key={sincronia.chave} className="vr-roda-giro" style={{ left: CX - C, top: CY - C, width: DISCO, height: DISCO, ...giroEstilo }}>
         <Aro />
         {CAMADAS_LED.map(c => <CamadaDeLeds key={c.id} id={c.id} leds={c.leds} />)}
         <LuzesDoAro camada={0} />

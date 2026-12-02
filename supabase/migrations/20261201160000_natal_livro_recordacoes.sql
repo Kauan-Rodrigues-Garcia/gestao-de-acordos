@@ -26,7 +26,8 @@
 -- ## Quem pode ler
 --
 -- Todo mundo logado vê as fotos publicadas (as que os dois mandaram), com
--- nome, foto e setor da dupla — o mesmo que a roda já mostra nas cabines.
+-- nome, foto e setor da dupla — o setor com que giraram (gravado na cabine),
+-- mesmo que alguém tenha sido transferido depois.
 -- As que só um mandou aparecem só para os dois da dupla (para saber que falta
 -- o outro).
 --
@@ -160,8 +161,10 @@ BEGIN
     FROM public.natal_livro_fotos f
     JOIN public.perfis pa ON pa.id = f.perfil_a
     JOIN public.perfis pb ON pb.id = f.perfil_b
-    LEFT JOIN public.setores sa ON sa.id = pa.setor_id
-    LEFT JOIN public.setores sb ON sb.id = pb.setor_id
+    LEFT JOIN public.natal_roda_cabines ca ON ca.chave = f.chave AND ca.cabine = f.cabine AND ca.perfil_id = f.perfil_a
+    LEFT JOIN public.natal_roda_cabines cb ON cb.chave = f.chave AND cb.cabine = f.cabine AND cb.perfil_id = f.perfil_b
+    LEFT JOIN public.setores sa ON sa.id = ca.setor_id
+    LEFT JOIN public.setores sb ON sb.id = cb.setor_id
    WHERE f.publicada_em IS NOT NULL OR v_eu IN (f.perfil_a, f.perfil_b)
    ORDER BY f.publicada_em NULLS LAST, f.tirada_em
    LIMIT 600;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AFUNDA_MS, NASCE_MS, PAUSA_MS, SUBMERSO_MS, TURBO_MAX, ZOEIRAS_DO_SOL,
+  AFUNDA_MS, ALCANCE_DA_SOMBRA, CARGA_S, DESCARGA_POR_S, ESPERA_CARGA_MS, NASCE_MS, PAUSA_MS, SUBMERSO_MS, TURBO_MAX, ZOEIRAS_DO_SOL,
+  cargaDepois, sombraDoCartao, sombraNaAreia,
   descansando, desvioAngular, mergulhoEm, sortearZoeira, tocouNoMar, turboDepois,
 } from './solBrincadeira';
 
@@ -61,5 +62,44 @@ describe('descanso e zoeiras', () => {
       const sorte = (k + 0.5) / ZOEIRAS_DO_SOL.length;
       expect(sortearZoeira(k, sorte)).not.toBe(k);
     }
+  });
+});
+
+describe('carga e onda de choque', () => {
+  it('só carrega segurando parado depois da espera, e enche em CARGA_S', () => {
+    expect(cargaDepois(0, ESPERA_CARGA_MS - 1, 0.1)).toBe(0);
+    let c = 0;
+    for (let i = 0; i < Math.ceil(CARGA_S * 60) + 1; i++) c = cargaDepois(c, ESPERA_CARGA_MS + i * 16, 1 / 60);
+    expect(c).toBe(1);
+  });
+
+  it('mexer ou largar descarrega, sem passar de 0', () => {
+    expect(cargaDepois(0.5, null, 0.1)).toBeCloseTo(0.5 - DESCARGA_POR_S * 0.1);
+    expect(cargaDepois(0.05, null, 1)).toBe(0);
+  });
+});
+
+describe('sombras que seguem o sol', () => {
+  it('a sombra do card cai para o lado oposto ao sol', () => {
+    const s = sombraDoCartao(500, 300, 300, 300)!;
+    expect(s.x).toBeGreaterThan(0);
+    expect(Math.abs(s.y)).toBeLessThan(0.001);
+    const cima = sombraDoCartao(300, 100, 300, 300)!;
+    expect(cima.y).toBeLessThan(0);
+  });
+
+  it('mais longe: mais comprida e mais fraca; fora do alcance, sem sombra', () => {
+    const perto = sombraDoCartao(400, 300, 300, 300)!, longe = sombraDoCartao(800, 300, 300, 300)!;
+    expect(Math.hypot(longe.x, longe.y)).toBeGreaterThan(Math.hypot(perto.x, perto.y));
+    expect(longe.opacidade).toBeLessThan(perto.opacidade);
+    expect(sombraDoCartao(300 + ALCANCE_DA_SOMBRA, 300, 300, 300)).toBeNull();
+  });
+
+  it('na areia: sol à esquerda empurra a sombra para a direita e estica com o sol baixo', () => {
+    const alto = sombraNaAreia(500, 400, 300, 0), baixo = sombraNaAreia(500, 400, 300, 360);
+    expect(alto.desvio).toBeGreaterThan(0);
+    expect(baixo.estica).toBeGreaterThan(alto.estica);
+    expect(sombraNaAreia(100, 400, 300, 0).desvio).toBeLessThan(0);
+    expect(sombraNaAreia(500, 400, 300, 450).opacidade).toBeLessThan(1);
   });
 });

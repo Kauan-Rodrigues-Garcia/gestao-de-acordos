@@ -6,7 +6,8 @@
  *   • a foto só fica publicada quando os DOIS da cabine mandam;
  *   • quem não estava na cabine (ou estava sozinho) não manda;
  *   • todo mundo lê as publicadas; a que só um mandou, só a dupla vê;
- *   • mandar duas vezes não muda a hora do primeiro envio.
+ *   • mandar duas vezes não muda a hora do primeiro envio;
+ *   • quem é transferido depois continua com o setor com que girou.
  */
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ beforeAll(async () => {
     $$;
     create table public.setores (id uuid primary key, nome text);
     create table public.perfis (id uuid primary key, nome text, foto_url text, setor_id uuid);
-    create table public.natal_roda_cabines (chave bigint, cabine smallint, ordem smallint, perfil_id uuid, primary key (chave, cabine, ordem));
+    create table public.natal_roda_cabines (chave bigint, cabine smallint, ordem smallint, perfil_id uuid, setor_id uuid, primary key (chave, cabine, ordem));
     insert into public.setores values ('00000000-0000-4000-8000-0000000000a1', 'Play 2');
     insert into public.perfis values
       ('${ANA}', 'Ana Paula', 'https://x/ana.png', '00000000-0000-4000-8000-0000000000a1'),
@@ -48,7 +49,7 @@ beforeAll(async () => {
       ('${CARLA}', 'Carla Mendes', null, null),
       ('${DIEGO}', 'Diego Alves', null, null);
     -- cabine 2: Ana e Bruno; cabine 5: a Carla sozinha
-    insert into public.natal_roda_cabines values (${CHAVE}, 2, 0, '${BRUNO}'), (${CHAVE}, 2, 1, '${ANA}'), (${CHAVE}, 5, 0, '${CARLA}');
+    insert into public.natal_roda_cabines values (${CHAVE}, 2, 0, '${BRUNO}', '00000000-0000-4000-8000-0000000000a1'), (${CHAVE}, 2, 1, '${ANA}', '00000000-0000-4000-8000-0000000000a1'), (${CHAVE}, 5, 0, '${CARLA}', null);
   `);
   await db.exec(MIGRATION);
 });
@@ -98,6 +99,14 @@ describe('livro de recordações', () => {
     expect(ana).toEqual([{ enviou_eu: true, enviou_par: false }]);
     const carla = await como(CARLA, 'select * from public.fn_natal_livro_estado($1, 2, 444)', [CHAVE]);
     expect(carla).toHaveLength(0);
+  });
+
+  it('transferido depois: o livro mostra o setor com que a dupla girou', async () => {
+    await db.exec(`insert into public.setores values ('00000000-0000-4000-8000-0000000000a2', 'Play 5');
+      update public.perfis set setor_id = '00000000-0000-4000-8000-0000000000a2' where id = '${ANA}';`);
+    const linhas = await como<{ semente: string; a_setor: string; b_setor: string }>(CARLA, 'select * from public.fn_natal_livro_ler()');
+    const foto = linhas.find(l => Number(l.semente) === 111)!;
+    expect([foto.a_setor, foto.b_setor]).toEqual(['Play 2', 'Play 2']);
   });
 
   it('sem login não lê nada', async () => {

@@ -116,3 +116,11 @@
 .pr-praia.quieto .pr-siri, .pr-praia.quieto .pr-vapor { display: none; }
 /* Sem `prefers-reduced-motion` de propósito, como o resto do Natal (o Windows
    em «melhor desempenho» avisa `reduce` e a praia ficava parada). */
+
+/* As sombras que seguem o sol solto (02/12/2026): `PraiaDoRecorte` escreve o
+   `transform` de cada elipse `data-sombra`; ao largar, voltam devagar. As do
+   castelo e do baldinho só existem com o sol solto (de dia o sol está no alto). */
+.pr-cenario [data-sombra] { transform-box: fill-box; transform-origin: center; transition: transform .8s ease, opacity .8s ease; }
+.pr-praia.com-sol .pr-cenario [data-sombra] { opacity: .24; transition: transform .12s linear, opacity .3s ease; }
+.pr-cenario .pr-sombra-extra { opacity: 0; }
+.pr-praia.com-sol .pr-cenario .pr-sombra-extra { opacity: .2; }

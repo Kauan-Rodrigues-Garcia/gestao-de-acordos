@@ -6,7 +6,7 @@ import { relogioNatal, adiantarRelogioNatalParaTeste } from '../musica';
 import { horaDe, useAgendaDoTrem } from '../trem/agenda';
 import { SemFotoDePerfil, useInscricao } from '../trem/passageiros';
 import { CABINES, VOLTA_MS, chaveDaVolta, naPlataforma, rodaAberta, segundosAtePlataforma, viagemDaCabine } from './roda/giro';
-import { useCabines } from './roda/cabines';
+import { rodaEsperando, useCabines } from './roda/cabines';
 import { Foto, RodaGigante } from './roda/RodaGigante';
 import { CartaoDoTicket } from './roda/CartaoDoTicket';
 import { LivroDeRecordacoes, abrirLivro } from './foto/LivroDeRecordacoes';
@@ -81,8 +81,11 @@ function BilheteDoEmbarque({ leve }: { leve: boolean }) {
   }
   const embarcando = menor < 0;
   const chave = aberta ? chaveDaVolta(viagemDaCabine(agora, i) + (embarcando ? 0 : 1)) : null;
-  const cabines = useCabines(chave === null ? [] : [chave]);
+  // As voltas em que as cabines estão agora (as mesmas da roda): todas vazias = esperando a fila.
+  const naRoda = aberta ? [...new Set(Array.from({ length: CABINES }, (_, k) => chaveDaVolta(viagemDaCabine(agora, k))))] : [];
+  const cabines = useCabines(chave === null ? naRoda : [...new Set([...naRoda, chave])]);
   const pessoas = chave === null ? [] : cabines.get(chave)?.[i] ?? [];
+  const esperando = aberta && rodaEsperando(cabines, naRoda) && !pessoas.length;
 
   if (!agenda) return null;
   if (!aberta) {
@@ -97,6 +100,22 @@ function BilheteDoEmbarque({ leve }: { leve: boolean }) {
           </div>
         </div>
         <div className="vr-bil-pe">As cabines estão descansando</div>
+      </div>
+    );
+  }
+  if (esperando) {
+    // Sem par na fila: a roda espera parada (Cleber, 02/12/2026).
+    return (
+      <div className="vr-bil">
+        <PainelDeLed parado={leve} texto="ESPERANDO A FILA ★ 2 DO MESMO SETOR GIRAM JUNTOS ★ INSIRA SEU TICKET ★ " />
+        <div className="vr-bil-corpo">
+          <div className="vr-bil-num"><small>roda</small><b>🎟️</b></div>
+          <div className="vr-bil-info">
+            <p className="vr-bil-grande">Esperando a fila</p>
+            <span className="vr-bil-setor">2 do mesmo setor</span>
+          </div>
+        </div>
+        <div className="vr-bil-pe">Insira seu ticket na bilheteria</div>
       </div>
     );
   }
