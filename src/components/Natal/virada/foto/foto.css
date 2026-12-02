@@ -153,3 +153,7 @@
 }
 .fc-aviso-botao:hover { transform: translateY(-1px); }
 .fc-aviso-botao:active { transform: translateY(1px); box-shadow: 1px 1px 0 #141026; }
+
+/* Uma foto por dupla (02/12/2026): a dupla que já tem foto vê a câmera calma, com o ✓, que abre as fotos. */
+.fc-bolha.feita .fc-bolha-camera { animation: none; }
+.fc-bolha.feita .fc-bolha-texto { background: #2FAE78; color: #FFFFFF; animation: none; }

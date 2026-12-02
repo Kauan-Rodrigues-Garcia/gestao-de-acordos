@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils';
 import type { FotoDaCabine } from './useFotoDaCabine';
+import { abrirLivro } from './LivroDeRecordacoes';
 import './foto.css';
 
 /*
@@ -35,8 +36,19 @@ export function BolhaDaCamera({ foto, nomePar, lado, leve }: {
   foto: FotoDaCabine; nomePar: string; lado: 'esq' | 'dir'; leve: boolean;
 }) {
   const { estado } = foto;
-  const modo = estado.eu !== null ? 'esperando' : estado.par !== null ? 'convite' : 'livre';
   const nome = primeiroNome(nomePar);
+  if (foto.jaTem) {
+    // Uma foto por dupla (02/12/2026): a desta dupla já existe; o clique abre as fotos.
+    const titulo = `Você e ${nome} já têm a foto de vocês (é uma por dupla). Clique para ver.`;
+    return (
+      <button type="button" className={cn('fc-bolha feita', lado, leve && 'quieta')} title={titulo} aria-label={titulo}
+        onClick={e => { e.stopPropagation(); abrirLivro('minhas'); }}>
+        <span className="fc-bolha-camera"><DesenhoDaCamera /></span>
+        <span className="fc-bolha-texto">Foto com {nome} ✓</span>
+      </button>
+    );
+  }
+  const modo = estado.eu !== null ? 'esperando' : estado.par !== null ? 'convite' : 'livre';
   const texto = modo === 'esperando' ? `Esperando ${nome}…` : modo === 'convite' ? `${nome} quer foto! Clica!` : `Foto com ${nome}!`;
   const titulo = modo === 'esperando'
     ? `Você pediu a foto. Assim que ${nome} clicar, ela sai nas duas telas. Clique para cancelar.`

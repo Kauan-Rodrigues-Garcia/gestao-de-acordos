@@ -7,6 +7,7 @@ import { guardarFoto } from './minhasFotos';
 import type { DadosDaFoto } from './modelos';
 import { prepararSomDaFoto } from './som';
 import { tocarSomNotificacao } from '@/lib/som-notificacao';
+import { fotoDaDupla, registrarFoto } from './umaPorDupla';
 
 /*
  * A foto da cabine, do lado de quem está nela (Cleber, 01/12/2026): abre o
@@ -23,6 +24,8 @@ const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] ?? nome;
 export interface FotoDaCabine {
   /** Estou numa cabine com par, com a roda aberta (a câmera aparece). */
   ativo: boolean;
+  /** Esta dupla já tem a foto dela (uma por dupla, para sempre): a câmera não tira outra. */
+  jaTem: boolean;
   estado: Estado;
   /** A foto que acabou de sair (a tela mostra; `fechar` some com ela). */
   foto: DadosDaFoto | null;
@@ -48,6 +51,9 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
   const [estado, setEstado] = useState<Estado>(ESTADO_INICIAL);
   const [foto, setFoto] = useState<DadosDaFoto | null>(null);
   const [parEnviou, setParEnviou] = useState<ReadonlySet<number>>(new Set());
+  const [jaTem, setJaTem] = useState(false);
+  const jaTemRef = useRef(false);
+  jaTemRef.current = jaTem;
   const atual = useRef<Estado>(ESTADO_INICIAL);
   const canal = useRef<CanalDaCabine | null>(null);
   // O que o efeito do canal precisa saber agora, sem refazer o canal a cada render.
@@ -65,10 +71,14 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
       // A mesma ordem dos dois lados (a semente decide quem fica de que lado).
       const [a, b] = [e, pr].sort((x, y) => (x.id < y.id ? -1 : 1));
       const dados: DadosDaFoto = { semente: p.foto, cabine: cb, chave: ch, quando: Date.now(), pessoas: [a, b] };
-      guardarFoto(dados);
-      setFoto(dados);
+      // Uma foto por dupla (02/12/2026): só aparece depois de registrada como a da dupla.
+      setJaTem(true);
+      void registrarFoto(e.id, pr.id, { chave: ch, cabine: cb, semente: p.foto }).then(ok => {
+        if (ok) { guardarFoto(dados); setFoto(dados); }
+        else toast.info(`Você e ${primeiroNome(pr.nome)} já têm a foto de vocês: é uma foto por dupla. 📸`);
+      });
     }
-    if (p.parPediu && pr) {
+    if (p.parPediu && pr && !jaTemRef.current) {
       // Em qualquer tela, com o som de notificação (Cleber, 02/12/2026), e o
       // botão para tirar a foto dali mesmo, sem ter de ir ao Analítico.
       tocarSomNotificacao('atencao');
@@ -91,6 +101,10 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
     atual.current = ESTADO_INICIAL;
     setEstado(ESTADO_INICIAL);
     setParEnviou(new Set());
+    // A dupla já tem foto (de qualquer dia)? Então a câmera não tira outra.
+    setJaTem(false);
+    let vivo = true;
+    void fotoDaDupla(meuId, parId).then(f => { if (vivo && f) setJaTem(true); });
     const aoReceber = (m: Mensagem) => {
       if (m.tipo === 'enviei') {
         if (m.de === parId) setParEnviou(s => new Set(s).add(m.semente));
@@ -106,6 +120,7 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
     const tchau = () => c.enviar({ tipo: 'tchau', de: meuId });
     window.addEventListener('pagehide', tchau);
     return () => {
+      vivo = false;
       window.clearInterval(vencer);
       window.removeEventListener('pagehide', tchau);
       tchau();
@@ -115,7 +130,7 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
   }, [ativo, meuId, parId, chave, cabine, aplicar]);
 
   const clicar = useCallback(() => {
-    if (!meuId || !parId) return;
+    if (!meuId || !parId || jaTemRef.current) return;
     prepararSomDaFoto();
     aplicar(avancar(atual.current, { t: 'cliquei', em: Date.now() }, meuId, parId));
   }, [meuId, parId, aplicar]);
@@ -130,5 +145,5 @@ export function useFotoDaCabine({ meuId, pessoas, chave, cabine }: {
   }, [meuId]);
 
   // A foto que saiu continua na tela mesmo se a viagem acabar (a cabine troca de par).
-  return { ativo, estado, foto, parEnviou, clicar, desistir, fechar, avisarEnvio };
+  return { ativo, jaTem, estado, foto, parEnviou, clicar, desistir, fechar, avisarEnvio };
 }

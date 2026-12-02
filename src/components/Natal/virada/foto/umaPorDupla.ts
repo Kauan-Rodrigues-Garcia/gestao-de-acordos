@@ -1,0 +1,55 @@
+import { rpcSemTipo } from '@/lib/supabaseSemTipo';
+
+/**
+ * UMA foto por dupla, para sempre (Cleber, 02/12/2026: «se cair a mesma dupla
+ * de novo, não pode tirar foto; só pode tirar foto com dupla diferente»).
+ * Migration 20261202150000: `natal_roda_fotos_duplas` guarda a foto de cada
+ * dupla; a primeira que sai fica sendo a dela.
+ *
+ * No `npm run dev` sem as funções (o laboratório), o registro fica no
+ * `localStorage`, para dar para testar.
+ */
+
+export interface FotoRegistrada { chave: number; cabine: number; semente: number }
+
+const semFuncao = (msg: string) => /fn_natal_roda_(foto_da_dupla|registrar_foto)|could not find|does not exist/i.test(msg);
+const CHAVE_LOCAL = 'virada:fotos-duplas:local';
+const duplaLocal = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+function lerLocal(): Record<string, FotoRegistrada> {
+  try { return JSON.parse(localStorage.getItem(CHAVE_LOCAL) ?? '{}') as Record<string, FotoRegistrada>; } catch { return {}; }
+}
+
+/** A foto que a dupla (eu + par) já tem, ou `null`. Em erro, `null` (o banco barra de novo no registro). */
+export async function fotoDaDupla(meuId: string, parId: string): Promise<FotoRegistrada | null> {
+  const { data, error } = await rpcSemTipo<{ chave: number; cabine: number; semente: number }[]>('fn_natal_roda_foto_da_dupla', { p_par: parId });
+  if (error) {
+    if (import.meta.env.DEV && semFuncao(error.message)) return lerLocal()[duplaLocal(meuId, parId)] ?? null;
+    return null;
+  }
+  const l = data?.[0];
+  return l ? { chave: Number(l.chave), cabine: Number(l.cabine), semente: Number(l.semente) } : null;
+}
+
+/**
+ * A foto acabou de sair: registra como a da dupla. Devolve `true` se ela é a
+ * foto da dupla (nova, ou a mesma que o par já registrou) e `false` se a dupla
+ * já tinha outra (a tela não mostra a nova).
+ */
+export async function registrarFoto(meuId: string, parId: string, f: FotoRegistrada): Promise<boolean> {
+  const { data, error } = await rpcSemTipo<{ semente: number; nova: boolean }[]>('fn_natal_roda_registrar_foto', {
+    p_chave: f.chave, p_cabine: f.cabine, p_semente: f.semente,
+  });
+  if (error) {
+    if (import.meta.env.DEV && semFuncao(error.message)) {
+      const todas = lerLocal(), k = duplaLocal(meuId, parId);
+      if (!todas[k]) { todas[k] = f; try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(todas)); } catch { /* modo privado */ } }
+      return todas[k].semente === f.semente;
+    }
+    // Produção antes da migration 20261202150000: segue como antes (a trava entra quando ela for aplicada).
+    if (semFuncao(error.message)) return true;
+    // Sem confirmar no banco, não mostra (é melhor que deixar a dupla tirar duas).
+    return false;
+  }
+  const l = data?.[0];
+  return !!l && (l.nova || Number(l.semente) === f.semente);
+}

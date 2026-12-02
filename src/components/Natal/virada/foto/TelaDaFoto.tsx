@@ -136,8 +136,9 @@ export function TelaDaFoto({ dados, meuId, comDisparo, parEnviouAoVivo = false, 
       aoEnviar?.(dados.semente);
       somDoCarimbo();
       if (e.enviouPar) setFesta(f => f + 1);
-    } catch {
-      toast.error('Não deu para mandar para o livro agora. Tente de novo.');
+    } catch (e) {
+      if (e instanceof Error && /JA_TEM_FOTO/.test(e.message)) toast.info(`Você e ${primeiroNome(par.nome)} já têm a foto de vocês no livro: é uma por dupla.`);
+      else toast.error('Não deu para mandar para o livro agora. Tente de novo.');
     } finally {
       setMandando(false);
     }
@@ -187,7 +188,7 @@ export function TelaDaFoto({ dados, meuId, comDisparo, parEnviouAoVivo = false, 
           <div className="fc-barra">
             <div className="min-w-0">
               <p className="fc-titulo">Você e {primeiroNome(par.nome)} na cabine {dados.cabine + 1}! 🎡</p>
-              <p className="fc-sub">Cada foto sai diferente: outro modelo, outra pose, outra frase.</p>
+              <p className="fc-sub">É a foto de vocês: uma por dupla, então guarde bem!</p>
               <div className="fc-botoes">
                 <button type="button" className="fc-btn" onClick={() => void baixar()} disabled={baixando}>
                   {baixando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Baixar a foto
