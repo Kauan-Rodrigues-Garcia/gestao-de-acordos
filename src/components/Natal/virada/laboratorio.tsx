@@ -12,7 +12,8 @@
  * manda para o livro. As abas conversam pelo navegador (`BroadcastChannel`),
  * e o livro mora no `localStorage`. Uma aba só: `?eu=1&par=auto` (a Ana
  * clica e manda sozinha, um pouquinho depois de você). `?aba=fotos` mostra os
- * quatro modelos lado a lado (`&frase=N` troca as frases).
+ * quatro modelos lado a lado (`&frase=N` troca as frases). `?aba=variacoes`: as
+ * variações de foto para o Cleber escolher (02/12/2026).
  *
  * A roda esperando a fila (02/12/2026): `?fila=vazia` (nenhum par: a roda
  * fica parada, com o bilhete «Esperando a fila») e `?fila=chega` (vazia, e
@@ -33,7 +34,8 @@ import { semearCabinesParaLaboratorio } from './roda/cabines';
 import { FaixaDaRoda } from './FaixaDaRoda';
 import { TopoNevado } from '../BonecoDeNeve';
 import { BolaDaSaudacao } from '../BolaDaSaudacao';
-import { FotoDaDupla, MODELOS, type DadosDaFoto } from './foto/modelos';
+import { useState } from 'react';
+import { FotoDaDupla, IDS_ATIVOS, MODELOS, NOME_DO_MODELO, VARIACOES, type DadosDaFoto } from './foto/modelos';
 import { abrirCanalDaCabine, topicoDaCabine, usarCanalDoNavegador } from './foto/canal';
 import { enviarComoOutroNoLaboratorio, usarLivroDoNavegador } from './foto/livro';
 import type { Mensagem } from './foto/combinado';
@@ -160,6 +162,67 @@ function Vitrine() {
   );
 }
 
+// ── A escolha das variações (`?aba=variacoes`, 02/12/2026) ──────────────────────
+/*
+ * Cleber: «faz variações, fundos novos, poses novas, mas cria uma página pra eu
+ * escolher quais eu quero». Cada variação com uma dupla de exemplo; marca as
+ * que quer e «Copiar minha escolha» leva os ids (é só colar no chat). A
+ * marcação fica neste navegador (localStorage) para não perder no F5.
+ */
+const CHAVE_ESCOLHA = 'virada:fotos:escolha';
+
+function EscolhaDasVariacoes() {
+  const [marcadas, setMarcadas] = useState<Set<string>>(() => {
+    try { const v = JSON.parse(localStorage.getItem(CHAVE_ESCOLHA) ?? 'null'); if (Array.isArray(v)) return new Set(v as string[]); } catch { /* nada */ }
+    return new Set(IDS_ATIVOS);
+  });
+  const [copiou, setCopiou] = useState(false);
+  const [frase, setFrase] = useState(0);
+  const guardar = (n: Set<string>) => { setMarcadas(n); try { localStorage.setItem(CHAVE_ESCOLHA, JSON.stringify([...n])); } catch { /* nada */ } };
+  const alternar = (id: string) => { const n = new Set(marcadas); if (n.has(id)) n.delete(id); else n.add(id); guardar(n); };
+  const texto = `Fotos escolhidas (${marcadas.size}): ${VARIACOES.filter(v => marcadas.has(v.id)).map(v => v.id).join(', ')}`;
+  const copiar = async () => { try { await navigator.clipboard.writeText(texto); setCopiou(true); window.setTimeout(() => setCopiou(false), 2500); } catch { window.prompt('Copie:', texto); } };
+  const a = { ...pessoa(4), nome: 'Cleber Junior', setor: 'Play 2' }, b = { ...pessoa(7), nome: 'Ana Paula', setor: 'Play 2' };
+  return (
+    <div className="min-h-screen bg-background p-6 text-foreground">
+      <div className="sticky top-0 z-10 -mx-6 mb-6 flex flex-wrap items-center gap-3 border-b bg-background/95 px-6 py-3 backdrop-blur">
+        <div className="mr-auto">
+          <h1 className="text-xl font-bold">Fotos da roda-gigante: escolha as variações</h1>
+          <p className="text-sm text-muted-foreground">Marque as que podem sair nas fotos. Cada foto sorteia uma das marcadas. As 4 primeiras são as de hoje.</p>
+        </div>
+        <button type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={() => setFrase(f => f + 1)}>Trocar as frases</button>
+        <button type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={() => guardar(new Set(VARIACOES.map(v => v.id)))}>Marcar todas</button>
+        <button type="button" className="rounded-md border px-3 py-1.5 text-sm" onClick={() => guardar(new Set())}>Desmarcar todas</button>
+        <span className="text-sm font-semibold">{marcadas.size} de {VARIACOES.length} marcadas</span>
+        <button type="button" disabled={!marcadas.size} className="rounded-md bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground disabled:opacity-50" onClick={() => void copiar()}>
+          {copiou ? 'Copiado! Cole no chat' : 'Copiar minha escolha'}
+        </button>
+      </div>
+      {MODELOS.map(m => (
+        <section key={m} className="mb-8">
+          <h2 className="mb-3 text-lg font-bold">{NOME_DO_MODELO[m]}</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {VARIACOES.filter(v => v.modelo === m).map((v, k) => {
+              const ligada = marcadas.has(v.id);
+              const dados: DadosDaFoto = { semente: 7 * (frase + k) * 4 + 4, cabine: 3, chave: 0, quando: Date.now(), pessoas: [a, b] };
+              return (
+                <label key={v.id} className={`block cursor-pointer overflow-hidden rounded-xl border-2 transition ${ligada ? 'border-primary shadow-lg' : 'border-border opacity-60'}`}>
+                  <FotoDaDupla dados={dados} hrefs={[a.foto, b.foto]} prefixo={`e-${v.id}`} variacao={v} className="block h-auto w-full" />
+                  <div className="flex items-center gap-3 px-3 py-2">
+                    <input type="checkbox" className="h-5 w-5" checked={ligada} onChange={() => alternar(v.id)} />
+                    <span className="font-semibold">{v.nome}</span>
+                    <code className="ml-auto text-xs text-muted-foreground">{v.id}</code>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 // ── As abas de mentira ───────────────────────────────────────────────────────
 
 function Botao({ children, primario }: { children: React.ReactNode; primario?: boolean }) {
@@ -238,6 +301,7 @@ function CabecalhoAnalitico() {
 
 function Lab() {
   if (aba === 'fotos') return <Vitrine />;
+  if (aba === 'variacoes') return <EscolhaDasVariacoes />;
   const caminho = aba === 'acordos' ? '/acordos' : aba === 'dashboard' ? '/' : '/analitico';
   const cena = aba === 'analitico' ? null : cenaDaRota(caminho, 'detalhado');
   return (

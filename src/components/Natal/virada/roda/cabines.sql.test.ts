@@ -20,6 +20,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const MIGRATION = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261130180000_natal_roda_cabines.sql'), 'utf8');
 // A fila própria da roda (02/12/2026): o sorteio lê `natal_roda_inscricoes`, não a fila do trem.
 const FILA_PROPRIA = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261202110000_natal_roda_fila_propria.sql'), 'utf8');
+// Quem está numa volta vizinha não entra nesta (02/12/2026: a mesma dupla aparecia em duas cabines).
+const SEM_REPETIR = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261202130000_natal_roda_sem_repetir_vizinha.sql'), 'utf8');
 
 const P = (n: number) => `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`;
 const S1 = '00000000-0000-4000-8000-0000000000b1', S2 = '00000000-0000-4000-8000-0000000000b2';
@@ -61,6 +63,7 @@ beforeAll(async () => {
   `);
   await db.exec(MIGRATION);
   await db.exec(FILA_PROPRIA);
+  await db.exec(SEM_REPETIR);
   minuto = Number((await db.query<{ m: number }>('select floor(extract(epoch from now()) / 60)::bigint as m')).rows[0].m);
 });
 
@@ -137,5 +140,21 @@ describe('sorteio das cabines da roda-gigante', () => {
     if (bruno) expect(bruno.setor_nome).toBe('Play 5');
     // Play 2 tem um par (Ana + Eva); Play 5 tem três pessoas: um par e um esperando
     expect(porCabine.size).toBe(2);
+  });
+
+  it('a mesma pessoa nunca fica em duas voltas vizinhas (não aparece em duas cabines ao mesmo tempo)', async () => {
+    const ids = async (chave: number) => new Set((await cabines(chave)).map(l => l.perfil_id));
+    const a = await ids(minuto + 12);
+    expect(a.size).toBeGreaterThan(0);
+    // a volta seguinte não repete ninguém da anterior (e, sem par livre, nem é gravada)
+    const b = await ids(minuto + 16);
+    for (const id of b) expect(a.has(id)).toBe(false);
+    // duas voltas depois a roda já não cruza: pode girar de novo
+    const c = await ids(minuto + 20);
+    expect(c.size).toBeGreaterThan(0);
+    for (const id of c) expect(b.has(id)).toBe(false);
+    // e, sorteando fora de ordem, a de trás também respeita a da frente
+    const d = await ids(minuto + 8);
+    for (const id of d) expect(a.has(id)).toBe(false);
   });
 });

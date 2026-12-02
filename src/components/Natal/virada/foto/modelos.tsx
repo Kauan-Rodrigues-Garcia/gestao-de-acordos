@@ -19,8 +19,13 @@ import { useFotosResolvidas } from '../../trem/passageiros';
  *   festa    — a polaroid da virada: fogos, confete, varal de luzes, os dois
  *              de chapéu de festa fazendo selfie, e o «2027» dourado.
  *
- * A semente da foto (`combinado.ts`) escolhe o modelo, a frase e quem fica de
- * cada lado: cada foto sai diferente, e igual nas duas telas. Tudo é desenho
+ * Cada modelo tem VARIAÇÕES (02/12/2026, Cleber: «3 fotos iguais, duplas
+ * diferentes mas o fundo igual»): cores, céu, cabine e poses novas. O Cleber
+ * escolhe quais valem na vitrine do lab (`/lab-virada.html?aba=variacoes`) e
+ * elas vão para `VARIACOES_ATIVAS`.
+ *
+ * A semente da foto (`combinado.ts`) escolhe a variação, a frase e quem fica
+ * de cada lado: cada foto sai diferente, e igual nas duas telas. Tudo é desenho
  * (nada de imagem de fora), com as fontes do sistema — para o SVG virar PNG no
  * download (`imagem.ts`) do mesmo jeito que aparece na tela.
  */
@@ -79,12 +84,18 @@ const FRASES: Record<Modelo, number> = {
   fofo: FRASES_FOFAS.length, estreia: FRASES_SERIAS.length, gibi: FALAS_DO_GIBI.length, festa: FRASES_DA_FESTA.length,
 };
 
-export interface Escolha { modelo: Modelo; frase: number; trocar: boolean }
+export interface Escolha { modelo: Modelo; variacao: Variacao; frase: number; trocar: boolean }
 
-/** O que a semente escolhe: o modelo, a frase e se os dois trocam de lado. */
-export function escolhaDaFoto(semente: number): Escolha {
-  const modelo = MODELOS[semente % MODELOS.length];
-  return { modelo, frase: Math.floor(semente / 7) % FRASES[modelo], trocar: Math.floor(semente / 131) % 2 === 1 };
+/**
+ * O que a semente escolhe: a variação (entre as ativas), a frase e se os dois
+ * trocam de lado. Com as 4 originais ativas, na ordem de `MODELOS`, sai
+ * exatamente o que saía antes das variações (as fotos do livro não mudam).
+ */
+export function escolhaDaFoto(semente: number, ativas: readonly Variacao[] = VARIACOES_ATIVAS): Escolha {
+  const lista = ativas.length ? ativas : VARIACOES_ATIVAS;
+  const variacao = lista[semente % lista.length];
+  const modelo = variacao.modelo;
+  return { modelo, variacao, frase: Math.floor(semente / 7) % FRASES[modelo], trocar: Math.floor(semente / 131) % 2 === 1 };
 }
 
 // ── Ajudantes ────────────────────────────────────────────────────────────────
@@ -129,7 +140,8 @@ const coracao = (x: number, y: number, r: number) =>
 
 // ── Os bonequinhos ───────────────────────────────────────────────────────────
 
-type Pose = 'tchau' | 'vitoria' | 'coracao' | 'joinha' | 'susto' | 'relax' | 'selfie';
+export type Pose = 'tchau' | 'vitoria' | 'coracao' | 'joinha' | 'susto' | 'relax' | 'selfie'
+  | 'apontar' | 'abracoE' | 'abracoD' | 'cruzado' | 'pensando' | 'danca' | 'brinde' | 'faisca';
 type Braco = [cotovelo: [number, number], mao: [number, number]];
 
 /** Os braços de cada pose (cotovelo e mão), em raios da cabeça a partir do centro dela: [esquerdo da tela, direito]. */
@@ -141,6 +153,15 @@ const POSES: Record<Pose, [Braco, Braco]> = {
   susto: [[[-1.5, 0.55], [-1.85, -0.55]], [[1.5, 0.55], [1.85, -0.55]]],
   relax: [[[-1.3, -0.25], [-0.55, -0.4]], [[1.3, -0.25], [0.55, -0.4]]],
   selfie: [[[-1.1, 1.85], [-0.5, 2.05]], [[1.55, 0.45], [2.15, -0.45]]],
+  // as novas (02/12/2026)
+  apontar: [[[-1.15, 1.8], [-0.55, 2.1]], [[1.3, 0.35], [1.5, -1.25]]],
+  abracoE: [[[-1.05, 1.85], [-0.7, 2.45]], [[1.6, 0.95], [2.65, 1.05]]],
+  abracoD: [[[-1.6, 0.95], [-2.65, 1.05]], [[1.05, 1.85], [0.7, 2.45]]],
+  cruzado: [[[-1.15, 1.75], [0.5, 1.55]], [[1.15, 1.75], [-0.5, 1.4]]],
+  pensando: [[[-1.15, 1.8], [-0.55, 2.1]], [[1.1, 1.95], [0.4, 0.88]]],
+  danca: [[[-1.4, 0.5], [-1.75, -0.65]], [[1.35, 1.55], [2.0, 1.95]]],
+  brinde: [[[-1.15, 1.8], [-0.55, 2.1]], [[1.4, 1.25], [1.3, 0.05]]],
+  faisca: [[[-1.05, 1.85], [-0.7, 2.45]], [[1.3, 0.3], [1.55, -0.95]]],
 };
 
 function Boneco({ p, x, y, r, pessoa, href, pose, camisa, chapeu, oculos, suor, anel = '#FFFFFF' }: {
@@ -196,6 +217,34 @@ function Boneco({ p, x, y, r, pessoa, href, pose, camisa, chapeu, oculos, suor, 
         : <text x={x} y={y + r * 0.22} textAnchor="middle" fontSize={r * 0.66} fontWeight={800} fill="#6A5A86" fontFamily={F_REDONDA}>{iniciais(pessoa.nome)}</text>}
       {pose !== 'relax' && <>{mao(be[1], -1, 0)}{mao(bd[1], 1, 1)}</>}
       {pose === 'coracao' && <path d={coracao(x, y - r * 1.25, r * 0.22)} fill="#FF5C8A" stroke={TINTA} strokeWidth={r * 0.04} />}
+      {pose === 'apontar' && (() => {
+        const [mx, my] = bd[1], hx = x + mx * r, hy = y + my * r;
+        return <path d={`M${hx} ${hy - r * 0.22} L${hx + r * 0.04} ${hy - r * 0.6}`} stroke={TINTA} strokeWidth={r * 0.2} strokeLinecap="round" />;
+      })()}
+      {pose === 'brinde' && (() => {
+        const [mx, my] = bd[1], hx = x + mx * r, hy = y + my * r;
+        return (
+          <g stroke={TINTA} strokeWidth={r * 0.045} strokeLinejoin="round">
+            <path d={`M${hx} ${hy - r * 0.2} V${hy - r * 0.62}`} strokeWidth={r * 0.06} />
+            <path d={`M${hx - r * 0.24} ${hy - r * 1.25} L${hx + r * 0.24} ${hy - r * 1.25} L${hx + r * 0.08} ${hy - r * 0.62} L${hx - r * 0.08} ${hy - r * 0.62} Z`} fill="#FFE08A" />
+            <path d={`M${hx - r * 0.2} ${hy - r * 1.08} H${hx + r * 0.2}`} stroke="#FFFFFF" strokeWidth={r * 0.05} />
+            {[[-0.06, -0.95], [0.07, -0.82], [0.02, -1.1]].map(([dx, dy], k) => <circle key={k} cx={hx + dx * r} cy={hy + dy * r} r={r * 0.035} fill="#FFFFFF" stroke="none" />)}
+          </g>
+        );
+      })()}
+      {pose === 'faisca' && (() => {
+        const [mx, my] = bd[1], hx = x + mx * r, hy = y + my * r, tx = hx + r * 0.25, ty = hy - r * 1.05;
+        return (
+          <g>
+            <path d={`M${hx} ${hy} L${tx} ${ty}`} stroke="#8A8F9E" strokeWidth={r * 0.06} strokeLinecap="round" />
+            {Array.from({ length: 10 }, (_, k) => {
+              const a = (k / 10) * Math.PI * 2;
+              return <path key={k} d={`M${tx + Math.cos(a) * r * 0.12} ${ty + Math.sin(a) * r * 0.12} L${tx + Math.cos(a) * r * 0.42} ${ty + Math.sin(a) * r * 0.42}`} stroke={k % 2 ? '#FFD23F' : '#FFF4C2'} strokeWidth={r * 0.05} strokeLinecap="round" />;
+            })}
+            <path d={brilho(tx, ty, r * 0.22)} fill="#FFFFFF" />
+          </g>
+        );
+      })()}
       {pose === 'selfie' && (
         <g transform={`rotate(-20 ${x + 2.15 * r} ${y - 0.45 * r})`}>
           <rect x={x + 2.15 * r - r * 0.2} y={y - 0.45 * r - r * 0.62} width={r * 0.4} height={r * 0.7} rx={r * 0.08} fill="#1C2236" stroke={TINTA} strokeWidth={r * 0.05} />
@@ -262,29 +311,34 @@ function RodaDeFundo({ cx, cy, r, cor, opacidade, luzes }: { cx: number; cy: num
   );
 }
 
-interface Montagem { p: string; d: DadosDaFoto; hrefs: readonly [string | null, string | null]; frase: number; esq: PessoaDaFoto; dir: PessoaDaFoto; hEsq: string | null; hDir: string | null }
+interface Montagem { p: string; d: DadosDaFoto; hrefs: readonly [string | null, string | null]; frase: number; esq: PessoaDaFoto; dir: PessoaDaFoto; hEsq: string | null; hDir: string | null; v: Variacao }
 
 const rodape = (d: DadosDaFoto, setor: string | null) => [`Cabine ${d.cabine + 1}`, setor, dataCurta(d.quando)].filter(Boolean).join('  ·  ');
 
 // ── 1. Fofo ──────────────────────────────────────────────────────────────────
 
-function Fofo({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
+function Fofo({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
+  const c = v.fofo ?? FOFO_PADRAO;
   const sorte = sorteio(d.semente);
-  const estrelas = Array.from({ length: 46 }, () => ({ x: sorte() * 1600, y: sorte() * 420, r: 1.5 + sorte() * 3 }));
+  const estrelas = Array.from({ length: c.estrelas }, () => ({ x: sorte() * 1600, y: sorte() * 420, r: 1.5 + sorte() * 3 }));
   const linhas = quebrar(FRASES_FOFAS[frase], 14);
   const setor = esq.setor ?? dir.setor;
   return (
     <>
       <defs>
         <linearGradient id={`${p}-ceu`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#2E2A63" /><stop offset=".42" stopColor="#7A5BA8" /><stop offset=".74" stopColor="#F29CB7" /><stop offset="1" stopColor="#FFD3A1" />
+          <stop offset="0" stopColor={c.ceu[0]} /><stop offset=".42" stopColor={c.ceu[1]} /><stop offset=".74" stopColor={c.ceu[2]} /><stop offset="1" stopColor={c.ceu[3]} />
         </linearGradient>
         <linearGradient id={`${p}-casco`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#FFC2D3" /><stop offset="1" stopColor="#F27BA0" />
+          <stop offset="0" stopColor={c.casco[0]} /><stop offset="1" stopColor={c.casco[1]} />
         </linearGradient>
         <radialGradient id={`${p}-janela`} cx=".5" cy=".55" r=".7">
           <stop offset="0" stopColor="#FFFBEF" /><stop offset="1" stopColor="#FFDFA6" />
         </radialGradient>
+        <linearGradient id={`${p}-aurora`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#3DFFB0" stopOpacity="0" /><stop offset=".3" stopColor="#3DFFB0" stopOpacity=".55" />
+          <stop offset=".65" stopColor="#B06BFF" stopOpacity=".45" /><stop offset="1" stopColor="#B06BFF" stopOpacity="0" />
+        </linearGradient>
         <clipPath id={`${p}-dentro`}><rect x={530} y={340} width={460} height={268} rx={40} /></clipPath>
         <mask id={`${p}-lua`}>
           <rect width={1600} height={900} fill="#FFFFFF" />
@@ -292,28 +346,45 @@ function Fofo({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
         </mask>
       </defs>
       <rect width={1600} height={900} fill={`url(#${p}-ceu)`} />
+      {c.aurora && [[60, 120, -6], [180, 90, 4], [300, 70, -3]].map(([y, h, g], i) => (
+        <path key={i} d={`M-50 ${y + h} Q400 ${y - h * 0.6} 800 ${y + h * 0.4} T1650 ${y}`} stroke={`url(#${p}-aurora)`} strokeWidth={h} fill="none" opacity={0.7} transform={`rotate(${g} 800 ${y})`} />
+      ))}
       {estrelas.map((e, i) => (i % 6 === 0
         ? <path key={i} d={brilho(e.x, e.y, e.r * 3.2)} fill="#FFF6D6" opacity={0.9} />
         : <circle key={i} cx={e.x} cy={e.y} r={e.r} fill="#FFFFFF" opacity={0.75} />))}
-      <circle cx={190} cy={150} r={64} fill="#FFF1BE" mask={`url(#${p}-lua)`} />
+      {c.astro === 'sol' ? (
+        <g>
+          {Array.from({ length: 12 }, (_, i) => {
+            const a = (i / 12) * Math.PI * 2;
+            return <path key={i} d={`M${190 + Math.cos(a) * 86} ${150 + Math.sin(a) * 86} L${190 + Math.cos(a) * 118} ${150 + Math.sin(a) * 118}`} stroke="#FFD23F" strokeWidth={10} strokeLinecap="round" />;
+          })}
+          <circle cx={190} cy={150} r={70} fill="#FFE066" stroke="#F2A900" strokeWidth={6} />
+        </g>
+      ) : c.astro === 'lua-cheia' ? (
+        <g>
+          <circle cx={190} cy={150} r={90} fill="#FFF7D6" opacity={0.18} />
+          <circle cx={190} cy={150} r={64} fill="#FFF4D2" />
+          {[[170, 130, 12], [212, 165, 9], [180, 178, 7]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill="#EADFB8" />)}
+        </g>
+      ) : <circle cx={190} cy={150} r={64} fill="#FFF1BE" mask={`url(#${p}-lua)`} />}
       <RodaDeFundo cx={1310} cy={600} r={390} cor="#FFFFFF" opacidade={0.2} luzes={['#FFE58A', '#FF9AD0', '#9BE8FF']} />
       {/* as nuvens do pé */}
       {[[120, 860, 190], [380, 900, 220], [700, 880, 200], [1010, 905, 230], [1330, 870, 210], [1560, 900, 180]].map(([x, y, r], i) => (
-        <ellipse key={i} cx={x} cy={y} rx={r} ry={r * 0.42} fill="#FFFFFF" opacity={0.5} />
+        <ellipse key={i} cx={x} cy={y} rx={r} ry={r * 0.42} fill="#FFFFFF" opacity={c.astro === 'sol' ? 0.85 : 0.5} />
       ))}
       {/* a cabine: o braço, o telhado com as lâmpadas, o casco e a janela com os dois */}
       <path d="M760 -10 V168" stroke={TINTA} strokeWidth={30} strokeLinecap="round" />
       <path d="M760 -10 V168" stroke="#F2C14E" strokeWidth={18} strokeLinecap="round" />
-      <path d="M470 304 Q760 120 1050 304 Z" fill="#FF8FB1" stroke={TINTA} strokeWidth={8} strokeLinejoin="round" />
+      <path d="M470 304 Q760 120 1050 304 Z" fill={c.telhado} stroke={TINTA} strokeWidth={8} strokeLinejoin="round" />
       <path d="M560 262 Q760 160 960 262" fill="none" stroke="#FFFFFF" strokeOpacity={0.45} strokeWidth={10} strokeLinecap="round" />
       <circle cx={760} cy={170} r={22} fill="#F2C14E" stroke={TINTA} strokeWidth={6} />
       <rect x={480} y={288} width={560} height={30} rx={15} fill="#F2C14E" stroke={TINTA} strokeWidth={6} />
-      {Array.from({ length: 12 }, (_, i) => <circle key={i} cx={510 + i * 45.5} cy={303} r={7} fill={i % 2 ? '#FFFFFF' : '#FF5C8A'} stroke={TINTA} strokeWidth={2.5} />)}
+      {Array.from({ length: 12 }, (_, i) => <circle key={i} cx={510 + i * 45.5} cy={303} r={7} fill={i % 2 ? '#FFFFFF' : c.destaque} stroke={TINTA} strokeWidth={2.5} />)}
       <rect x={490} y={316} width={540} height={400} rx={60} fill={`url(#${p}-casco)`} stroke={TINTA} strokeWidth={8} />
       <rect x={530} y={340} width={460} height={268} rx={40} fill={`url(#${p}-janela)`} />
       <g clipPath={`url(#${p}-dentro)`}>
-        <Boneco p={p} x={665} y={455} r={76} pessoa={esq} href={hEsq} pose="coracao" camisa="#8E5BD6" />
-        <Boneco p={p} x={865} y={455} r={76} pessoa={dir} href={hDir} pose="tchau" camisa="#3F9FE0" />
+        <Boneco p={p} x={665} y={455} r={76} pessoa={esq} href={hEsq} pose={v.poses[0]} camisa={c.camisas[0]} />
+        <Boneco p={p} x={865} y={455} r={76} pessoa={dir} href={hDir} pose={v.poses[1]} camisa={c.camisas[1]} />
       </g>
       <rect x={530} y={340} width={460} height={268} rx={40} fill="none" stroke="#FFFFFF" strokeWidth={10} />
       <rect x={530} y={340} width={460} height={268} rx={40} fill="none" stroke={TINTA} strokeWidth={5} />
@@ -321,29 +392,30 @@ function Fofo({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
       {/* o emblema da cabine */}
       <circle cx={760} cy={664} r={34} fill="#F2C14E" stroke={TINTA} strokeWidth={6} />
       <Texto x={760} y={679} tam={40} cor={TINTA}>{d.cabine + 1}</Texto>
-      {[600, 920].map(x => <path key={x} d={coracao(x, 660, 18)} fill="#FF5C8A" stroke={TINTA} strokeWidth={4} />)}
+      {[600, 920].map(x => <path key={x} d={coracao(x, 660, 18)} fill={c.destaque} stroke={TINTA} strokeWidth={4} />)}
       {/* corações e brilhos no ar */}
       {[[400, 470, 26], [1110, 420, 22], [1180, 560, 16], [350, 640, 18], [1090, 700, 14]].map(([x, y, r], i) => (
-        <path key={i} d={coracao(x, y, r)} fill={i % 2 ? '#FFB3C7' : '#FF5C8A'} stroke={TINTA} strokeWidth={4} transform={`rotate(${i % 2 ? 12 : -10} ${x} ${y})`} />
+        <path key={i} d={coracao(x, y, r)} fill={i % 2 ? '#FFB3C7' : c.destaque} stroke={TINTA} strokeWidth={4} transform={`rotate(${i % 2 ? 12 : -10} ${x} ${y})`} />
       ))}
       {/* a faixa com os nomes */}
-      <path d="M440 770 L1080 770 L1050 812 L1080 854 L440 854 L470 812 Z" fill="#FF5C8A" stroke={TINTA} strokeWidth={7} strokeLinejoin="round" />
+      <path d="M440 770 L1080 770 L1050 812 L1080 854 L440 854 L470 812 Z" fill={c.destaque} stroke={TINTA} strokeWidth={7} strokeLinejoin="round" />
       <Texto x={760} y={829} tam={50} contorno={TINTA}>{primeiroNome(esq.nome)} & {primeiroNome(dir.nome)}</Texto>
       {/* a frase, à direita, e o selo */}
       <rect x={1150} y={120} width={340} height={52} rx={26} fill="#FFFFFF" opacity={0.92} stroke={TINTA} strokeWidth={4} />
-      <Texto x={1320} y={156} tam={26} cor="#C2416B" peso={800} espaco={2}>RODA-GIGANTE 2027</Texto>
+      <Texto x={1320} y={156} tam={26} cor={c.rotulo} peso={800} espaco={2}>RODA-GIGANTE 2027</Texto>
       {linhas.map((l, i) => <Texto key={i} x={1320} y={262 + i * 70} tam={58} contorno={TINTA}>{l}</Texto>)}
-      <Texto x={1320} y={262 + linhas.length * 70 + 4} tam={28} peso={700} cor="#FFF1BE">{rodape(d, setor)}</Texto>
+      <Texto x={1320} y={262 + linhas.length * 70 + 4} tam={28} peso={700} cor={c.rodape} contorno={c.astro === 'sol' ? TINTA : undefined}>{rodape(d, setor)}</Texto>
     </>
   );
 }
 
 // ── 2. Estreia ───────────────────────────────────────────────────────────────
 
-function Estreia({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
+function Estreia({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
+  const c = v.estreia ?? ESTREIA_PADRAO;
   const ouro = `url(#${p}-ouro)`;
   const leque = (cx: number, cy: number, giro: number) => (
-    <g transform={`rotate(${giro} ${cx} ${cy})`} stroke="#E6C36A" strokeWidth={2}>
+    <g transform={`rotate(${giro} ${cx} ${cy})`} stroke={c.linha} strokeWidth={2}>
       {Array.from({ length: 7 }, (_, i) => {
         const a = (i / 6) * (Math.PI / 2);
         return <path key={i} d={`M${cx} ${cy} L${cx + Math.cos(a) * 92} ${cy + Math.sin(a) * 92}`} />;
@@ -353,7 +425,7 @@ function Estreia({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
     </g>
   );
   const fogo = (cx: number, cy: number, r: number) => (
-    <g stroke="#E6C36A" strokeWidth={2.4} strokeLinecap="round" opacity={0.7}>
+    <g stroke={c.linha} strokeWidth={2.4} strokeLinecap="round" opacity={0.7}>
       {Array.from({ length: 14 }, (_, i) => {
         const a = (i / 14) * Math.PI * 2;
         return <path key={i} d={`M${cx + Math.cos(a) * r * 0.35} ${cy + Math.sin(a) * r * 0.35} L${cx + Math.cos(a) * r} ${cy + Math.sin(a) * r}`} />;
@@ -363,24 +435,24 @@ function Estreia({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
   const retrato = (x: number, pessoa: PessoaDaFoto, href: string | null, k: string) => (
     <g>
       <defs><clipPath id={`${p}-r${k}`}><circle cx={x} cy={420} r={150} /></clipPath></defs>
-      <circle cx={x} cy={420} r={176} fill="none" stroke="#E6C36A" strokeWidth={1.6} />
-      <circle cx={x} cy={420} r={164} fill="#0A0F24" stroke={ouro} strokeWidth={10} />
+      <circle cx={x} cy={420} r={176} fill="none" stroke={c.linha} strokeWidth={1.6} />
+      <circle cx={x} cy={420} r={164} fill={c.retrato} stroke={ouro} strokeWidth={10} />
       {href
         ? <image href={href} x={x - 150} y={270} width={300} height={300} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${p}-r${k})`} />
-        : <><circle cx={x} cy={420} r={150} fill="#1B2550" /><Texto x={x} y={455} tam={100} fonte={F_SERIFA} cor="#E6C36A" peso={700}>{iniciais(pessoa.nome)}</Texto></>}
-      {[-1, 1].map(l => <path key={l} d={brilho(x + l * 150, 420 - 120, 12)} fill="#FFF1BE" />)}
+        : <><circle cx={x} cy={420} r={150} fill={c.semFoto} /><Texto x={x} y={455} tam={100} fonte={F_SERIFA} cor={c.linha} peso={700}>{iniciais(pessoa.nome)}</Texto></>}
+      {[-1, 1].map(l => <path key={l} d={brilho(x + l * 150, 420 - 120, 12)} fill={c.ouro[0]} />)}
       <Texto x={x} y={650} tam={52} fonte={F_SERIFA} peso={700} espaco={8}>{primeiroNome(pessoa.nome).toUpperCase()}</Texto>
-      <Texto x={x} y={692} tam={22} fonte={F_REDONDA} peso={700} cor="#E6C36A" espaco={6}>{(pessoa.setor ?? 'SEM SETOR').toUpperCase()}</Texto>
+      <Texto x={x} y={692} tam={22} fonte={F_REDONDA} peso={700} cor={c.linha} espaco={6}>{(pessoa.setor ?? 'SEM SETOR').toUpperCase()}</Texto>
     </g>
   );
   return (
     <>
       <defs>
         <radialGradient id={`${p}-fundo`} cx=".5" cy=".42" r=".75">
-          <stop offset="0" stopColor="#1F2A5A" /><stop offset=".55" stopColor="#0B1128" /><stop offset="1" stopColor="#04060F" />
+          <stop offset="0" stopColor={c.fundo[0]} /><stop offset=".55" stopColor={c.fundo[1]} /><stop offset="1" stopColor={c.fundo[2]} />
         </radialGradient>
         <linearGradient id={`${p}-ouro`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#FFF1BE" /><stop offset=".45" stopColor="#E6C36A" /><stop offset="1" stopColor="#A9802A" />
+          <stop offset="0" stopColor={c.ouro[0]} /><stop offset=".45" stopColor={c.ouro[1]} /><stop offset="1" stopColor={c.ouro[2]} />
         </linearGradient>
         <linearGradient id={`${p}-foco`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#FFFFFF" stopOpacity=".12" /><stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
@@ -389,21 +461,21 @@ function Estreia({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
       <rect width={1600} height={900} fill={`url(#${p}-fundo)`} />
       <path d="M120 0 L260 0 L720 900 L380 900 Z" fill={`url(#${p}-foco)`} />
       <path d="M1340 0 L1480 0 L1220 900 L880 900 Z" fill={`url(#${p}-foco)`} />
-      <RodaDeFundo cx={800} cy={430} r={330} cor="#E6C36A" opacidade={0.2} />
+      <RodaDeFundo cx={800} cy={430} r={330} cor={c.linha} opacidade={0.2} />
       {fogo(250, 230, 80)}{fogo(1360, 210, 70)}{fogo(1450, 380, 40)}{fogo(150, 420, 44)}
       {/* a moldura art déco */}
       <rect x={34} y={34} width={1532} height={832} fill="none" stroke={ouro} strokeWidth={4} />
-      <rect x={52} y={52} width={1496} height={796} fill="none" stroke="#E6C36A" strokeWidth={1.4} />
+      <rect x={52} y={52} width={1496} height={796} fill="none" stroke={c.linha} strokeWidth={1.4} />
       {leque(52, 52, 0)}{leque(1548, 52, 90)}{leque(1548, 848, 180)}{leque(52, 848, 270)}
-      <Texto x={800} y={124} tam={30} cor="#E6C36A" peso={800} espaco={12}>★  RODA-GIGANTE DA VIRADA  ★</Texto>
+      <Texto x={800} y={124} tam={30} cor={c.linha} peso={800} espaco={12}>★  RODA-GIGANTE DA VIRADA  ★</Texto>
       <Texto x={800} y={170} tam={30} fonte={F_SERIFA} peso={400} italico cor="#FFFFFF">apresenta</Texto>
       {retrato(520, esq, hEsq, 'a')}
       {retrato(1080, dir, hDir, 'b')}
       <Texto x={800} y={470} tam={150} fonte={F_SERIFA} italico peso={400} cor={ouro}>&</Texto>
       <Texto x={800} y={772} tam={40} fonte={F_SERIFA} italico peso={400}>«{FRASES_SERIAS[frase]}»</Texto>
-      <path d="M560 806 H770 M830 806 H1040" stroke="#E6C36A" strokeWidth={1.6} />
-      <path d="M800 794 L812 806 L800 818 L788 806 Z" fill="#E6C36A" />
-      <Texto x={800} y={850} tam={22} cor="#E6C36A" peso={700} espaco={8}>
+      <path d="M560 806 H770 M830 806 H1040" stroke={c.linha} strokeWidth={1.6} />
+      <path d="M800 794 L812 806 L800 818 L788 806 Z" fill={c.linha} />
+      <Texto x={800} y={850} tam={22} cor={c.linha} peso={700} espaco={8}>
         {`CABINE ${doisDigitos(d.cabine + 1)}  ·  ${dataCurta(d.quando).replace(/\//g, '.')}  ·  RUMO A 2027`}
       </Texto>
     </>
@@ -412,7 +484,8 @@ function Estreia({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
 
 // ── 3. Gibi ──────────────────────────────────────────────────────────────────
 
-function Gibi({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
+function Gibi({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
+  const c = v.gibi ?? GIBI_PADRAO;
   const [grito, resposta] = FALAS_DO_GIBI[frase];
   const raios = Array.from({ length: 28 }, (_, i) => {
     const a1 = (i / 28) * Math.PI * 2, a2 = ((i + 0.5) / 28) * Math.PI * 2;
@@ -429,7 +502,7 @@ function Gibi({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
     <>
       <defs>
         <pattern id={`${p}-reticula`} width={22} height={22} patternUnits="userSpaceOnUse">
-          <circle cx={11} cy={11} r={4} fill="#E39B00" />
+          <circle cx={11} cy={11} r={4} fill={c.reticula} />
         </pattern>
         <radialGradient id={`${p}-borda`} cx=".5" cy=".48" r=".7">
           <stop offset=".35" stopColor="#FFFFFF" stopOpacity="0" /><stop offset="1" stopColor="#FFFFFF" stopOpacity="1" />
@@ -437,20 +510,22 @@ function Gibi({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
         <mask id={`${p}-so-borda`}><rect width={1600} height={900} fill={`url(#${p}-borda)`} /></mask>
         <clipPath id={`${p}-dentro`}><rect x={610} y={420} width={380} height={210} rx={30} /></clipPath>
       </defs>
-      <rect width={1600} height={900} fill="#FFD23F" />
-      <path d={raios} fill="#FFBE0B" />
+      <rect width={1600} height={900} fill={c.fundo} />
+      <path d={raios} fill={c.raios} />
       <rect width={1600} height={900} fill={`url(#${p}-reticula)`} opacity={0.4} mask={`url(#${p}-so-borda)`} />
       {/* a cabine, balançando */}
       <g transform="translate(800 520) scale(1.3) translate(-800 -470) rotate(-7 800 300)">
         <path d="M800 -20 V300" stroke={TINTA} strokeWidth={22} strokeLinecap="round" />
         {[[-1, 0], [1, 0]].map(([l], i) => <path key={i} d={`M${800 + l * 260} 240 Q${800 + l * 300} 300 ${800 + l * 260} 360`} stroke={TINTA} strokeWidth={8} fill="none" strokeLinecap="round" opacity={0.75} />)}
-        <path d="M570 400 Q800 250 1030 400 Z" fill="#E0464B" stroke={TINTA} strokeWidth={9} strokeLinejoin="round" />
+        <path d="M570 400 Q800 250 1030 400 Z" fill={c.telhado} stroke={TINTA} strokeWidth={9} strokeLinejoin="round" />
         <circle cx={800} cy={300} r={20} fill="#FFD23F" stroke={TINTA} strokeWidth={7} />
-        <rect x={580} y={396} width={440} height={300} rx={46} fill="#2FB5B0" stroke={TINTA} strokeWidth={9} />
+        <rect x={580} y={396} width={440} height={300} rx={46} fill={c.casco} stroke={TINTA} strokeWidth={9} />
         <rect x={610} y={420} width={380} height={210} rx={30} fill="#FFF6DC" />
         <g clipPath={`url(#${p}-dentro)`}>
-          <Boneco p={p} x={705} y={520} r={70} pessoa={esq} href={hEsq} pose="susto" camisa="#E06AA8" suor />
-          <Boneco p={p} x={900} y={520} r={70} pessoa={dir} href={hDir} pose="relax" camisa="#3F6FE0" oculos />
+          <Boneco p={p} x={705} y={520} r={70} pessoa={esq} href={hEsq} pose={v.poses[0]} camisa={c.camisas[0]} suor={v.poses[0] === 'susto'}
+            oculos={v.poses[0] === 'relax' || v.poses[0] === 'cruzado'} />
+          <Boneco p={p} x={900} y={520} r={70} pessoa={dir} href={hDir} pose={v.poses[1]} camisa={c.camisas[1]} suor={v.poses[1] === 'susto'}
+            oculos={v.poses[1] === 'relax' || v.poses[1] === 'cruzado'} />
         </g>
         <rect x={610} y={420} width={380} height={210} rx={30} fill="none" stroke={TINTA} strokeWidth={8} />
         <Texto x={800} y={678} tam={36} cor="#FFD23F" contorno={TINTA} fonte={F_PESADA}>{`Nº ${d.cabine + 1}`}</Texto>
@@ -470,7 +545,7 @@ function Gibi({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
         <Texto x={320} y={792} tam={28} cor={TINTA} fonte={F_GIBI} peso={700}>{`Cabine ${d.cabine + 1}${setor ? ` · ${setor}` : ''}.`}</Texto>
         <Texto x={320} y={828} tam={26} cor={TINTA} fonte={F_GIBI} peso={400} italico>Enquanto isso, lá no alto…</Texto>
       </g>
-      <path d={explosao(1300, 770, 250, 92, 11)} fill="#E0464B" stroke={TINTA} strokeWidth={8} strokeLinejoin="round" transform="rotate(4 1300 770)" />
+      <path d={explosao(1300, 770, 250, 92, 11)} fill={c.explosao} stroke={TINTA} strokeWidth={8} strokeLinejoin="round" transform="rotate(4 1300 770)" />
       <Texto x={1300} y={786} tam={44} cor="#FFFFFF" contorno={TINTA} fonte={F_PESADA}>{`${primeiroNome(esq.nome).toUpperCase()} & ${primeiroNome(dir.nome).toUpperCase()}`}</Texto>
       <rect x={14} y={14} width={1572} height={872} rx={8} fill="none" stroke={TINTA} strokeWidth={16} />
     </>
@@ -479,11 +554,12 @@ function Gibi({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
 
 // ── 4. Festa ─────────────────────────────────────────────────────────────────
 
-function Festa({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
+function Festa({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
+  const c = v.festa ?? FESTA_PADRAO;
   const sorte = sorteio(d.semente + 3);
-  const CORES = ['#FF6FB5', '#FFD23F', '#5BE0FF', '#9DFF7A', '#FF8A3D', '#B48BEA'];
+  const CORES = c.confete;
   const confete = Array.from({ length: 70 }, () => ({ x: sorte() * 1600, y: sorte() * 900, g: sorte() * 180, c: CORES[Math.floor(sorte() * CORES.length)], l: 10 + sorte() * 10 }));
-  const fogos: [number, number, number, string][] = [[1180, 150, 110, '#FFD23F'], [1480, 300, 80, '#FF6FB5'], [140, 120, 70, '#5BE0FF'], [1080, 380, 60, '#9DFF7A'], [1500, 90, 50, '#FF8A3D']];
+  const fogos: [number, number, number, string][] = [[1180, 150, 110, CORES[1]], [1480, 300, 80, CORES[0]], [140, 120, 70, CORES[2]], [1080, 380, 60, CORES[3]], [1500, 90, 50, CORES[4]]];
   const linhas = quebrar(FRASES_DA_FESTA[frase], 24);
   const setor = esq.setor ?? dir.setor;
   const varal = 'M0 40 Q400 130 800 50 Q1200 -20 1600 70';
@@ -497,13 +573,13 @@ function Festa({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
     <>
       <defs>
         <linearGradient id={`${p}-noite`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#0A0F2E" /><stop offset=".6" stopColor="#1E2B6E" /><stop offset="1" stopColor="#3B2A7C" />
+          <stop offset="0" stopColor={c.noite[0]} /><stop offset=".6" stopColor={c.noite[1]} /><stop offset="1" stopColor={c.noite[2]} />
         </linearGradient>
         <linearGradient id={`${p}-por`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#3B4BA8" /><stop offset=".55" stopColor="#C46AB0" /><stop offset="1" stopColor="#FFB27A" />
+          <stop offset="0" stopColor={c.por[0]} /><stop offset=".55" stopColor={c.por[1]} /><stop offset="1" stopColor={c.por[2]} />
         </linearGradient>
         <linearGradient id={`${p}-ouro`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#FFF4C2" /><stop offset=".5" stopColor="#FFD23F" /><stop offset="1" stopColor="#E09A12" />
+          <stop offset="0" stopColor={c.ouro[0]} /><stop offset=".5" stopColor={c.ouro[1]} /><stop offset="1" stopColor={c.ouro[2]} />
         </linearGradient>
         <clipPath id={`${p}-foto`}><rect x={330} y={170} width={620} height={480} /></clipPath>
       </defs>
@@ -530,8 +606,8 @@ function Festa({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
         <rect x={330} y={170} width={620} height={480} fill={`url(#${p}-por)`} />
         <g clipPath={`url(#${p}-foto)`}>
           <RodaDeFundo cx={830} cy={560} r={300} cor="#FFFFFF" opacidade={0.35} luzes={['#FFE58A', '#FF9AD0']} />
-          <Boneco p={p} x={545} y={420} r={80} pessoa={esq} href={hEsq} pose="selfie" camisa="#FF6FB5" chapeu="#5BE0FF" />
-          <Boneco p={p} x={760} y={430} r={80} pessoa={dir} href={hDir} pose="vitoria" camisa="#FFB020" chapeu="#FF6FB5" />
+          <Boneco p={p} x={545} y={420} r={80} pessoa={esq} href={hEsq} pose={v.poses[0]} camisa={c.camisas[0]} chapeu={c.chapeus[0]} />
+          <Boneco p={p} x={760} y={430} r={80} pessoa={dir} href={hDir} pose={v.poses[1]} camisa={c.camisas[1]} chapeu={c.chapeus[1]} />
         </g>
         <rect x={330} y={170} width={620} height={480} fill="none" stroke={TINTA} strokeOpacity={0.25} strokeWidth={2} />
         {linhas.map((l, i) => <Texto key={i} x={640} y={712 + i * 52 - (linhas.length - 1) * 18} tam={44} cor={TINTA} fonte={F_MAO} peso={700}>{l}</Texto>)}
@@ -542,13 +618,96 @@ function Festa({ p, d, frase, esq, dir, hEsq, hDir }: Montagem) {
       <Texto x={1290} y={560} tam={230} fonte={F_PESADA} cor={`url(#${p}-ouro)`} contorno="#7A4A00">2027</Texto>
       {[[1080, 400, 22], [1500, 610, 18], [1150, 640, 14]].map(([x, y, r], i) => <path key={i} d={brilho(x, y, r)} fill="#FFF4C2" />)}
       <Texto x={1290} y={636} tam={46} espaco={6} contorno="#141B33">FELIZ ANO NOVO!</Texto>
-      <Texto x={1290} y={712} tam={44} cor="#FFD23F" fonte={F_MAO} peso={700}>{`${primeiroNome(esq.nome)} & ${primeiroNome(dir.nome)}`}</Texto>
-      <Texto x={1290} y={760} tam={24} peso={700} cor="#C9D2FF">{rodape(d, setor)}</Texto>
+      <Texto x={1290} y={712} tam={44} cor={c.nomes} fonte={F_MAO} peso={700}>{`${primeiroNome(esq.nome)} & ${primeiroNome(dir.nome)}`}</Texto>
+      <Texto x={1290} y={760} tam={24} peso={700} cor={c.rodape}>{rodape(d, setor)}</Texto>
     </>
   );
 }
 
 const MONTAGENS: Record<Modelo, (m: Montagem) => ReactElement> = { fofo: Fofo, estreia: Estreia, gibi: Gibi, festa: Festa };
+
+// ── As variações (02/12/2026) ────────────────────────────────────────────────
+
+interface PaletaFofo {
+  ceu: readonly [string, string, string, string]; astro: 'lua' | 'lua-cheia' | 'sol'; estrelas: number; aurora?: boolean;
+  casco: readonly [string, string]; telhado: string; destaque: string; camisas: readonly [string, string]; rotulo: string; rodape: string;
+}
+interface PaletaEstreia { fundo: readonly [string, string, string]; ouro: readonly [string, string, string]; linha: string; retrato: string; semFoto: string }
+interface PaletaGibi { fundo: string; raios: string; reticula: string; telhado: string; casco: string; explosao: string; camisas: readonly [string, string] }
+interface PaletaFesta {
+  noite: readonly [string, string, string]; por: readonly [string, string, string]; ouro: readonly [string, string, string];
+  confete: readonly string[]; camisas: readonly [string, string]; chapeus: readonly [string, string]; nomes: string; rodape: string;
+}
+
+export interface Variacao {
+  /** Fica gravado na escolha do Cleber: não renomear. */
+  id: string;
+  modelo: Modelo;
+  nome: string;
+  poses: readonly [Pose, Pose];
+  fofo?: PaletaFofo; estreia?: PaletaEstreia; gibi?: PaletaGibi; festa?: PaletaFesta;
+}
+
+const FOFO_PADRAO: PaletaFofo = {
+  ceu: ['#2E2A63', '#7A5BA8', '#F29CB7', '#FFD3A1'], astro: 'lua', estrelas: 46,
+  casco: ['#FFC2D3', '#F27BA0'], telhado: '#FF8FB1', destaque: '#FF5C8A', camisas: ['#8E5BD6', '#3F9FE0'], rotulo: '#C2416B', rodape: '#FFF1BE',
+};
+const ESTREIA_PADRAO: PaletaEstreia = { fundo: ['#1F2A5A', '#0B1128', '#04060F'], ouro: ['#FFF1BE', '#E6C36A', '#A9802A'], linha: '#E6C36A', retrato: '#0A0F24', semFoto: '#1B2550' };
+const GIBI_PADRAO: PaletaGibi = { fundo: '#FFD23F', raios: '#FFBE0B', reticula: '#E39B00', telhado: '#E0464B', casco: '#2FB5B0', explosao: '#E0464B', camisas: ['#E06AA8', '#3F6FE0'] };
+const FESTA_PADRAO: PaletaFesta = {
+  noite: ['#0A0F2E', '#1E2B6E', '#3B2A7C'], por: ['#3B4BA8', '#C46AB0', '#FFB27A'], ouro: ['#FFF4C2', '#FFD23F', '#E09A12'],
+  confete: ['#FF6FB5', '#FFD23F', '#5BE0FF', '#9DFF7A', '#FF8A3D', '#B48BEA'], camisas: ['#FF6FB5', '#FFB020'], chapeus: ['#5BE0FF', '#FF6FB5'], nomes: '#FFD23F', rodape: '#C9D2FF',
+};
+
+/** Todas as variações, na ordem da vitrine. As quatro primeiras são as originais (01/12). */
+export const VARIACOES: readonly Variacao[] = [
+  { id: 'fofo-entardecer', modelo: 'fofo', nome: 'Fofinha · entardecer', poses: ['coracao', 'tchau'], fofo: FOFO_PADRAO },
+  { id: 'estreia-marinho', modelo: 'estreia', nome: 'Estreia · marinho e ouro', poses: ['tchau', 'tchau'], estreia: ESTREIA_PADRAO },
+  { id: 'gibi-amarelo', modelo: 'gibi', nome: 'Gibi · amarelo', poses: ['susto', 'relax'], gibi: GIBI_PADRAO },
+  { id: 'festa-azul', modelo: 'festa', nome: 'Festa · noite azul', poses: ['selfie', 'vitoria'], festa: FESTA_PADRAO },
+
+  { id: 'fofo-noite', modelo: 'fofo', nome: 'Fofinha · noite de lua cheia', poses: ['abracoE', 'abracoD'], fofo: {
+    ceu: ['#0B1033', '#1B2A6B', '#3A4FA0', '#6F7FD1'], astro: 'lua-cheia', estrelas: 90,
+    casco: ['#E2D3FF', '#9C7BEA'], telhado: '#B79CFF', destaque: '#FF7BB0', camisas: ['#FF7BB0', '#4FD1C5'], rotulo: '#6B4FD8', rodape: '#DDE3FF' } },
+  { id: 'fofo-dia', modelo: 'fofo', nome: 'Fofinha · dia de sol', poses: ['vitoria', 'joinha'], fofo: {
+    ceu: ['#4AAEF5', '#86CDFF', '#C6EBFF', '#FFF4D2'], astro: 'sol', estrelas: 0,
+    casco: ['#C2F5DE', '#4FC99A'], telhado: '#7FE0B5', destaque: '#FF7A59', camisas: ['#FF7A59', '#5B6CFF'], rotulo: '#2C9C6E', rodape: '#FFFFFF' } },
+  { id: 'fofo-aurora', modelo: 'fofo', nome: 'Fofinha · aurora', poses: ['faisca', 'coracao'], fofo: {
+    ceu: ['#06142A', '#0F3B4A', '#2F6F6B', '#5B4A8F'], astro: 'lua', estrelas: 70, aurora: true,
+    casco: ['#FFE9A0', '#F2B632'], telhado: '#FFD23F', destaque: '#FF6F91', camisas: ['#6BD6FF', '#FF8A3D'], rotulo: '#B8860B', rodape: '#CFFFE9' } },
+
+  { id: 'estreia-vinho', modelo: 'estreia', nome: 'Estreia · vinho e ouro', poses: ['tchau', 'tchau'], estreia: {
+    fundo: ['#5A1F2E', '#2B0A12', '#12040A'], ouro: ['#FFF1BE', '#E6C36A', '#A9802A'], linha: '#E6C36A', retrato: '#1E060C', semFoto: '#4A1424' } },
+  { id: 'estreia-esmeralda', modelo: 'estreia', nome: 'Estreia · esmeralda e prata', poses: ['tchau', 'tchau'], estreia: {
+    fundo: ['#1F5A44', '#0B281E', '#04100B'], ouro: ['#FFFFFF', '#C9D3D8', '#7E8B93'], linha: '#C9D3D8', retrato: '#06180F', semFoto: '#174A37' } },
+  { id: 'estreia-noir', modelo: 'estreia', nome: 'Estreia · preto e rosé', poses: ['tchau', 'tchau'], estreia: {
+    fundo: ['#2E2A2E', '#141216', '#060507'], ouro: ['#FFE6DD', '#E8A99A', '#A8665A'], linha: '#E8A99A', retrato: '#0E0C0E', semFoto: '#2A2226' } },
+
+  { id: 'gibi-azul', modelo: 'gibi', nome: 'Gibi · azul', poses: ['pensando', 'apontar'], gibi: {
+    fundo: '#5BC0FF', raios: '#2E9BEA', reticula: '#1C6FB8', telhado: '#FF8A3D', casco: '#FFD23F', explosao: '#FF5C5C', camisas: ['#FF6FB5', '#2FBF71'] } },
+  { id: 'gibi-rosa', modelo: 'gibi', nome: 'Gibi · rosa choque', poses: ['susto', 'danca'], gibi: {
+    fundo: '#FF8CC0', raios: '#FF5AA2', reticula: '#C2185B', telhado: '#2FB5B0', casco: '#FFD23F', explosao: '#3F6FE0', camisas: ['#FFD23F', '#3F6FE0'] } },
+  { id: 'gibi-verde', modelo: 'gibi', nome: 'Gibi · verde-limão', poses: ['cruzado', 'susto'], gibi: {
+    fundo: '#C2F56A', raios: '#9BDB3F', reticula: '#5A9A14', telhado: '#8E5BD6', casco: '#FF8A3D', explosao: '#8E5BD6', camisas: ['#2E9BEA', '#E0464B'] } },
+
+  { id: 'festa-neon', modelo: 'festa', nome: 'Festa · neon', poses: ['danca', 'faisca'], festa: {
+    noite: ['#1A0533', '#3A0B6B', '#6A1B9A'], por: ['#5B2BB5', '#E0559F', '#FF9E6B'], ouro: ['#FFF4C2', '#FFD23F', '#E09A12'],
+    confete: ['#FF3CAC', '#FFE74C', '#00F0FF', '#7CFF6B', '#B388FF', '#FF8A3D'], camisas: ['#00D1E0', '#FF3CAC'], chapeus: ['#FFE74C', '#7CFF6B'], nomes: '#FFE74C', rodape: '#E2CCFF' } },
+  { id: 'festa-champanhe', modelo: 'festa', nome: 'Festa · champanhe', poses: ['brinde', 'brinde'], festa: {
+    noite: ['#120D05', '#2B1F0A', '#4A3612'], por: ['#6B4E1F', '#C8963E', '#FFE0A3'], ouro: ['#FFF8DC', '#F2C14E', '#B07A10'],
+    confete: ['#F2C14E', '#FFF4C2', '#E0B35A', '#FFFFFF', '#C9A24A', '#F7E7B4'], camisas: ['#1E1E24', '#7A1F3D'], chapeus: ['#F2C14E', '#FFF4C2'], nomes: '#FFE7A3', rodape: '#EEDDB8' } },
+  { id: 'festa-turquesa', modelo: 'festa', nome: 'Festa · turquesa e coral', poses: ['abracoE', 'abracoD'], festa: {
+    noite: ['#032B33', '#0B4F5C', '#11707A'], por: ['#2AA7A1', '#7FD8C8', '#FFC9A8'], ouro: ['#FFF4C2', '#FFD23F', '#E09A12'],
+    confete: ['#FF7F6B', '#FFD23F', '#FFFFFF', '#7CFFE0', '#FF5C8A', '#B8F2E6'], camisas: ['#FF7F6B', '#2B59C3'], chapeus: ['#FFD23F', '#7CFFE0'], nomes: '#FFB4A2', rodape: '#C8F2EC' } },
+];
+
+/**
+ * As que valem nas fotos de verdade. Enquanto o Cleber não escolher na vitrine,
+ * só as 4 originais (na ordem de `MODELOS`: assim a foto de cada semente é a
+ * mesma de antes). Para mudar: os ids que ele mandar, nesta lista.
+ */
+export const IDS_ATIVOS: readonly string[] = ['fofo-entardecer', 'estreia-marinho', 'gibi-amarelo', 'festa-azul'];
+export const VARIACOES_ATIVAS: readonly Variacao[] = IDS_ATIVOS.map(id => VARIACOES.find(v => v.id === id)!).filter(Boolean);
 
 /**
  * A foto da dupla, pronta. `hrefs`: as fotos de perfil já resolvidas (na
@@ -556,10 +715,12 @@ const MONTAGENS: Record<Modelo, (m: Montagem) => ReactElement> = { fofo: Fofo, e
  * download não busca nada fora. `prefixo` deixa os ids únicos quando há mais
  * de uma foto na tela (o livro).
  */
-export function FotoDaDupla({ dados, hrefs, prefixo, className }: {
+export function FotoDaDupla({ dados, hrefs, prefixo, className, variacao }: {
   dados: DadosDaFoto; hrefs: readonly [string | null, string | null]; prefixo: string; className?: string;
+  /** Só a vitrine: força uma variação (sem ela, a semente escolhe entre as ativas). */
+  variacao?: Variacao;
 }) {
-  const e = escolhaDaFoto(dados.semente);
+  const e = escolhaDaFoto(dados.semente, variacao ? [variacao] : VARIACOES_ATIVAS);
   const [a, b] = dados.pessoas;
   const [esq, dir, hEsq, hDir] = e.trocar ? [b, a, hrefs[1], hrefs[0]] : [a, b, hrefs[0], hrefs[1]];
   const Montar = MONTAGENS[e.modelo];
@@ -567,7 +728,7 @@ export function FotoDaDupla({ dados, hrefs, prefixo, className }: {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${LARGURA_FOTO} ${ALTURA_FOTO}`} width={LARGURA_FOTO} height={ALTURA_FOTO} className={className}
       role="img" aria-label={`Foto na roda-gigante: ${a.nome} e ${b.nome}`}>
-      <Montar p={p} d={dados} hrefs={hrefs} frase={e.frase} esq={esq} dir={dir} hEsq={hEsq} hDir={hDir} />
+      <Montar p={p} d={dados} hrefs={hrefs} frase={e.frase} esq={esq} dir={dir} hEsq={hEsq} hDir={hDir} v={e.variacao} />
       {/* a marca, discreta, em todos os modelos */}
       <Texto x={1540} y={866} tam={18} peso={700} cor="#FFFFFF" ancora="end" contorno="#00000055">Roda-Gigante da Virada · 2026 → 2027</Texto>
     </svg>
