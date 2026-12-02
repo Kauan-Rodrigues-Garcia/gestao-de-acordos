@@ -1,4 +1,5 @@
 import { rpcSemTipo } from '@/lib/supabaseSemTipo';
+import type { DadosDaFoto } from './modelos';
 
 /**
  * UMA foto por dupla, para sempre (Cleber, 02/12/2026: «se cair a mesma dupla
@@ -52,6 +53,31 @@ export async function registrarFoto(meuId: string, parId: string, f: FotoRegistr
   }
   const l = data?.[0];
   return !!l && (l.nova || Number(l.semente) === f.semente);
+}
+
+interface LinhaMinhaFoto {
+  chave: number | string; cabine: number; semente: number | string; tirada_em: string; numero: number | string | null;
+  a_id: string; a_nome: string; a_foto: string | null; a_setor: string | null;
+  b_id: string; b_nome: string; b_foto: string | null; b_setor: string | null;
+}
+
+/**
+ * As fotos das MINHAS duplas que o banco registrou (migration 20261202190000),
+ * de qualquer computador: quem trocou de máquina ou limpou o navegador ainda
+ * acha a foto em «Suas fotos» e consegue mandar para o livro. Sem a função
+ * (ou sem login, no laboratório), `[]`: fica só o que está no navegador.
+ */
+export async function minhasFotosDoBanco(): Promise<DadosDaFoto[]> {
+  const { data, error } = await rpcSemTipo<LinhaMinhaFoto[]>('fn_natal_roda_minhas_fotos', {});
+  if (error || !Array.isArray(data)) return [];
+  return data.map(l => ({
+    chave: Number(l.chave), cabine: Number(l.cabine), semente: Number(l.semente), quando: Date.parse(l.tirada_em),
+    numero: l.numero != null && Number(l.numero) > 0 ? Number(l.numero) : null,
+    pessoas: [
+      { id: l.a_id, nome: l.a_nome, foto: l.a_foto, setor: l.a_setor },
+      { id: l.b_id, nome: l.b_nome, foto: l.b_foto, setor: l.b_setor },
+    ] as const,
+  }));
 }
 
 const semNumero = (msg: string) => /fn_natal_roda_numero_da_foto|could not find|does not exist/i.test(msg);

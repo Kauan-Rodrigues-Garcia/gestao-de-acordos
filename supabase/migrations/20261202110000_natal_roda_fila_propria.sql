@@ -14,13 +14,27 @@
 --   fn_natal_roda_cabines(...)  — o mesmo sorteio, agora lendo a fila da roda.
 --
 -- E apaga as voltas já sorteadas com a fila do trem (natal_roda_voltas e, em
--- cascata, natal_roda_cabines; só existem desde 02/12/2026 10:25).
+-- cascata, natal_roda_cabines; só existem desde 02/12/2026 10:25) — só na
+-- primeira vez (enquanto `natal_roda_inscricoes` não existe).
 --
--- Reaplicável.
+-- Reaplicável: aplicar de novo não apaga nenhuma volta.
 -- ============================================================================
 
 BEGIN;
 SET LOCAL lock_timeout = '5s';
+
+-- As voltas sorteadas com a fila do trem saem (as cabines vão junto, em
+-- cascata) — SÓ na primeira vez, antes de a fila da roda existir. Aplicar de
+-- novo NÃO apaga: as cabines são o que prova quem estava com quem, e sem elas
+-- o livro perde o setor das fotos e ninguém consegue mais mandar a foto que
+-- faltava (auditoria de 02/12/2026, noite).
+DO $guarda$
+BEGIN
+  IF to_regclass('public.natal_roda_inscricoes') IS NULL THEN
+    DELETE FROM public.natal_roda_voltas;
+  END IF;
+END
+$guarda$;
 
 CREATE TABLE IF NOT EXISTS public.natal_roda_inscricoes (
   perfil_id   UUID PRIMARY KEY REFERENCES public.perfis(id) ON DELETE CASCADE,
@@ -151,9 +165,6 @@ BEGIN
    ORDER BY c.cabine, c.ordem;
 END;
 $fn$;
-
--- As voltas sorteadas com a fila do trem saem (as cabines vão junto, em cascata).
-DELETE FROM public.natal_roda_voltas;
 
 REVOKE ALL ON FUNCTION public.fn_natal_roda_inscricao()         FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.fn_natal_roda_inscrever(BOOLEAN)  FROM PUBLIC, anon;

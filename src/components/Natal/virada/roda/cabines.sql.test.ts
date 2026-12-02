@@ -157,4 +157,14 @@ describe('sorteio das cabines da roda-gigante', () => {
     const d = await ids(minuto + 8);
     for (const id of d) expect(a.has(id)).toBe(false);
   });
+
+  it('aplicar a fila própria de novo NÃO apaga as voltas nem as cabines (o livro depende delas)', async () => {
+    const antes = await voltasGravadas();
+    const cabinesAntes = Number((await db.query<{ n: number }>('select count(*)::int as n from public.natal_roda_cabines')).rows[0].n);
+    expect(antes).toBeGreaterThan(0);
+    await db.exec(FILA_PROPRIA);
+    await db.exec(SEM_REPETIR); // a 110000 reescreve o sorteio; volta o de agora
+    expect(await voltasGravadas()).toBe(antes);
+    expect(Number((await db.query<{ n: number }>('select count(*)::int as n from public.natal_roda_cabines')).rows[0].n)).toBe(cabinesAntes);
+  });
 });

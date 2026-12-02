@@ -9,7 +9,8 @@ import { baixarFoto, fotoEmDados, nomeDoArquivo } from './imagem';
 import { chaveDaFoto, temCurtidas, useLivro, type FotoDoLivro } from './livro';
 import { NOME_DA_ORDEM, contarNoLivro, fotosDoLivro, montarPaginas, procurarNoLivro, setoresDoLivro, type Conteudo, type OrdemDoLivro } from './paginas';
 import { useFotosResolvidas } from '../../trem/passageiros';
-import { useMinhasFotos, type MinhaFoto } from './minhasFotos';
+import { juntarFotosDoBanco, useMinhasFotos, type MinhaFoto } from './minhasFotos';
+import { minhasFotosDoBanco } from './umaPorDupla';
 import { TelaDaFoto } from './TelaDaFoto';
 import './livro.css';
 
@@ -207,7 +208,7 @@ function Polaroid({ f, k, aoVer, meuId, aoCurtir, destaque }: {
         <FotoDaDuplaResolvida dados={f} prefixo={`l${f.chave}${f.cabine}${f.semente}`} className="lv-imagem" />
         <span className="lv-legenda">{primeiroNome(a.nome)} & {primeiroNome(b.nome)}</span>
         <span className="lv-legenda-pe">cabine {f.cabine + 1}{a.setor ? ` · ${a.setor}` : ''} · {dataCurta(f.publicadaEm ?? f.quando)}</span>
-        {f.publicadaEm === null && <span className="lv-falta">só você vê: falta o par enviar</span>}
+        {f.publicadaEm === null && <span className="lv-falta">{f.envieiEu ? 'só você vê: falta o par enviar' : 'só você vê: falta você enviar (em «Suas fotos»)'}</span>}
       </button>
       <Curtir f={f} meuId={meuId} aoCurtir={aoCurtir} />
     </div>
@@ -402,6 +403,15 @@ export function LivroDeRecordacoes({ meuId }: { meuId: string | null }) {
   /** A foto que a busca achou: pisca na página. */
   const [destaque, setDestaque] = useState<string | null>(null);
   const toque = useRef<{ x: number; y: number } | null>(null);
+
+  // Abriu o livro: traz do banco as fotos das minhas duplas (de qualquer
+  // computador), para nenhuma sumir de «Suas fotos» por estar só em outro navegador.
+  useEffect(() => {
+    if (!aberto || !meuId) return;
+    let vivo = true;
+    void minhasFotosDoBanco().then(f => { if (vivo) juntarFotosDoBanco(f); });
+    return () => { vivo = false; };
+  }, [aberto, meuId]);
 
   useEffect(() => {
     if (aberto) return;
