@@ -701,13 +701,26 @@ export const VARIACOES: readonly Variacao[] = [
     confete: ['#FF7F6B', '#FFD23F', '#FFFFFF', '#7CFFE0', '#FF5C8A', '#B8F2E6'], camisas: ['#FF7F6B', '#2B59C3'], chapeus: ['#FFD23F', '#7CFFE0'], nomes: '#FFB4A2', rodape: '#C8F2EC' } },
 ];
 
+/** As 4 originais (01/12), na ordem de `MODELOS`: a foto de cada semente antiga sai igual. */
+const IDS_ORIGINAIS: readonly string[] = ['fofo-entardecer', 'estreia-marinho', 'gibi-amarelo', 'festa-azul'];
+const ORIGINAIS: readonly Variacao[] = IDS_ORIGINAIS.map(id => VARIACOES.find(v => v.id === id)!).filter(Boolean);
+
 /**
- * As que valem nas fotos de verdade. Enquanto o Cleber não escolher na vitrine,
- * só as 4 originais (na ordem de `MODELOS`: assim a foto de cada semente é a
- * mesma de antes). Para mudar: os ids que ele mandar, nesta lista.
+ * As que valem nas fotos de verdade: as 16 (Cleber, 02/12/2026: «pode lançar»).
+ * Para tirar alguma, apague o id daqui (nunca renomeie nem troque a ordem de
+ * `VARIACOES`: muda as fotos já tiradas depois de `VARIACOES_DESDE`).
  */
-export const IDS_ATIVOS: readonly string[] = ['fofo-entardecer', 'estreia-marinho', 'gibi-amarelo', 'festa-azul'];
+export const IDS_ATIVOS: readonly string[] = VARIACOES.map(v => v.id);
 export const VARIACOES_ATIVAS: readonly Variacao[] = IDS_ATIVOS.map(id => VARIACOES.find(v => v.id === id)!).filter(Boolean);
+
+/**
+ * As fotos tiradas ANTES disto continuam com as 4 originais (o modelo sai da
+ * semente: sem isso, as fotos que já estavam no livro mudariam de cara).
+ */
+export const VARIACOES_DESDE = Date.parse('2026-12-02T14:01:00Z');
+
+/** Entre quais variações a foto (pela hora em que foi tirada) sorteia. */
+export const variacoesDaFoto = (quando: number): readonly Variacao[] => (quando < VARIACOES_DESDE ? ORIGINAIS : VARIACOES_ATIVAS);
 
 /**
  * A foto da dupla, pronta. `hrefs`: as fotos de perfil já resolvidas (na
@@ -720,7 +733,7 @@ export function FotoDaDupla({ dados, hrefs, prefixo, className, variacao }: {
   /** Só a vitrine: força uma variação (sem ela, a semente escolhe entre as ativas). */
   variacao?: Variacao;
 }) {
-  const e = escolhaDaFoto(dados.semente, variacao ? [variacao] : VARIACOES_ATIVAS);
+  const e = escolhaDaFoto(dados.semente, variacao ? [variacao] : variacoesDaFoto(dados.quando));
   const [a, b] = dados.pessoas;
   const [esq, dir, hEsq, hDir] = e.trocar ? [b, a, hrefs[1], hrefs[0]] : [a, b, hrefs[0], hrefs[1]];
   const Montar = MONTAGENS[e.modelo];
