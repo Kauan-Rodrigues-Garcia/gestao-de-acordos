@@ -1,0 +1,294 @@
+/* O relógio da virada (`RelogioDaVirada.tsx`). Tela sempre escura (é cinema),
+   nos dois temas. Animações só por transform/opacity, menos o brilho que passa
+   no número (de vez em quando). */
+
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/cinzel.woff2') format('woff2');
+}
+
+.rv-relogio {
+  position: fixed; inset: 0; z-index: 70;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden; color: #F6E7C1;
+  font-family: 'Cinzel', Georgia, 'Times New Roman', serif;
+  animation: rv-entra .55s ease-out both;
+  cursor: default;
+}
+.rv-relogio.rv-fechando { animation: rv-sai .62s ease-in both; pointer-events: none; }
+@keyframes rv-entra { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rv-sai { from { opacity: 1; } 55% { opacity: 1; } to { opacity: 0; } }
+
+.rv-fundo {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 60% 48% at 50% 42%, rgba(120, 78, 20, .38), transparent 70%),
+    radial-gradient(ellipse 90% 70% at 50% 110%, rgba(30, 44, 78, .55), transparent 70%),
+    #07070B;
+}
+
+/* Raios de luz girando devagar atrás do número (só transform). Do tamanho
+   que a máscara deixa ver — camada maior é memória de vídeo à toa. */
+.rv-raios {
+  position: absolute; left: 50%; top: 42%;
+  width: 120vmax; height: 120vmax; margin: -60vmax 0 0 -60vmax;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 206, 120, .07) 0deg 4deg, transparent 4deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0%, rgba(0,0,0,.6) 25%, transparent 60%);
+  mask-image: radial-gradient(circle, #000 0%, rgba(0,0,0,.6) 25%, transparent 60%);
+  animation: rv-gira 120s linear infinite;
+}
+@keyframes rv-gira { to { transform: rotate(360deg); } }
+
+/* A névoa: duas manchas de luz grandes e PARADAS (no lugar da fumaça em
+   canvas, que pesava; passeando, custavam quadros e quase não se via). */
+.rv-nevoa { position: absolute; border-radius: 50%; pointer-events: none; }
+.rv-nevoa-1 {
+  left: -18vmax; top: -14vmax; width: 80vmax; height: 70vmax;
+  background: radial-gradient(closest-side, rgba(150, 105, 40, .26), transparent);
+}
+.rv-nevoa-2 {
+  right: -20vmax; bottom: -22vmax; width: 85vmax; height: 75vmax;
+  background: radial-gradient(closest-side, rgba(60, 82, 140, .3), transparent);
+}
+
+/* ── o mostrador ──────────────────────────────────────────────────────────── */
+
+.rv-mostrador {
+  position: absolute; left: 50%; top: 50%;
+  width: min(88vh, 72vw); height: min(88vh, 72vw);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: rv-mostrador-entra 1.3s cubic-bezier(.2, .8, .2, 1) .35s both;
+}
+@keyframes rv-mostrador-entra {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(.86) rotate(-20deg); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+}
+.rv-face, .rv-anel-lento { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/* O ponteiro de luz: varre o mostrador sem parar, uma volta por minuto (o
+   atraso negativo, no componente, põe no segundo certo). Só transform: a placa
+   de vídeo gira sozinha. O passo de segundo em segundo foi recusado (02/12). */
+.rv-ponteiro {
+  position: absolute; inset: 0;
+  animation: rv-gira 60s linear infinite;
+}
+.rv-ponteiro-parado { animation: none; }
+.rv-rastro { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.rv-ponteiro-luz {
+  position: absolute; left: 50%; top: 2.25%;
+  width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: #FFF3CF;
+  box-shadow: 0 0 6px 2px rgba(255, 214, 140, .95), 0 0 22px 6px rgba(255, 170, 60, .45);
+}
+/* O tique: um anel de luz que se abre da bolinha e some, a cada segundo. */
+.rv-ponteiro-pulso {
+  position: absolute; inset: -5px; border-radius: 50%;
+  border: 1.5px solid rgba(255, 230, 170, .95);
+  animation: rv-pulso .75s ease-out both;
+}
+@keyframes rv-pulso {
+  from { opacity: 1; transform: scale(.5); }
+  to   { opacity: 0; transform: scale(2.8); }
+}
+
+/* A onda de luz: na chegada do número e na meia-noite. */
+.rv-onda {
+  position: absolute; left: 50%; top: 48%; z-index: 0;
+  width: 30vmin; height: 30vmin; margin: -15vmin 0 0 -15vmin; border-radius: 50%;
+  border: 2px solid rgba(255, 222, 160, .9);
+  box-shadow: 0 0 30px 6px rgba(255, 190, 90, .45), inset 0 0 30px 6px rgba(255, 190, 90, .35);
+  pointer-events: none;
+  animation: rv-onda 1.5s cubic-bezier(.15, .7, .3, 1) both;
+}
+@keyframes rv-onda {
+  from { opacity: 1; transform: scale(.25); }
+  to   { opacity: 0; transform: scale(3.6); }
+}
+
+/* As brasas: pontinhos dourados subindo, só transform/opacity. */
+.rv-brasas { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rv-brasa {
+  position: absolute; bottom: -10px; border-radius: 50%;
+  background: #FFD98A; box-shadow: 0 0 6px 1px rgba(255, 178, 90, .7);
+  opacity: 0;
+  animation: rv-brasa 7s linear infinite;
+}
+@keyframes rv-brasa {
+  0%   { opacity: 0; transform: translate(0, 0); }
+  12%  { opacity: .9; }
+  70%  { opacity: .55; }
+  100% { opacity: 0; transform: translate(var(--deriva, 0px), -78vh); }
+}
+
+.rv-vinheta {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, rgba(0, 0, 0, .78) 100%);
+}
+
+/* ── o palco: o número e a contagem ───────────────────────────────────────── */
+
+.rv-palco {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column; align-items: center;
+  gap: clamp(10px, 2.4vh, 28px);
+  margin-top: -4vh;
+  user-select: none;
+}
+
+.rv-voo {
+  position: relative;
+  perspective: 1100px;
+  will-change: transform, opacity;
+}
+
+.rv-aura {
+  position: absolute; left: 50%; top: 50%;
+  width: 150%; height: 190%; transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at center, rgba(255, 196, 92, .30), rgba(255, 160, 60, .10) 40%, transparent 68%);
+  animation: rv-respira 2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes rv-respira { 0%, 100% { opacity: .75; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } }
+
+.rv-inclina {
+  /* o transform vem do mouse (inline) */
+  transform-style: preserve-3d;
+  transition: transform .5s cubic-bezier(.2, .7, .2, 1);
+}
+
+/* Uma camada só (sem preserve-3d aqui): a frente e a espessura viram uma
+   imagem, e o balanço só gira essa imagem — a placa de vídeo faz sozinha. */
+.rv-balanco {
+  position: relative;
+  animation: rv-balanca 9s ease-in-out infinite;
+}
+@keyframes rv-balanca {
+  0%, 100% { transform: rotateY(-13deg) rotateX(5deg) translateY(0); }
+  50%      { transform: rotateY(13deg) rotateX(-3deg) translateY(-8px); }
+}
+
+.rv-espessura, .rv-frente {
+  display: block;
+  font-size: clamp(76px, 13.5vw, 196px);
+  font-weight: 800;
+  line-height: .92;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.rv-espessura {
+  position: absolute; inset: 0;
+  color: #4A2E08;
+  /* a lateral do número, em degraus que escurecem, e a sombra no chão */
+  text-shadow:
+    .5px 1px 0 #8A5B14, 1px 2px 0 #7D5111, 1.5px 3px 0 #70480F, 2px 4px 0 #633F0C,
+    2.5px 5px 0 #56360A, 3px 6px 0 #4A2E08, 3.5px 7px 0 #3E2606, 4px 8px 0 #331F05,
+    10px 22px 26px rgba(0, 0, 0, .55);
+}
+.rv-frente {
+  position: relative;
+  background-image:
+    linear-gradient(105deg, transparent 38%, rgba(255, 252, 235, .95) 47%, rgba(255, 252, 235, .95) 50%, transparent 59%),
+    linear-gradient(180deg, #FFF4C7 0%, #F7D57A 28%, #D99A2B 52%, #F4C860 70%, #A86C12 100%);
+  background-size: 300% 100%, 100% 100%;
+  background-position: 160% 0, 0 0;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent;
+  /* o brilho passa UMA vez, na chegada (mexer no fundo do texto repinta) */
+  animation: rv-brilho 1.7s ease-in-out 1s 1 both;
+}
+@keyframes rv-brilho {
+  from { background-position: 160% 0, 0 0; }
+  to   { background-position: -60% 0, 0 0; }
+}
+
+/* ── a contagem ───────────────────────────────────────────────────────────── */
+
+.rv-contagem {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  animation: rv-sobe .8s cubic-bezier(.2, .8, .2, 1) .75s both;
+}
+@keyframes rv-sobe { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+.rv-blocos { display: flex; align-items: flex-start; }
+.rv-bloco-e-sep { display: flex; align-items: flex-start; }
+
+.rv-bloco { display: flex; flex-direction: column; align-items: center; min-width: 1.6em; }
+.rv-numero {
+  display: flex;
+  font-size: clamp(28px, 4.3vw, 60px);
+  font-weight: 600;
+  line-height: 1;
+  color: #FBEFD0;
+  text-shadow: 0 0 18px rgba(255, 190, 90, .35), 0 2px 0 rgba(90, 56, 10, .9);
+  overflow: hidden;
+  padding: .06em 0;
+}
+.rv-digito {
+  display: inline-block; width: .74em; text-align: center;
+  animation: rv-digito .42s cubic-bezier(.2, .9, .25, 1.15) both;
+}
+@keyframes rv-digito {
+  from { opacity: 0; transform: translateY(-55%) scale(.92); }
+  to   { opacity: 1; transform: none; }
+}
+.rv-rotulo {
+  margin-top: 6px;
+  font-size: clamp(9px, .95vw, 13px);
+  font-weight: 600;
+  letter-spacing: .38em;
+  text-transform: uppercase;
+  color: rgba(240, 205, 140, .72);
+  padding-left: .38em; /* o espaçamento da última letra */
+}
+.rv-sep {
+  font-size: clamp(24px, 3.8vw, 52px);
+  line-height: 1;
+  margin: 0 clamp(4px, 1vw, 14px);
+  color: rgba(247, 213, 122, .9);
+  animation: rv-pisca 1s ease-out both;
+}
+@keyframes rv-pisca { 0% { opacity: 1; } 60%, 100% { opacity: .3; } }
+
+.rv-legenda {
+  font-size: clamp(10px, 1vw, 13px);
+  letter-spacing: .5em; text-transform: uppercase;
+  color: rgba(235, 220, 190, .45);
+  padding-left: .5em;
+}
+.rv-feliz {
+  font-size: clamp(30px, 4.6vw, 64px); font-weight: 700; letter-spacing: .08em;
+  color: #FBEFD0; text-shadow: 0 0 24px rgba(255, 190, 90, .55);
+  animation: rv-sobe .9s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+/* ── botões ───────────────────────────────────────────────────────────────── */
+
+.rv-botoes { position: absolute; top: 18px; right: 18px; z-index: 2; display: flex; gap: 10px; }
+.rv-botao {
+  width: 42px; height: 42px; border-radius: 999px;
+  display: grid; place-items: center;
+  color: #F6E7C1; background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(247, 213, 122, .28);
+  transition: background .2s, transform .2s, border-color .2s;
+  cursor: pointer;
+}
+.rv-botao:hover { background: rgba(247, 213, 122, .16); border-color: rgba(247, 213, 122, .6); transform: scale(1.06); }
+.rv-botao:focus-visible { outline: 2px solid #F7D57A; outline-offset: 2px; }
+
+.rv-dica {
+  position: absolute; bottom: 18px; left: 0; right: 0; z-index: 1; text-align: center;
+  font-family: system-ui, sans-serif; font-size: 12px; letter-spacing: .08em;
+  color: rgba(235, 220, 190, .38);
+  animation: rv-sobe .6s ease-out 1.6s both;
+}
+
+/* Modo leve: sem raios girando, número sem balanço contínuo, metade das brasas. */
+.rv-leve .rv-raios { animation: none; }
+.rv-leve .rv-brasa:nth-child(2n) { display: none; }
+.rv-leve .rv-balanco { animation: none; transform: rotateY(-8deg) rotateX(4deg); }
+.rv-leve .rv-aura { animation: none; }

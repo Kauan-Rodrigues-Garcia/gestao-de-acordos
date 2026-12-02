@@ -645,7 +645,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               {vi.ligado
                 ? <MarcaVi nome={branding.appName} />
                 : natal
-                ? <MarcaNatal nome={branding.appName} />
+                ? <MarcaNatal nome={branding.appName} leve={leve} />
                 : (
                   <div>
                     <p className="font-bold text-sm text-sidebar-foreground leading-none">{branding.appName}</p>

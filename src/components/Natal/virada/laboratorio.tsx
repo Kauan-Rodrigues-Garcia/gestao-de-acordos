@@ -40,6 +40,8 @@ import { FaixaDaRoda } from './FaixaDaRoda';
 import { FotoDaRodaGlobal } from './FotoDaRodaGlobal';
 import { TopoNevado } from '../BonecoDeNeve';
 import { BolaDaSaudacao } from '../BolaDaSaudacao';
+import { MarcaNatal } from '../MarcaNatal';
+import { RelogioDaVirada } from './relogio/RelogioDaVirada';
 import { useState } from 'react';
 import { FUNDOS as FUNDOS_DA_FOTO, FotoDaDupla, IDS_ATIVOS, MODELOS, MODELOS_TODOS, NOME_DO_MODELO, POSES_DO_MODELO, RODIZIO, VARIACOES, VARIEDADE_DESDE, escolhaDaFotoTirada, variacaoDoFundo, type DadosDaFoto } from './foto/modelos';
 import { abrirCanalDaCabine, topicoDaCabine, usarCanalDoNavegador } from './foto/canal';
@@ -375,7 +377,41 @@ function CabecalhoAnalitico() {
   );
 }
 
+/**
+ * O relógio da virada (02/12/2026): `?aba=relogio` mostra o menu com o
+ * «Feliz 2027» de verdade (clique no 2027). `&falta=N` abre um relógio de
+ * teste com a meia-noite daqui a N segundos (para ver o «Feliz Ano Novo!»).
+ */
+function LabRelogio() {
+  const falta = Number(busca.get('falta'));
+  const [teste, setTeste] = useState(false);
+  const [alvo, setAlvo] = useState(0);
+  return (
+    <div className="flex h-screen bg-background text-foreground">
+      <aside className="w-60 shrink-0 border-r bg-sidebar p-4">
+        <div className="flex items-center gap-2.5">
+          <img src="/logo-bookplay.png" alt="" className="h-8 w-8 object-contain" />
+          <MarcaNatal nome="Gestão de Acordos" leve={leve} />
+        </div>
+        <div className="mt-6 space-y-2">
+          {['Dashboard', 'Acordos', 'Analítico', 'Pix Automático'].map(t => <div key={t} className="rounded-md px-3 py-2 text-sm text-sidebar-foreground/80">{t}</div>)}
+        </div>
+      </aside>
+      <main className="flex-1 p-8">
+        <p className="text-sm text-muted-foreground">Clique no «2027» do menu.</p>
+        {falta > 0 && (
+          <button type="button" className="mt-4 rounded-md border px-3 py-1.5 text-sm" onClick={() => { setAlvo(Date.now() + falta * 1000); setTeste(true); }}>
+            Abrir com a meia-noite daqui a {falta} s
+          </button>
+        )}
+        {teste && <RelogioDaVirada alvo={alvo} leve={leve} aoFechar={() => setTeste(false)} />}
+      </main>
+    </div>
+  );
+}
+
 function Lab() {
+  if (aba === 'relogio') return <LabRelogio />;
   if (aba === 'fotos') return <Vitrine />;
   if (aba === 'variacoes') return <EscolhaDasVariacoes />;
   if (aba === 'variedade') return <Variedade />;
