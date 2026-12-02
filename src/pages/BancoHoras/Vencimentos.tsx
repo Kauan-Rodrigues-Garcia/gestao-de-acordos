@@ -46,7 +46,7 @@ export function Vencimentos({ c }: { c: ContextoBH }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Quando as horas vencem</CardTitle>

@@ -75,11 +75,19 @@ function Numeros({ c }: { c: ContextoBH }) {
   );
 }
 
-/** Três painéis: positivas e negativas feitas em cada mês, e o banco acumulado. */
+/** Se os meses não couberem, o gráfico rola: começa no fim, onde está o mês mais novo. */
+const rolarAoFim = (el: HTMLDivElement | null) => { if (el) el.scrollLeft = el.scrollWidth; };
+
+/**
+ * Três painéis: positivas e negativas feitas em cada mês, e o banco acumulado.
+ * Até 5 meses, lado a lado; com mais, um embaixo do outro na largura toda, senão
+ * as barras não cabem e um gráfico invade o outro.
+ */
 function Comparativo({ c }: { c: ContextoBH }) {
   const { F, sit, visao: v } = c;
   const ms = c.meses;
   const parcial = ms.includes(v.mesAtual) && +v.data.slice(8) < 28;
+  const empilha = ms.length > 5;
   const rotulo = (m: string) => (ms.length > 3 ? mesCurto(m) : MESES_CURTOS[+m.slice(5) - 1]);
   const dados = ms.map(m => somaDoMes(F, m));
   const acum = ms.map(m => acumuladoAte(F, m, sit));
@@ -99,13 +107,13 @@ function Comparativo({ c }: { c: ContextoBH }) {
             {c.filtroTxt && <span className="font-normal text-muted-foreground"> · {c.filtroTxt}</span>}
           </CardTitle>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            {parcial ? `* ${MESES_CURTOS[+v.data.slice(5, 7) - 1]} conta só até ${diaMes(v.data)}, o mês ainda não fechou` : 'Mês a mês, lado a lado'}
+            {parcial ? `* ${MESES_CURTOS[+v.data.slice(5, 7) - 1]} conta só até ${diaMes(v.data)}, o mês ainda não fechou` : 'Mês a mês'}
             {' · '}os meses vêm do filtro «Meses das horas»
             {' · '}o mês é o da hora feita (vencimento − 12 meses)
           </p>
         </div>
       </CardHeader>
-      <CardContent className={cn('grid gap-3', paineis.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
+      <CardContent className={cn('grid gap-3', !empilha && (paineis.length === 3 ? (ms.length > 3 ? 'lg:grid-cols-3' : 'md:grid-cols-3') : 'md:grid-cols-2'))}>
         {paineis.map(p => {
           const mx = Math.max(1, ...p.vals);
           const a = p.vals.length > 1 ? p.vals[p.vals.length - 2] : 0;
@@ -114,23 +122,23 @@ function Comparativo({ c }: { c: ContextoBH }) {
           const ruim = pct !== null && (p.ruimSobe ? pct > 0 : false);
           const bom = pct !== null && p.ruimSobe && pct < 0;
           return (
-            <div key={p.titulo} className="rounded-xl border border-border bg-muted/20 p-3">
+            <div key={p.titulo} className="min-w-0 rounded-xl border border-border bg-muted/20 p-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-semibold text-foreground">{p.titulo}</p>
                 {pct !== null && (
                   <span className={cn('inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold',
                     ruim ? 'bg-destructive/10 text-destructive' : bom ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground')}>
                     {pct >= 0 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
-                    {Math.abs(pct)}% vs {MESES_CURTOS[+ms[ms.length - 2].slice(5) - 1]}
+                    {Math.abs(pct)}% vs {rotulo(ms[ms.length - 2])}
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-muted-foreground">{p.sub}</p>
-              <div className={cn('mt-3 flex h-36 items-end', ms.length > 6 ? 'gap-1' : 'gap-3')}>
+              <div key={ms.length} ref={rolarAoFim} className={cn('mt-3 flex items-end overflow-x-auto pb-1', empilha ? 'h-32 gap-1' : ms.length > 3 ? 'h-36 gap-1.5' : 'h-36 gap-3')}>
                 {ms.map((m, i) => (
-                  <div key={m} className="flex h-full flex-1 flex-col items-center justify-end gap-1"
+                  <div key={m} className="flex h-full min-w-12 flex-1 flex-col items-center justify-end gap-1"
                     title={`${mesLongo(m)}: ${horas(p.vals[i])}${p.pessoas ? ` · ${plural(p.pessoas[i], 'pessoa', 'pessoas')}` : ''}`}>
-                    {ms.length <= 8 && <span className={cn('font-mono text-[11px] font-semibold tabular-nums', TOM[p.tom].texto)}>{horasRedondas(p.vals[i])}h</span>}
+                    <span className={cn('whitespace-nowrap font-mono text-[11px] font-semibold tabular-nums', TOM[p.tom].texto)}>{horasRedondas(p.vals[i])}h</span>
                     <div className="flex w-full max-w-14 flex-1 items-end">
                       <div className={cn('w-full rounded-t-md', TOM[p.tom].fundo)}
                         style={{ height: `${Math.max(2, (p.vals[i] / mx) * 100)}%`, opacity: i === ms.length - 1 ? 1 : 0.45 }} />
