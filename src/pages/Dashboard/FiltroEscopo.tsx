@@ -112,8 +112,9 @@ interface Props {
   /** Divisão escolhida. `null` = o setor inteiro. */
   divisao?: string | null;
   /**
-   * Divisão travada de quem olha (02/12/2026): o degrau «Meu setor» vira o
-   * nome da divisão, porque é ela — e não o setor — que a pessoa enxerga.
+   * Divisão travada de quem olha (02/12/2026). O degrau continua «Meu setor»:
+   * para quem está travado, a divisão É o setor dele, e repetir o nome no
+   * botão era redundante (pedido de 02/12). O nome fica na dica do botão.
    */
   nomeDivisaoTravada?: string | null;
   onDivisao?: (id: string | null) => void;
@@ -212,8 +213,7 @@ export function FiltroEscopo({
     },
     meuSetorDisponivel && {
       key: 'setor' as const,
-      rotulo: nomeDivisaoTravada ? `Divisão ${nomeDivisaoTravada}`
-        : podeEscolherSetor && !setorDoPerfil ? 'Setores' : 'Meu setor',
+      rotulo: !nomeDivisaoTravada && podeEscolherSetor && !setorDoPerfil ? 'Setores' : 'Meu setor',
       titulo: nomeDivisaoTravada ? `Ver os números consolidados da divisão ${nomeDivisaoTravada}`
         : podeEscolherSetor && !setorDoPerfil
         ? 'Ver os números por setor — escolha o setor na linha abaixo'
