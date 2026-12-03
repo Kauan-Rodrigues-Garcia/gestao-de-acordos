@@ -21,6 +21,9 @@
  * Puro: sem React e sem banco. Testado em `numeros.test.ts`.
  */
 import { hoPercentualDaConfig } from '@/lib/hoPercentual';
+import { QUARTIS_PADRAO } from '@/lib/diasUteis';
+import type { QuartilConfig } from '@/lib/supabase';
+import { calcularProjecao } from '@/lib/projecaoMetas';
 import {
   categoriasDaDisputa, escolherDisputa, faltaParaPassar, normalizarRanking, temPremio,
   type CategoriaRanking, type Criterio,
@@ -74,6 +77,11 @@ export interface VisaoTv {
   rankingPorEquipe: { equipeId: string; pessoas: VisaoTv['ranking'] }[] | null;
   /** O Ranking de quitação do setor. `null`: idem. */
   quitacao: QuitacaoTv | null;
+  /**
+   * As faixas da aba Metas (20261203160000). Sem elas no pacote, o padrão do
+   * sistema — o mesmo que o Painel do Líder usa quando o mês não tem config.
+   */
+  quartis: QuartilConfig[];
   /** «YYYY-MM-DD» e «YYYY-MM» do banco. */
   hojeIso: string;
   mesIso: string;
@@ -182,6 +190,52 @@ export function montarVisao(
       ? n.ranking_por_equipe.map(r => ({ equipeId: String(r.equipe_id), pessoas: pessoas(r.pessoas) }))
       : null,
     quitacao: n.quitacao && typeof n.quitacao === 'object' ? n.quitacao : null,
+    quartis: quartisDoPacote(n.quartis),
+  };
+}
+
+/** As faixas que vieram do banco, ou o padrão: lista torta não vira régua. */
+export function quartisDoPacote(bruto: unknown): QuartilConfig[] {
+  if (!Array.isArray(bruto)) return QUARTIS_PADRAO;
+  const lista = bruto
+    .map(q => ({ quartil: Math.trunc(num(q?.quartil)), min_pct: num(q?.min_pct) }))
+    .filter(q => q.quartil >= 1);
+  return lista.length ? lista : QUARTIS_PADRAO;
+}
+
+// ── A cena «Projeção» (03/12/2026, ticket #22) ──────────────────────────────
+
+export interface ProjecaoNaTela {
+  /** % inteira: a que decide a faixa e a cor, como em todo o app. */
+  pct: number;
+  /** A mesma %, sem arredondar — a tela escreve com uma casa, cortada. */
+  pctExato: number;
+  quartil: QuartilConfig | null;
+  /** Meta ÷ dias úteis × dias trabalhados (piso de 1 dia). */
+  esperado: number;
+  /** Recebido − esperado. Positivo = à frente do ritmo. */
+  diferenca: number;
+  /** Sem dia útil restante: o ritmo virou o resultado («fechou com»). */
+  fechado: boolean;
+}
+
+/**
+ * O número do topo do Painel do Líder («está a 92,4% do ritmo da meta»): a
+ * mesma `calcularProjecao` (lib/projecaoMetas), com a mesma régua de dias do
+ * setor e os mesmos quartis — ver `PainelLiderVisao.ler`. `null` sem meta.
+ */
+export function projecaoDaVisao(v: VisaoTv): ProjecaoNaTela | null {
+  const p = calcularProjecao({
+    meta: v.meta, recebido: v.recebido, totalUteis: v.diasUteis, decorridos: v.diasDecorridos, quartis: v.quartis,
+  });
+  if (!p) return null;
+  return {
+    pct: p.projecaoPct,
+    pctExato: p.esperado > 0 ? (v.recebido / p.esperado) * 100 : 0,
+    quartil: p.quartil,
+    esperado: p.esperado,
+    diferenca: p.diferenca,
+    fechado: v.diasUteis > 0 && v.diasDecorridos >= v.diasUteis,
   };
 }
 

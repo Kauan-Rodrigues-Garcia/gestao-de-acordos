@@ -154,6 +154,13 @@ export const TEMPLATES: Template[] = [
     campos: [TITULO('Nosso ritmo')],
   },
   {
+    // 03/12/2026 (ticket #22, Camila): o número do topo do Painel do Líder.
+    id: 'projecao', categoria: 'meta',
+    nome: 'Projeção',
+    descricao: 'O percentual do ritmo da meta e a faixa de quartil, iguais ao Painel do Líder. Mostra se o mês está no ritmo hoje.',
+    campos: [TITULO('Projeção do mês'), MOSTRAR_META],
+  },
+  {
     id: 'placar', categoria: 'meta',
     nome: 'Placar do mês',
     descricao: 'Recebido, meta e quanto falta, lado a lado. Só os números.',

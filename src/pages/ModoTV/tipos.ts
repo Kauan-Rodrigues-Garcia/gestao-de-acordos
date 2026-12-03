@@ -11,7 +11,7 @@ export type TemaId = 'noite' | 'grafite' | 'oceano' | 'floresta' | 'vinho' | 'cl
 export type Unidade = 'ho' | 'bruto';
 
 export type TemplateId =
-  | 'contagem' | 'regressiva' | 'barra' | 'anel' | 'hoje' | 'ritmo' | 'placar' | 'grafico'
+  | 'contagem' | 'regressiva' | 'barra' | 'anel' | 'hoje' | 'ritmo' | 'projecao' | 'placar' | 'grafico'
   | 'podio' | 'lista' | 'equipes' | 'destaque' | 'quitacao' | 'desafio_cobranca'
   | 'imagem' | 'video' | 'recado' | 'livre';
 
@@ -144,6 +144,11 @@ export interface NumerosTv {
    * conciliação não diz de qual é cada pagamento. Falta no cache antigo.
    */
   fonte_setor?: 'conciliacao' | 'analitico';
+  /**
+   * As faixas da aba Metas (`metas_config_mes.quartis`, 20261203160000), para a
+   * cena «Projeção». `null`/ausente: o padrão do sistema (QUARTIS_PADRAO).
+   */
+  quartis?: { quartil: number; min_pct: number }[] | null;
   calculado_em: string;
   /** Hora do banco na resposta da prévia (20261027190000). */
   agora?: string;

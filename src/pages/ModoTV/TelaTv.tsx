@@ -20,7 +20,7 @@ import type { TelaDoPainel, TemaId } from './tipos';
 import { CORES, type Cores } from './cores';
 import { alvoDoDiaProprio, opcao } from './templates';
 import {
-  MAX_EQUIPES_NA_TELA, equipesDaTela, iniciais, moedaTv, nomeCurto, nomeDoItem, percentualTv, quitacaoDaTela, rankingDaTela, tamanhoQueCabe,
+  MAX_EQUIPES_NA_TELA, equipesDaTela, iniciais, moedaTv, nomeCurto, nomeDoItem, percentualTv, projecaoDaVisao, quitacaoDaTela, rankingDaTela, tamanhoQueCabe,
   type EquipesNaTela, type ItemDoRanking, type QuitacaoLinha, type QuitacaoNaTela, type RankingNaTela, type VisaoTv,
 } from './numeros';
 import { Destaque } from './destaque/Destaque';
@@ -28,6 +28,8 @@ import { CenaLivre } from './livre/CenaLivre';
 import { cenaValida } from './livre/cena';
 import { TelaDesafioCobrancaTv } from '@/components/DesafioCobranca/DesafioCobrancaTv';
 import { estadoRegressiva, type Lancamento } from './regressiva';
+import { COR_QUARTIL, corProjecao } from '@/lib/diasUteis';
+import { formatarPctDaMeta } from '@/lib/projecaoMetas';
 
 export const LARGURA = 1920;
 export const ALTURA = 1080;
@@ -561,6 +563,124 @@ function Ritmo({ v, tela, c }: { v: VisaoTv; tela: TelaDoPainel; c: Cores }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/*
+ * «Projeção» (03/12/2026, ticket #22): o topo do Painel do Líder na parede.
+ * «92,4% do ritmo da meta», na cor da projeção (`corProjecao`, a mesma do
+ * painel), a faixa de quartil da aba Metas e a régua com as faixas. A régua
+ * vai até 130% (`ESCALA` do painel) e o traço marca 100% = no ritmo da meta.
+ */
+const ESCALA_PROJECAO = 130;
+
+function Projecao({ v, tela, c }: { v: VisaoTv; tela: TelaDoPainel; c: Cores }) {
+  const p = projecaoDaVisao(v);
+  if (!p) return <Aviso texto={SEM_META} c={c} />;
+  const mostrarMeta = opcao<boolean>(tela, 'mostrar_meta');
+  const cor = corProjecao(p.pct);
+  const corFaixa = p.quartil ? COR_QUARTIL[p.quartil.quartil] ?? c.destaque : c.destaque;
+  const frente = p.diferenca >= 0;
+
+  // Quatro cartões do mesmo tamanho: cabem no palco com a régua e o número.
+  // A diferença vai sem sinal: o rótulo e a cor já dizem se é a mais ou a menos.
+  const cartoes: { rotulo: string; valor: number; cor?: string }[] = p.fechado
+    ? [
+      { rotulo: 'Recebido', valor: v.recebido },
+      { rotulo: 'Meta do mês', valor: v.meta },
+      { rotulo: v.recebido >= v.meta ? 'Acima da meta' : 'Abaixo da meta', valor: Math.abs(v.recebido - v.meta),
+        cor: v.recebido >= v.meta ? c.ok : c.alerta },
+    ]
+    : [
+      { rotulo: 'Deveria ter', valor: p.esperado },
+      { rotulo: 'Recebido', valor: v.recebido },
+      { rotulo: frente ? 'À frente' : 'Atrás do ritmo', valor: Math.abs(p.diferenca), cor: frente ? c.ok : c.alerta },
+      { rotulo: 'O mês fecha em', valor: v.projecao, cor },
+    ];
+
+  return (
+    <div style={centro}>
+      <Titulo texto={opcao<string>(tela, 'titulo')} c={c} />
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 36 }}>
+        <PctDaMeta pct={p.pctExato} style={{ fontSize: 190, fontWeight: 800, lineHeight: 1, letterSpacing: -5, color: cor }} />
+        <span style={{ fontSize: 54, fontWeight: 600, color: c.suave }}>{p.fechado ? 'da meta' : 'do ritmo da meta'}</span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 28, marginTop: 18, fontSize: 34, color: c.suave }}>
+        {p.quartil && (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 14, padding: '8px 28px', borderRadius: 60,
+            background: corFaixa + '26', color: corFaixa, fontSize: 38, fontWeight: 700,
+            transition: 'background 700ms ease, color 700ms ease',
+          }}>
+            <span style={{ width: 18, height: 18, borderRadius: 18, background: corFaixa }} />
+            {p.quartil.quartil}º quartil
+          </span>
+        )}
+        <span>{v.diasDecorridos} de {v.diasUteis} dias úteis trabalhados</span>
+      </div>
+
+      <div style={{ width: '100%', marginTop: 28 }}>
+        <ReguaDosQuartis pct={p.pct} quartis={v.quartis} cor={cor} c={c} />
+      </div>
+
+      {mostrarMeta && (
+        <div style={{ display: 'flex', gap: 32, width: '100%', marginTop: 32 }}>
+          {cartoes.map((k, i) => (
+            <Bloco key={i} c={c} rotulo={k.rotulo} destaque={k.cor}>
+              <Moeda v={k.valor} caber={p.fechado ? 440 : 310}
+                style={{ fontSize: 64, fontWeight: 800, letterSpacing: -2, color: k.cor }} />
+            </Bloco>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** «92,4%»: uma casa, cortada para baixo — como o painel escreve. Anima quando muda. */
+function PctDaMeta({ pct, style }: { pct: number; style?: CSSProperties }) {
+  const { valor, mudanca } = useContador(Math.round(pct * 100) / 100);
+  return <span style={{ ...style, ...brilho(mudanca, 'sobe'), transition: 'color 700ms ease' }}>{formatarPctDaMeta(valor)}</span>;
+}
+
+/** A régua do painel: as faixas dos quartis no trilho, o preenchimento e o traço dos 100%. */
+function ReguaDosQuartis({ pct, quartis, cor, c }: { pct: number; quartis: VisaoTv['quartis']; cor: string; c: Cores }) {
+  const asc = [...quartis].sort((a, b) => a.min_pct - b.min_pct);
+  const faixas = asc.map((q, i) => ({
+    quartil: q.quartil,
+    de: Math.min(Math.max(0, q.min_pct), ESCALA_PROJECAO),
+    ate: Math.min(asc[i + 1]?.min_pct ?? ESCALA_PROJECAO, ESCALA_PROJECAO),
+  }));
+  const pos = Math.max(0, Math.min(100, (pct / ESCALA_PROJECAO) * 100));
+  const cem = (100 / ESCALA_PROJECAO) * 100;
+  const altura = 64;
+  return (
+    <div style={{ position: 'relative', paddingTop: 52 }}>
+      {faixas.map(f => (
+        <span key={f.quartil} style={{
+          position: 'absolute', top: 0, left: `${(f.de / ESCALA_PROJECAO) * 100}%`, width: `${((f.ate - f.de) / ESCALA_PROJECAO) * 100}%`,
+          textAlign: 'center', fontSize: 26, fontWeight: 600, color: COR_QUARTIL[f.quartil] ?? c.suave, whiteSpace: 'nowrap',
+        }}>
+          {f.quartil}º · {f.de}%
+        </span>
+      ))}
+      <div style={{ position: 'relative', height: altura, borderRadius: altura, background: c.trilho, overflow: 'hidden' }}>
+        {faixas.map(f => (
+          <span key={f.quartil} style={{
+            position: 'absolute', top: 0, bottom: 0,
+            left: `${(f.de / ESCALA_PROJECAO) * 100}%`, width: `${((f.ate - f.de) / ESCALA_PROJECAO) * 100}%`,
+            background: (COR_QUARTIL[f.quartil] ?? c.destaque) + '30',
+          }} />
+        ))}
+        <div style={{
+          position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pos}%`, borderRadius: altura,
+          background: `linear-gradient(90deg, ${cor}88 0%, ${cor} 100%)`, boxShadow: `0 0 36px ${cor}66`,
+          transition: `width ${DURACAO_MUDANCA_MS}ms ${CURVA}, background 700ms ease`,
+        }} />
+      </div>
+      {/* 100% = no ritmo da meta */}
+      <span style={{ position: 'absolute', left: `${cem}%`, top: 40, bottom: -12, width: 4, borderRadius: 4, background: c.texto, opacity: 0.55 }} />
     </div>
   );
 }
@@ -1261,7 +1381,7 @@ export function TelaTv({ tela, tema, visao, midiaUrl, posicao, atualizadoEm, mes
     const P = { v: visao, tela, c };
     corpo = {
       contagem: <Contagem {...P} />, barra: <MetaBarra {...P} />, anel: <Anel {...P} />,
-      hoje: <Hoje {...P} />, ritmo: <Ritmo {...P} />, placar: <Placar {...P} />, grafico: <Grafico {...P} />,
+      hoje: <Hoje {...P} />, ritmo: <Ritmo {...P} />, projecao: <Projecao {...P} />, placar: <Placar {...P} />, grafico: <Grafico {...P} />,
       podio: <Podio {...P} />, lista: <Lista {...P} />, equipes: <RankingEquipes {...P} />, destaque: <Destaque v={visao} tela={tela} />,
       quitacao: <Quitacao {...P} />,
     }[tela.template as 'contagem'] ?? <Aviso texto="Template desconhecido." c={c} />;

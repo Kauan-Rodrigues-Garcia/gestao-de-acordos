@@ -161,6 +161,8 @@ export function painelDemo(tema: string | null): Painel {
       { id: 'd22', template: 'equipes', opcoes: {} },
       { id: 'd23', template: 'equipes', opcoes: { ordem: 'meta', mostrar_valor: false, titulo: 'Quem está mais perto da meta' } },
       { id: 'd24', template: 'destaque', opcoes: { dia: 'mes', estilo: 'natal' } },
+      // 03/12/2026: `/#/tv?demo=1&tela=25` — a projeção do Painel do Líder.
+      { id: 'd25', template: 'projecao', opcoes: {} },
     ],
   };
 }
