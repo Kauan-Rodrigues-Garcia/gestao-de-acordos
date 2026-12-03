@@ -71,8 +71,12 @@ update tickets set status = 'concluido' where numero = <N>;
 commit;
 ```
 
-- O `perfil_id` do Cleber: o `responsavel_id` dos tickets que ele assumiu, ou
-  `perfis` pelo nome — confirmar com ele na primeira vez.
+- O `perfil_id` do Cleber (confirmado no #22, 03/12/2026):
+  `c963eb7e-e68c-478f-89d6-f4e2e3a6aa80` («Cleber Junior», usuário
+  `clebin_admin`). Se o ticket tiver outro responsável, perguntar quem assina.
+- Escrita pelo MCP da Supabase pede confirmação num diálogo que a extensão do
+  VS Code não mostra — volta «declined». Entregar o SQL para o Cleber rodar no
+  SQL Editor (ou pelo `claude` no terminal, onde o diálogo aparece).
 - A mensagem notifica quem abriu e os participantes; a mudança de status
   notifica de novo. Isso é o esperado.
 - Texto da mensagem: curto, em português simples, dizendo o que mudou e onde a
