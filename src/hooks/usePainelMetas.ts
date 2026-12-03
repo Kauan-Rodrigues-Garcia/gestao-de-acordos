@@ -402,18 +402,6 @@ export function usePainelMetas(params: ParametrosPainelMetas): DadosPainelMetas 
   /** O dia a dia do gráfico: a conciliação no Cofen, o analítico nos demais. */
   const porDiaEfetivo = totalDoPainel?.porDia ?? agregado.porDia;
 
-  /** Os operadores que o escopo abrange — para recortar a busca de Direto/Extra. */
-  const operadoresDoEscopo = useMemo<string[] | null>(() => {
-    if (!escopo) return null;
-    switch (escopo.tipo) {
-      case 'operador': return [escopo.operadorId];
-      case 'equipe':   return [...escopo.operadores];
-      case 'setor':    return [...escopo.operadores];
-      case 'divisao':  return [...escopo.operadores];
-      case 'empresa':  return null;
-    }
-  }, [escopo]);
-
   // ── Config do mês (feriados, quartis, contar_dia_atual) ────────────────────
   const [config, setConfig] = useState<MetasConfigMes | null>(null);
   /** Exceções de dias úteis por setor — ver `lib/diasUteisDoSetor`. */
@@ -437,8 +425,8 @@ export function usePainelMetas(params: ParametrosPainelMetas): DadosPainelMetas 
 
   // ── Meta do escopo ─────────────────────────────────────────────────────────
   // "Eu"     → meta do tipo `operador`.
-  // "equipe" → meta do tipo `equipe` quando existir; senão a soma das metas
-  //            individuais dos membros.
+  // "equipe" → só a meta do tipo `equipe`. Sem ela, sem meta (03/12/2026) —
+  //            a soma das individuais não vale como meta da equipe.
   // "setor"  → só a meta do tipo `setor`. Sem ela, sem meta — a soma das
   //            individuais não vale como meta do setor. Igual a `useAnalytics`.
   const [meta, setMeta] = useState<number | null>(null);
@@ -449,7 +437,6 @@ export function usePainelMetas(params: ParametrosPainelMetas): DadosPainelMetas 
   /** Recebimento indireto do mês, em BRUTO — acordos extra pagos. */
   const [recebidoIndiretoBruto, setRecebidoIndiretoBruto] = useState(0);
   const [metaCarregada, setMetaCarregada] = useState(false);
-  const membrosChave = operadoresDoEscopo ? operadoresDoEscopo.join(',') : '';
 
   useEffect(() => {
     let cancelado = false;
@@ -522,20 +509,17 @@ export function usePainelMetas(params: ParametrosPainelMetas): DadosPainelMetas 
          * A equipe continua somando: equipe quase nunca tem meta própria, e a
          * meta dela é, na prática, a dos seus membros.
          */
-        if (modo === 'setor') { if (!cancelado) setMeta(null); return; }
-
-        // Equipe sem meta própria: soma as individuais. Membro sem meta soma
-        // zero — o recebimento dele continua contando, só a meta não.
-        const ids = membrosChave ? membrosChave.split(',') : [];
-        if (!ids.length) { if (!cancelado) setMeta(null); return; }
-        const { data: individuais } = await supabase.from('metas')
-          .select('meta_valor')
-          .eq('empresa_id', empresa.id).eq('tipo', 'operador')
-          .in('referencia_id', ids)
-          .eq('mes', mesNum).eq('ano', ano);
-        const soma = ((individuais as { meta_valor: number }[]) ?? [])
-          .reduce((s, m) => s + (Number(m.meta_valor) || 0), 0);
-        if (!cancelado) setMeta(soma > 0 ? soma : null);
+        /*
+         * Equipe sem meta própria = sem meta (03/12/2026).
+         *
+         * A equipe também somava as individuais dos membros, e o card dizia
+         * «Meta da equipe SEGUNDO TURNO: R$ 232.897,00» para o Playmix de
+         * dezembro, que não tinha meta de equipe — eram as metas de 8
+         * operadores somadas. A líder leu como meta configurada que não existe.
+         * Decisão do Cleber: equipe sem meta própria fica sem meta, como o
+         * setor. A meta da equipe é a digitada na aba Metas.
+         */
+        if (!cancelado) setMeta(null);
       } catch {
         if (!cancelado) setMeta(null);
       } finally {
@@ -545,7 +529,7 @@ export function usePainelMetas(params: ParametrosPainelMetas): DadosPainelMetas 
     void carregar();
     return () => { cancelado = true; };
   }, [empresa?.id, perfil?.id, operadorEfetivo, equipeSelecionadaId, setorId, modo,
-      mesNum, ano, membrosChave, divisaoEmFoco]);
+      mesNum, ano, divisaoEmFoco]);
 
   // ── Direto/Extra (tabulação) ───────────────────────────────────────────────
   // Só busca quando o setor tem a lógica — sem ela os cards nem aparecem, e a

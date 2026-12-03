@@ -377,14 +377,30 @@ describe('usePainelMetas — escopo vem dos filtros do Dashboard', () => {
     await waitFor(() => expect(result.current.meta).toBe(1_040_000));
   });
 
-  it('equipe sem meta própria continua somando as individuais', async () => {
+  /*
+   * Equipe sem meta própria = sem meta (03/12/2026). A SEGUNDO TURNO do
+   * Playmix de dezembro não tinha meta de equipe, e o card dizia «Meta da
+   * equipe: R$ 232.897,00» — a soma das 8 individuais.
+   */
+  it('equipe sem meta própria fica sem meta, mesmo com metas individuais', async () => {
     comoLider();
     escopoComMembros('equipe');
     enfileirar('metas', VAZIO); // a meta da equipe: não existe
     enfileirar('metas', { data: [{ meta_valor: 49_000 }, { meta_valor: 51_000 }], error: null });
     const { result } = renderHook(() => usePainelMetas(
       paramsBase({ setorId: 'set-1', equipeId: EQUIPE })));
-    await waitFor(() => expect(result.current.meta).toBe(100_000));
+    await waitFor(() => expect(result.current.carregando).toBe(false));
+    expect(result.current.meta).toBeNull();
+    expect(result.current.projecao).toBeNull();
+  });
+
+  it('equipe com meta própria usa a dela', async () => {
+    comoLider();
+    escopoComMembros('equipe');
+    enfileirar('metas', { data: { meta_valor: 230_000 }, error: null });
+    const { result } = renderHook(() => usePainelMetas(
+      paramsBase({ setorId: 'set-1', equipeId: EQUIPE })));
+    await waitFor(() => expect(result.current.meta).toBe(230_000));
   });
 
   it('equipe em treinamento corta os dias anteriores ao início', async () => {
