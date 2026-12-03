@@ -10,6 +10,7 @@ import { VAO, naCurva } from './varal';
 import { acordarQuandoOlhar, ninguemOlhando } from '@/lib/atencao';
 import { useVirada } from './virada/fase';
 import { FogosDaVirada } from './virada/Fogos';
+import { FogosNoClique } from './virada/FogosNoClique';
 import { ligarRojoes } from './virada/rojao';
 import './natal.css';
 import './virada/virada.css';
@@ -56,6 +57,8 @@ export function FundoNatal({ cena, leve = false }: { cena: CenaNatal; leve?: boo
   return (
     <div className={cn('nt-fundo', claro && 'nt-claro')} aria-hidden="true">
       {virada && !leve && cena.neve === 'cheia' && <FogosDaVirada />}
+      {/* Clicar no fundo solta um fogo (ideia de um operador, 03/12/2026). Fica no modo leve também: só roda quando clicam. */}
+      {virada && cena.neve === 'cheia' && <FogosNoClique />}
       {/* Os montes são neve: na virada o Dashboard é praia, e eles saem. */}
       {cena.montes && !virada && <Montes />}
       {cena.neve && !virada && <Neve tipo={leve ? 'leve' : cena.neve === 'cheia' ? 'cheia' : 'normal'} />}
