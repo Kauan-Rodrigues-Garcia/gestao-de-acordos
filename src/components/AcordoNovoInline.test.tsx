@@ -13,7 +13,7 @@
  *  • Mocks de todos os services e hooks para evitar rede/banco real.
  *  • Supabase mockado com rotas por tabela+operação.
  */
-import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { Acordo } from '@/lib/supabase';
 
@@ -82,9 +82,11 @@ vi.mock('@/hooks/useAuth', () => ({
 // (`acordos_campos_admin`)
 // desde 24/08/2026. Sem este mock o hook real tenta abrir um canal de realtime
 // no supabase falso e derruba a montagem inteira.
+// As chaves liberadas para quem está salvando. Vazio = nenhuma (o padrão).
+const permissoesLiberadas = vi.hoisted(() => new Set<string>());
 vi.mock('@/hooks/useCargoPermissoes', () => ({
   useCargoPermissoes: () => ({
-    temPermissao: () => false,
+    temPermissao: (chave: string) => permissoesLiberadas.has(chave),
     temPermissaoExplicita: () => false,
     loading: false,
   }),
@@ -513,6 +515,9 @@ describe('AcordoNovoInline — PIX Automático entra sozinho no Pix', () => {
   }
 
   beforeEach(() => {
+    // Operador com a aba Pix aberta, vendo os próprios registros.
+    permissoesLiberadas.clear();
+    permissoesLiberadas.add('ver_pix_automatico').add('pix_escopo_individual');
     registrarNoPixMock.mockReset().mockResolvedValue({ tipo: 'registrado' });
     verificarNrRegistroMock.mockResolvedValue(null);
     routes.insertAcordo = {
@@ -550,6 +555,27 @@ describe('AcordoNovoInline — PIX Automático entra sozinho no Pix', () => {
       nrCliente: '900', valor: 1800, extra: false,
     }));
     expect(toastSuccess).toHaveBeenCalledWith(expect.stringMatching(/Registrado no Pix Automático/));
+  });
+
+  afterEach(() => permissoesLiberadas.clear());
+
+  /**
+   * 04/12/2026: a Manutenção tem a aba Pix desligada no mapa do setor, e mesmo
+   * assim 31 Pix das operadoras de lá entraram por aqui. Sem a aba, o setor
+   * não trabalha com Pix: salva o acordo e não registra nada.
+   */
+  it('sem a aba Pix Automático, salva o acordo e NÃO registra no Pix', async () => {
+    permissoesLiberadas.clear();
+    const onSaved = vi.fn();
+    semearRecorrente();
+    renderInline({ onSaved });
+    fireEvent.click(screen.getByRole('checkbox'));
+    clickSalvarAcordo();
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(supabaseCalls.find(c => c.table === 'acordos' && c.op === 'insert')).toBeDefined();
+    expect(registrarNoPixMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('Falta registrar no Pix Automático')).not.toBeInTheDocument();
   });
 
   it('se não entrou no Pix, o aviso diz por quê e espera a pessoa decidir', async () => {

@@ -427,6 +427,19 @@ export function AcordoNovoInline({
     }
 
     const niveisPix = niveisLiberados('pix', temPermissao);
+    /*
+     * Sem a aba Pix Automático (04/12/2026): o setor não trabalha com Pix — a
+     * Manutenção, por exemplo, tem a aba desligada no mapa próprio do setor.
+     * O registro automático passava por cima disso e gravava o Pix mesmo
+     * assim (31 registros de operadoras da Manutenção em nov/dez). Agora é como
+     * forma comum: salva o acordo e pronto, sem registro nem janela de aviso
+     * levando a uma aba que a pessoa não abre.
+     */
+    if (niveisPix.length === 0) {
+      onSaved(inserido);
+      toast.success(sucesso);
+      return;
+    }
     let motivo: string;
     try {
       const r = await registrarAcordoNoPixAutomatico({

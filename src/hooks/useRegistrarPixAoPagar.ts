@@ -28,6 +28,9 @@ export function useRegistrarPixAoPagar(): (acordo: AcordoParaPix) => Promise<voi
   return useCallback(async (acordo: AcordoParaPix) => {
     if (!perfil?.id || !empresa?.id) return;
     const niveisPix = niveisLiberados('pix', temPermissao);
+    // Sem a aba Pix Automático, o setor não trabalha com Pix (ex.: Manutenção):
+    // virar pago não registra nada. Ver `concluirSalvo` em AcordoNovoInline.
+    if (niveisPix.length === 0) return;
     try {
       const r = await registrarAcordoPagoNoPix({
         acordo,
