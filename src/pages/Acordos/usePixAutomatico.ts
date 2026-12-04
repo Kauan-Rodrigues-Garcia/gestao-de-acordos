@@ -60,7 +60,7 @@ import {
   pedidosDoSetor, setoresComAcordosPix, escolherSetorInicial, itensDoSetorPix,
   setorDaLinhaPix, clonesPorOperador, incluirClonesDoSetor,
   setoresPorPessoaClonada, pessoasCompartilhadasCom, juntarLinhasCompartilhadas,
-  equipeDoOperadorNoSetor, type MetaDaEquipeNoRanking,
+  equipeDoOperadorNoSetor, equipeDoLiderPeloVinculo, type MetaDaEquipeNoRanking,
   type OperadorInfo, type FiltroPagamento, type OndeFoiClonado,
 } from './pixAutomaticoView';
 import type { AbaRankingPix } from './PixRankingSetor';
@@ -776,6 +776,9 @@ export function usePixAutomatico() {
           qOps.order('nome'), qEqs.order('nome'), qSets.order('nome'),
           // Mês fechado tem foto. Ver `fetchRetratoPixDoMes`.
           ehMesAtual(mes) ? Promise.resolve(null) : fetchRetratoPixDoMes(empresa.id, mes),
+          // Quem lidera qual equipe: o Pix do líder conta na equipe dele.
+          // Ver `equipeDoLiderPeloVinculo`.
+          supabase.from('equipe_lideres').select('lider_id, equipe_id').eq('empresa_id', empresa.id),
         ]);
       })() : null;
 
@@ -860,9 +863,19 @@ export function usePixAutomatico() {
       }
 
       if (consultaEstrutura) {
-        const [{ data: ops }, { data: eqs }, { data: sets }, retrato] = await consultaEstrutura;
+        const [{ data: ops }, { data: eqs }, { data: sets }, retrato, { data: lideres }] = await consultaEstrutura;
         listaOps  = (ops  ?? []) as OperadorInfo[];
         listaEqs  = (eqs  ?? []) as EquipeComSetor[];
+        /*
+         * O líder sem equipe no cadastro conta na equipe que lidera
+         * (04/12/2026). Só com o mês ABERTO: o mês fechado segue o retrato
+         * daquele mês, e a liderança de hoje não reescreve o passado.
+         */
+        if (!retrato) {
+          const setorDaEquipe: Record<string, string | null> = {};
+          for (const e of listaEqs) setorDaEquipe[e.id] = e.setor_id;
+          listaOps = equipeDoLiderPeloVinculo(listaOps, lideres ?? [], setorDaEquipe);
+        }
         // `tipo` (fase 6) ainda não está em `database.types.ts`.
         listaSets = (sets ?? []) as unknown as SetorDaAba[];
 

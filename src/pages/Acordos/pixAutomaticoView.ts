@@ -64,17 +64,65 @@ export function mapaOperadorSetor(ops: OperadorInfo[]): Record<string, string | 
 }
 
 /**
- * Só quem conta no recebimento — líder e gerência ficam fora do filtro e do
- * vínculo, porque supervisionam em vez de receber em nome próprio.
+ * Quem faz Pix: o filtro de pessoa e o vínculo («registrar em nome de»).
  *
  * `elite` ENTRA: é operador que também lidera, o recebimento dele conta no
  * relatório como o de qualquer um, e ele já aparecia no ranking e nos quartis.
  * A comparação estrita com `'operador'` que existia aqui era a única das quatro
  * listas do projeto que o deixava de fora — ver
  * `PERFIS_QUE_CONTAM_NO_RECEBIMENTO` em `lib/index.ts`.
+ *
+ * `lider` ENTRA também, só aqui no Pix (pedido de 04/12/2026: «líder também
+ * conta caso ele fizer Pix automático»). O Pix do líder já contava no ranking,
+ * na comissão e na premiação — eles leem as linhas, não esta lista —, mas ele
+ * sumia do filtro e a gerência não conseguia registrar no nome dele. No
+ * recebimento (quartis, ranking do Analítico) o líder segue fora.
+ *
+ * Gerência e acima seguem fora: supervisionam, não fazem Pix.
  */
 export function apenasOperadores(ops: OperadorInfo[]): OperadorInfo[] {
-  return ops.filter(o => contaNoRecebimento(o.perfil));
+  return ops.filter(o => contaNoRecebimento(o.perfil) || ehLiderDeEquipe(o.perfil));
+}
+
+function ehLiderDeEquipe(perfil: string | null | undefined): boolean {
+  return String(perfil ?? '').toLowerCase().trim() === 'lider';
+}
+
+/**
+ * O líder sem equipe no cadastro conta na equipe que ele LIDERA (04/12/2026).
+ *
+ * O líder não costuma ter `perfis.equipe_id`: ele chega à equipe por
+ * `equipe_lideres`. No Pix isso jogava o Pix do próprio líder em «Sem
+ * equipe» — o Luan Barreto tinha R$ 16.263,85 aprovados em dezembro fora da
+ * meta da equipe Luan. Pedido: «líder também conta caso ele fizer Pix».
+ *
+ * Só preenche quando não há dúvida: líder sem equipe no cadastro e UMA equipe
+ * liderada no setor dele (ou uma só no total, se o cadastro não tem setor).
+ * Quem lidera duas equipes do mesmo setor fica como estava — escolher uma
+ * seria inventar. Quem já tem equipe no cadastro também fica.
+ */
+export function equipeDoLiderPeloVinculo(
+  ops: OperadorInfo[],
+  lideres: readonly { lider_id: string; equipe_id: string }[],
+  setorDaEquipe: Record<string, string | null>,
+): OperadorInfo[] {
+  if (lideres.length === 0) return ops;
+  const lideradas = new Map<string, string[]>();
+  for (const l of lideres) {
+    const lista = lideradas.get(l.lider_id) ?? [];
+    if (!lista.includes(l.equipe_id)) lista.push(l.equipe_id);
+    lideradas.set(l.lider_id, lista);
+  }
+  let mudou = false;
+  const saida = ops.map(o => {
+    if (o.equipe_id || !ehLiderDeEquipe(o.perfil)) return o;
+    const todas = lideradas.get(o.id) ?? [];
+    const candidatas = o.setor_id ? todas.filter(e => setorDaEquipe[e] === o.setor_id) : todas;
+    if (candidatas.length !== 1) return o;
+    mudou = true;
+    return { ...o, equipe_id: candidatas[0] };
+  });
+  return mudou ? saida : ops;
 }
 
 /**

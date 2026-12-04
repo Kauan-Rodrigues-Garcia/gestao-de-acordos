@@ -16,6 +16,7 @@ import type { MetasConfigMes } from '@/lib/supabase';
 import type { PixAutoAcordo } from '@/services/pix_automatico.service';
 import {
   mapaOperadorEquipe, mapaOperadorSetor, apenasOperadores, operadoresDoRecorte, sugerirOperadores,
+  equipeDoLiderPeloVinculo,
   filtrarItensPix, totaisPorStatus, totalPagoPix, calcularBonusMeta,
   calcularDobraComissao, rankingPixSetor, calcularMetaPix, calcularMetaPixPorEquipe,
   prazoExpurgoDesaprovado, textoPrazoExpurgo, dataLocalDaLinha,
@@ -65,8 +66,13 @@ describe('mapas de operador', () => {
 });
 
 describe('apenasOperadores', () => {
-  it('líder fica de fora do filtro e do vínculo', () => {
-    expect(apenasOperadores(OPERADORES).map(o => o.id)).not.toContain('chefe');
+  /**
+   * Pedido de 04/12/2026: «líder também conta caso ele fizer Pix automático».
+   * Antes o líder ficava fora do filtro e do vínculo.
+   */
+  it('líder ENTRA no filtro e no vínculo do Pix', () => {
+    expect(apenasOperadores(OPERADORES).map(o => o.id)).toContain('chefe');
+    expect(apenasOperadores([{ ...OPERADORES[0], perfil: ' LIDER ' }])).toHaveLength(1);
   });
 
   /**
@@ -76,7 +82,7 @@ describe('apenasOperadores', () => {
    * `PERFIS_QUE_CONTAM_NO_RECEBIMENTO`.
    */
   it('elite ENTRA — é operador que também lidera, e conta no recebimento', () => {
-    expect(apenasOperadores(OPERADORES).map(o => o.id)).toEqual(['maria', 'joao', 'elite']);
+    expect(apenasOperadores(OPERADORES).map(o => o.id)).toEqual(['maria', 'joao', 'chefe', 'elite']);
   });
 
   it('gerência e diretoria seguem fora: supervisionam, não recebem', () => {
@@ -94,6 +100,40 @@ describe('apenasOperadores', () => {
   });
 });
 
+/**
+ * 04/12/2026: o Luan Barreto (líder do Receptivo, sem equipe no cadastro) tinha
+ * R$ 16.263,85 de Pix aprovado em «Sem equipe», fora da meta da equipe Luan.
+ */
+describe('equipeDoLiderPeloVinculo', () => {
+  const setorDaEquipe = { 'eq-luan': 'rec', 'eq-karol': 'rec', 'eq-outra': 'p2' };
+  const luan: OperadorInfo = { id: 'luan', nome: 'Luan Barreto', equipe_id: null, setor_id: 'rec', perfil: 'lider' };
+
+  it('líder sem equipe no cadastro conta na equipe que lidera', () => {
+    const [r] = equipeDoLiderPeloVinculo([luan], [{ lider_id: 'luan', equipe_id: 'eq-luan' }], setorDaEquipe);
+    expect(r.equipe_id).toBe('eq-luan');
+  });
+
+  it('só olha as equipes do setor dele', () => {
+    const lideres = [{ lider_id: 'luan', equipe_id: 'eq-outra' }, { lider_id: 'luan', equipe_id: 'eq-luan' }];
+    expect(equipeDoLiderPeloVinculo([luan], lideres, setorDaEquipe)[0].equipe_id).toBe('eq-luan');
+  });
+
+  it('duas equipes no mesmo setor: não escolhe, fica como estava', () => {
+    const lideres = [{ lider_id: 'luan', equipe_id: 'eq-luan' }, { lider_id: 'luan', equipe_id: 'eq-karol' }];
+    expect(equipeDoLiderPeloVinculo([luan], lideres, setorDaEquipe)[0].equipe_id).toBeNull();
+  });
+
+  it('não mexe em quem já tem equipe nem em quem não é líder', () => {
+    const ops: OperadorInfo[] = [
+      { ...luan, equipe_id: 'eq-karol' },
+      { ...luan, id: 'op', perfil: 'operador' },
+    ];
+    const lideres = [{ lider_id: 'luan', equipe_id: 'eq-luan' }, { lider_id: 'op', equipe_id: 'eq-luan' }];
+    const saida = equipeDoLiderPeloVinculo(ops, lideres, setorDaEquipe);
+    expect(saida).toBe(ops);
+  });
+});
+
 describe('operadoresDoRecorte', () => {
   const ops = apenasOperadores(OPERADORES);
   const mapas = {
@@ -108,7 +148,7 @@ describe('operadoresDoRecorte', () => {
   it('com equipe escolhida, só quem é da equipe (queixa de 05/10/2026)', () => {
     expect(operadoresDoRecorte(ops, { equipeId: 'eq-2' }, mapas).map(o => o.id)).toEqual(['joao']);
     expect(operadoresDoRecorte(ops, { equipeId: 'eq-1', setorId: 'setor-A' }, mapas).map(o => o.id))
-      .toEqual(['maria', 'elite']);
+      .toEqual(['maria', 'chefe', 'elite']);   // a líder da eq-1 entra (04/12/2026)
   });
 
   it('escolher um operador do seletor nunca devolve tabela vazia pela equipe', () => {
@@ -1011,8 +1051,9 @@ describe('clones no Pix (setor alternativo)', () => {
     const lista = incluirClonesDoSetor([lider], [beto, ana], clones, 'trein');
     expect(lista.map(o => o.id)).toEqual(['ana', 'beto', 'lia']);
     expect(lista.find(o => o.id === 'ana')).toMatchObject({ setor_id: 'trein', equipe_id: 'eq-trei' });
-    // Antes da correção a lista era só o líder — e `apenasOperadores` a esvaziava.
-    expect(apenasOperadores(lista).map(o => o.id)).toEqual(['ana', 'beto']);
+    // Antes da correção a lista era só o líder. Desde 04/12/2026 o líder fica
+    // nela também (ele faz Pix em nome próprio).
+    expect(apenasOperadores(lista).map(o => o.id)).toEqual(['ana', 'beto', 'lia']);
   });
 
   it('não repete quem já veio pela consulta do setor', () => {
