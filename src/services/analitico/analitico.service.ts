@@ -44,6 +44,7 @@ import { invalidarCache, lerComCache } from '@/lib/cacheCurto';
 import { prefixoCacheDoSinal } from '@/lib/sinais';
 import { chaveComposicao, invalidarComposicaoEquipes, PREFIXO_COMPOSICAO, VALIDADE_COMPOSICAO_MS } from './composicaoCache';
 import { buscarPessoasDoRetrato } from './pessoasDoMes';
+import { alcanceDaRemocao, linhaNoAlcance, type DivisoesDaImportacao } from './remocaoPorDivisao';
 
 // ── Helpers internos ──────────────────────────────────────────────────────────
 
@@ -576,6 +577,12 @@ export interface OpcoesImportacaoAnalitico {
   sincronizarAusentesDoSetor?: boolean;
   /** De qual relatório vêm as linhas. Padrão: o 58. Ver `PROCEDENCIA_994`. */
   procedencia?: ProcedenciaImportada;
+  /**
+   * As divisões do setor da importação (`carregarDivisoesDaImportacao`). Com
+   * elas, o 58 de uma divisão só remove ausentes da própria divisão — ver
+   * `remocaoPorDivisao.ts`. Sem o campo, remove do setor inteiro, como antes.
+   */
+  divisoes?: DivisoesDaImportacao;
 }
 
 /**
@@ -980,6 +987,8 @@ async function importarLoteAnaliticoNoBanco(
   // preservando tabulação e "visto" das demais.
   type ExRow = {
     id: string; codigo: string; operador_usuario: string; mes_referencia: string;
+    /* Só a remoção por divisão olha (`remocaoPorDivisao.ts`). */
+    operador_id?: string | null;
     data_pagamento: string; forma_pagamento: string; valor_recebido: number; total_ho: number;
     /* De onde a linha veio (migration 20260914010002). Só a sincronização
        mensal olha para isto — ver `idsAusentesDoRelatorioMensal`. */
@@ -1134,7 +1143,7 @@ async function importarLoteAnaliticoNoBanco(
            o dia em que alguém mudar este `select`, a regra continua valendo. */
         const r = await supabase
           .from('analitico_recebimentos')
-          .select('id, codigo, operador_usuario, mes_referencia, data_pagamento, forma_pagamento, valor_recebido, total_ho, procedencia')
+          .select('id, codigo, operador_usuario, operador_id, mes_referencia, data_pagamento, forma_pagamento, valor_recebido, total_ho, procedencia')
           .eq('empresa_id', empresaId)
           .eq('setor_id', setorImportacaoId)
           .in('mes_referencia', mesesDoArquivo)
@@ -1148,7 +1157,11 @@ async function importarLoteAnaliticoNoBanco(
       } else {
         // Contra o ARQUIVO inteiro, não contra o recorte gravado: a linha que
         // o 59 já tem continua no relatório e não pode ser dada como ausente.
-        const idsAusentes = idsAusentesDoRelatorioMensal(leituraSetor.data, todasAsLinhas, procedencia);
+        // Setor com divisões: o 58 de uma divisão só limpa a divisão dele
+        // (07/12/2026, Receptivo 0800 × A Vencer — ver `remocaoPorDivisao.ts`).
+        const alcance = alcanceDaRemocao(opcoes.divisoes, todasAsLinhas);
+        const idsAusentes = idsAusentesDoRelatorioMensal(
+          leituraSetor.data.filter(l => linhaNoAlcance(alcance, l)), todasAsLinhas, procedencia);
         /*
          * Copiar e apagar, numa transação só.
          *

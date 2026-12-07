@@ -37,6 +37,7 @@
 
 import { rpcSemTipo } from '@/lib/supabaseSemTipo';
 import { supabase } from '@/lib/supabase';
+import { linhaNoAlcance, type AlcanceDaRemocao } from './remocaoPorDivisao';
 
 export interface DiaRemovido {
   dia: string;
@@ -113,8 +114,15 @@ export async function preverRemocao(
   setorId: string | null,
   mes: string,
   chaves: readonly string[],
+  /**
+   * Setor com divisões e arquivo de uma divisão só: a importação limita a
+   * remoção à divisão (`remocaoPorDivisao.ts`), e o aviso conta igual. A RPC
+   * não sabe de divisão, então a conta é feita aqui.
+   */
+  alcance?: AlcanceDaRemocao,
 ): Promise<RemocaoPrevista | null> {
   if (!setorId || !/^\d{4}-\d{2}$/.test(mes)) return null;
+  if (alcance && 'divisoes' in alcance) return preverRemocaoNaDivisao(empresaId, setorId, mes, chaves, alcance);
 
   const { data, error } = await rpcSemTipo<{ dia: string; linhas: unknown; valor: unknown }[]>(
     'fn_analitico_remocao_prevista',
@@ -138,6 +146,74 @@ export async function preverRemocao(
     valor:  porDia.reduce((s, d) => s + d.valor, 0),
     porDia,
   };
+}
+
+/** Linhas por dia → o formato do aviso. */
+function somarPorDia(
+  linhas: readonly { data_pagamento: string; valor_recebido: unknown }[],
+): RemocaoPrevista {
+  const dias = new Map<string, DiaRemovido>();
+  for (const l of linhas) {
+    const d = dias.get(l.data_pagamento) ?? { dia: l.data_pagamento, linhas: 0, valor: 0 };
+    d.linhas++;
+    d.valor += Number(l.valor_recebido ?? 0) || 0;
+    dias.set(l.data_pagamento, d);
+  }
+  const porDia = [...dias.values()].sort((a, b) => a.dia.localeCompare(b.dia));
+  return {
+    linhas: porDia.reduce((s, d) => s + d.linhas, 0),
+    valor:  porDia.reduce((s, d) => s + d.valor, 0),
+    porDia,
+  };
+}
+
+interface LinhaDoSetor {
+  operador_id: string | null;
+  operador_usuario: string;
+  codigo: string;
+  data_pagamento: string;
+  forma_pagamento: string;
+  valor_recebido: unknown;
+}
+
+/** Pura: o que sairia, só entre as linhas do 58 que estão no alcance. */
+export function remocaoNaDivisao(
+  linhas: readonly LinhaDoSetor[],
+  chaves: readonly string[],
+  alcance: AlcanceDaRemocao,
+): RemocaoPrevista {
+  const presentes = new Set(chaves);
+  return somarPorDia(linhas.filter(l =>
+    linhaNoAlcance(alcance, l)
+    && !presentes.has(chaveDaLinha(l.operador_usuario, l.codigo, l.data_pagamento, l.forma_pagamento))));
+}
+
+async function preverRemocaoNaDivisao(
+  empresaId: string,
+  setorId: string,
+  mes: string,
+  chaves: readonly string[],
+  alcance: AlcanceDaRemocao,
+): Promise<RemocaoPrevista> {
+  const PAGINA = 1000;
+  const linhas: LinhaDoSetor[] = [];
+  for (let de = 0; ; de += PAGINA) {
+    // Mesmo recorte da RPC: o 58 só apaga o que o 58 trouxe.
+    const { data, error } = await supabase
+      .from('analitico_recebimentos')
+      .select('operador_id, operador_usuario, codigo, data_pagamento, forma_pagamento, valor_recebido')
+      .eq('empresa_id', empresaId)
+      .eq('setor_id', setorId)
+      .eq('mes_referencia', `${mes}-01`)
+      .eq('procedencia', 'relatorio_58')
+      .order('id', { ascending: true })
+      .range(de, de + PAGINA - 1);
+    if (error) throw new Error(error.message);
+    const pagina = (data ?? []) as LinhaDoSetor[];
+    linhas.push(...pagina);
+    if (pagina.length < PAGINA) break;
+  }
+  return remocaoNaDivisao(linhas, chaves, alcance);
 }
 
 /**

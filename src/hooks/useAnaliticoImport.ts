@@ -44,6 +44,8 @@ import {
   arquivoComecaNoInicioDoMes,
   type RemocaoPrevista,
 } from '@/services/analitico/remocaoPrevista';
+import { alcanceDaRemocao, donosDasLinhas } from '@/services/analitico/remocaoPorDivisao';
+import { carregarDivisoesDaImportacao } from '@/services/setores/divisoesDaImportacao';
 import {
   importarLoteDiario,
   revincularOrfaosDiario,
@@ -245,16 +247,21 @@ export function useAnaliticoImport() {
     const chaves = preview.linhas.map(l => chaveDaLinha(
       l.operador_usuario, l.codigo, diaISO(l.data_pagamento), l.forma_pagamento,
     ));
+    const empresaId = empresa.id;
     (preview.relatorio === '994'
-      ? preverRemocao994(empresa.id, setorImportacao, preview.mes, chaves,
+      ? preverRemocao994(empresaId, setorImportacao, preview.mes, chaves,
           [...new Set(preview.linhas.map(l => l.operador_usuario))])
-      : preverRemocao(empresa.id, setorImportacao, preview.mes, chaves))
+      // Setor com divisões: o aviso conta só a divisão do arquivo, como a
+      // importação vai fazer (`remocaoPorDivisao.ts`).
+      : carregarDivisoesDaImportacao(empresaId, setorImportacao).then(divisoes =>
+          preverRemocao(empresaId, setorImportacao, preview.mes, chaves,
+            alcanceDaRemocao(divisoes, donosDasLinhas(preview.linhas, preview.operadoresMap, vinculosManuais)))))
       .then(r => { if (!cancelado) setRemocaoPrevista(r); })
       // Falhar a previsão não pode impedir a importação — o aviso é um extra,
       // e ficar sem importar o relatório do dia é pior que importar sem ele.
       .catch(() => { if (!cancelado) setRemocaoPrevista(null); });
     return () => { cancelado = true; };
-  }, [preview, empresa?.id, sincronizaAusentes, setorImportacao]);
+  }, [preview, empresa?.id, sincronizaAusentes, setorImportacao, vinculosManuais]);
 
   /**
    * O cabeçalho mudou desde a última importação aceita?
@@ -494,6 +501,12 @@ export function useAnaliticoImport() {
 
     // O Colchão fora da meta não é gravado: a aba que o acompanhava saiu em
     // 21/10/2026. A regra continua — o parser já o tirou de `preview.linhas`.
+    // Setor com divisões (Receptivo 0800 / A Vencer): o 58 de uma divisão só
+    // remove ausentes da divisão dele — ver `remocaoPorDivisao.ts`.
+    const divisoes = !eh994 && sincronizaAusentes && setorImportacao
+      ? await carregarDivisoesDaImportacao(empresa.id, setorImportacao)
+      : undefined;
+
     const res994 = eh994
       ? await importarLote994(
           empresa.id, perfil.id, preview.loteId, preview.linhas, mapFinal,
@@ -515,7 +528,7 @@ export function useAnaliticoImport() {
       // mesmo setor/mês as linhas que sumiram da origem (ou que o ERP passou
       // para outro operador). Na regra Cofen, só quando o arquivo começa no
       // início do mês — ver `sincronizaAusentes`.
-      { sincronizarAusentesDoSetor: sincronizaAusentes, procedencia: 'relatorio_58' },
+      { sincronizarAusentesDoSetor: sincronizaAusentes, procedencia: 'relatorio_58', divisoes },
     );
 
     /*
