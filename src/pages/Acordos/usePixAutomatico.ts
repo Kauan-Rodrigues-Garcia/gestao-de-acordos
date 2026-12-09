@@ -62,6 +62,7 @@ import {
   setoresPorPessoaClonada, pessoasCompartilhadasCom, juntarLinhasCompartilhadas,
   equipeDoOperadorNoSetor, equipeDoLiderPeloVinculo, type MetaDaEquipeNoRanking,
   type OperadorInfo, type FiltroPagamento, type OndeFoiClonado,
+  partesDoSaldoPix,
 } from './pixAutomaticoView';
 import type { AbaRankingPix } from './PixRankingSetor';
 import type { ResumoSetorPix } from './PixBarraSetores';
@@ -1229,6 +1230,13 @@ export function usePixAutomatico() {
     return m;
   }, [itens]);
 
+  /**
+   * As partes do saldo de cada pessoa (09/12/2026: o saldo se distribui por
+   * vários NRs). Parte = NR ainda NÃO pago com correção — só as RPCs do saldo
+   * gravam `ajuste_valor`. Ver migration 20261209120000.
+   */
+  const partesPorOperador = useMemo(() => partesDoSaldoPix(itens), [itens]);
+
   // ── Bônus por meta (card dinâmico) ──────────────────────────────────────
   // O que o operador já recebeu de comissão APROVADA no mês é pago DE NOVO se
   // ele bater a meta. Estado do card vem da meta + quartis configurados:
@@ -1557,7 +1565,7 @@ export function usePixAutomatico() {
     metaModoSetorConfig, comissaoModoSetorConfig, valorFixoSetorConfig, regraJornadaDisponivel,
     operadoresFiltro, operadoresDoSeletor, visiveis,
     setPagina, totalPaginas, paginaAtual, daPagina,
-    totais, pagamento, meusDesaprovados, saldoPorOperador, nrPorAcordo, ajustePorAcordo,
+    totais, pagamento, meusDesaprovados, saldoPorOperador, nrPorAcordo, ajustePorAcordo, partesPorOperador,
     bonusMeta, metaPorSetor, dobra, abasRanking, pedidosDoFoco,
     fotoPorOperador, nomePorSetor, resumoPorSetor, pedidosSemSetor, blocosMetaPix,
     selecionados, setSelecionados, quemExclui, divergenciasAbertas, resumoPremiacao,

@@ -32,7 +32,7 @@ import {
   valorAPagarDe, valorFixoDoSetor,
   type PixAutoAcordo, type PixAutoSaldo,
 } from '@/services/pix_automatico.service';
-import { textoPrazoExpurgo } from './pixAutomaticoView';
+import { textoPrazoExpurgo, livreDoSaldoPix } from './pixAutomaticoView';
 import { fmtPct, SO_MEMORIA, STATUS_INFO } from './pixTelaComum';
 import type { PixTela } from './usePixAutomatico';
 import { useTemaNatal } from '@/components/Natal/tema';
@@ -48,7 +48,7 @@ export function PixTabelaRegistros({ pix }: { pix: PixTela }) {
   const {
     perfil, temPermissao, podeAprovar, podeVerDeOutros, podeAgirSobreOutros, podeAjustarSaldo,
     fechamento, nrsBloqueados, itens, visiveis, daPagina, paginaAtual, totalPaginas, setPagina,
-    pctPorSetor, saldoPorOperador, selecionados, setSelecionados, quemExclui, loading,
+    pctPorSetor, saldoPorOperador, partesPorOperador, selecionados, setSelecionados, quemExclui, loading,
     jaPintouPix, carregar, chaveAba,
   } = pix;
   const [ajustandoId, setAjustandoId] = useState<string | null>(null);
@@ -78,7 +78,8 @@ export function PixTabelaRegistros({ pix }: { pix: PixTela }) {
     if (item.status !== 'aprovado' || item.pago) return null;
     if (item.ajuste_valor != null) return null;
     const s = saldoPorOperador[item.operador_id];
-    if (!s || s.acordo_id) return null;   // sem saldo, ou já reservado alhures
+    // Sem saldo, ou o saldo inteiro já está distribuído nos NRs (09/12/2026).
+    if (!s || livreDoSaldoPix(s.valor, partesPorOperador[item.operador_id]) === 0) return null;
     return s;
   }
 
@@ -88,8 +89,8 @@ export function PixTabelaRegistros({ pix }: { pix: PixTela }) {
       const { ok, error, acordo } = await aplicarSaldoNoAcordo(item.id);
       if (!ok) { toast.error(error ?? 'Não foi possível aplicar a correção.'); return; }
       toast.success(acordo
-        ? `Correção aplicada: o NR ${item.nr_cliente} passa a pagar ${formatCurrency(valorAPagarDe(acordo, pctPorSetor))}. O saldo é quitado quando este acordo for marcado como pago.`
-        : 'Correção aplicada. O saldo é quitado quando este acordo for marcado como pago.');
+        ? `Correção aplicada: o NR ${item.nr_cliente} passa a pagar ${formatCurrency(valorAPagarDe(acordo, pctPorSetor))}. Essa parte do saldo é quitada quando este acordo for marcado como pago.`
+        : 'Correção aplicada. Essa parte do saldo é quitada quando este acordo for marcado como pago.');
       await carregar();
     } finally {
       setAjustandoId(null);
@@ -101,7 +102,7 @@ export function PixTabelaRegistros({ pix }: { pix: PixTela }) {
     try {
       const { ok, error } = await retirarSaldoDoAcordo(item.id);
       if (!ok) { toast.error(error ?? 'Não foi possível retirar a correção.'); return; }
-      toast.success('Correção retirada — o saldo voltou a ficar pendente.');
+      toast.success('Correção retirada — essa parte do saldo voltou a ficar livre. Use «Corrigir valor» em outro NR.');
       await carregar();
     } finally {
       setAjustandoId(null);

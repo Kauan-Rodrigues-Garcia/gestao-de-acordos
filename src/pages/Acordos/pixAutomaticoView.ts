@@ -1366,3 +1366,44 @@ export function calcularMetaPixPorEquipe(p: {
 
   return { equipes, setor, realizadoPorEquipe };
 }
+
+// ── Saldo de divergência: as partes nos NRs ─────────────────────────────────
+
+/** Uma parte do saldo: o NR que leva a correção e quanto. */
+export interface ParteDoSaldoPix {
+  acordoId: string;
+  nr: string;
+  valor: number;
+}
+
+/**
+ * As partes do saldo de cada pessoa (09/12/2026, migration 20261209120000): o
+ * saldo se distribui por quantos NRs forem precisos. Parte = NR ainda NÃO pago
+ * com `ajuste_valor` — só as RPCs do saldo gravam esse campo, e o pago já
+ * quitou a dele. Na ordem em que entraram.
+ */
+export function partesDoSaldoPix(
+  itens: readonly Pick<PixAutoAcordo, 'id' | 'operador_id' | 'nr_cliente' | 'pago' | 'ajuste_valor' | 'ajuste_em' | 'criado_em'>[],
+): Record<string, ParteDoSaldoPix[]> {
+  const ordenados = itens
+    .filter(i => i.ajuste_valor != null && !i.pago)
+    .slice()
+    .sort((a, b) => (a.ajuste_em ?? '￿').localeCompare(b.ajuste_em ?? '￿')
+      || a.criado_em.localeCompare(b.criado_em) || a.id.localeCompare(b.id));
+  const m: Record<string, ParteDoSaldoPix[]> = {};
+  for (const i of ordenados) {
+    (m[i.operador_id] ??= []).push({ acordoId: i.id, nr: i.nr_cliente, valor: Number(i.ajuste_valor) });
+  }
+  return m;
+}
+
+/**
+ * O que do saldo ainda não está em NR nenhum (espera o próximo aprovado, ou
+ * «Corrigir valor» na linha). Mesma conta do banco (`fn_pix_saldo_auto`):
+ * partes que passam do saldo (sinal trocado) contam como nada livre.
+ */
+export function livreDoSaldoPix(valor: number, partes: readonly ParteDoSaldoPix[] = []): number {
+  const reservado = partes.reduce((s, p) => s + p.valor, 0);
+  const livre = Math.round((Number(valor) - reservado) * 100) / 100;
+  return Math.sign(livre) === Math.sign(Number(valor)) ? livre : 0;
+}

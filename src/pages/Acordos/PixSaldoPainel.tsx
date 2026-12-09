@@ -6,10 +6,10 @@
  * registrar — o acerto virava combinado verbal.
  *
  * Este painel é o "onde". A liderança anota quanto ficou faltando (ou sobrando)
- * para uma pessoa, e esse saldo passa a aparecer nos acordos APROVADOS e ainda
- * NÃO PAGOS dela como a ação «Corrigir valor». O saldo só é limpo quando o
- * acordo que levou a correção for marcado como pago — ver a migration
- * `20260823080000`, que é quem cumpre a regra.
+ * para uma pessoa, e o banco distribui esse saldo pelos acordos APROVADOS e
+ * ainda NÃO PAGOS dela — de preferência num NR só que cubra tudo; senão em
+ * partes, cada NR até a comissão dele (migration `20261209120000`). Cada parte
+ * é quitada quando o NR dela é marcado como pago.
  *
  * O sinal é escolhido em BOTÃO, não digitado: um menos perdido na frente do
  * número é a diferença entre devolver R$ 10,00 e cobrar R$ 10,00, e ninguém
@@ -27,7 +27,9 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { formatCurrency, parseCurrencyInput } from '@/lib/index';
-import { sugerirOperadores, type OperadorInfo } from './pixAutomaticoView';
+import {
+  sugerirOperadores, livreDoSaldoPix, type OperadorInfo, type ParteDoSaldoPix,
+} from './pixAutomaticoView';
 import {
   definirSaldoPix, type PixAutoSaldo,
 } from '@/services/pix_automatico.service';
@@ -55,16 +57,14 @@ export interface PixSaldoPainelProps {
   /** Operadores do escopo de quem olha — a mesma lista do vínculo de registro. */
   operadores: OperadorInfo[];
   saldos: PixAutoSaldo[];
-  /** NR do acordo onde cada saldo está reservado, para a etiqueta da lista. */
-  nrPorAcordo: Record<string, string>;
-  /** A parte do saldo que cada NR leva (o desconto vai em partes, até a comissão). */
-  ajustePorAcordo?: Record<string, number>;
+  /** Os NRs em que o saldo de cada pessoa está, e quanto em cada (`partesDoSaldoPix`). */
+  partesPorOperador?: Record<string, ParteDoSaldoPix[]>;
   /** Relê saldos e acordos depois de qualquer gravação. */
   onMudou: () => void | Promise<void>;
 }
 
 export function PixSaldoPainel({
-  empresaId, operadores, saldos, nrPorAcordo, ajustePorAcordo = {}, onMudou,
+  empresaId, operadores, saldos, partesPorOperador = {}, onMudou,
 }: PixSaldoPainelProps) {
   const [aberto, setAberto]   = useState(false);
   const [busca, setBusca]     = useState('');
@@ -114,7 +114,7 @@ export function PixSaldoPainel({
       if (!ok) { toast.error(error ?? 'Não foi possível gravar o saldo.'); return; }
       // 17/11/2026: o banco já põe o saldo no próximo pagamento — o aviso diz onde.
       const onde = saldo?.acordo_id
-        ? 'Já entrou no próximo pagamento dela (NR aprovado ainda não pago).'
+        ? 'Já entrou nos NRs aprovados e ainda não pagos dela.'
         : 'Entra sozinho no pagamento quando um NR dela for aprovado.';
       toast.success(
         somar
@@ -172,12 +172,14 @@ export function PixSaldoPainel({
           <div className="space-y-4 pt-1">
             <p className="text-[11px] text-muted-foreground leading-relaxed">
               Anote aqui quanto um Pix saiu a mais ou a menos. O valor <strong>entra sozinho
-              no próximo pagamento</strong> da pessoa: soma ou desconta no NR aprovado e ainda
-              não pago dela (se ela não tiver nenhum agora, entra quando o próximo for
-              aprovado). Um desconto nunca deixa o NR negativo: ele tira no máximo a
-              comissão daquele NR, e o resto vai sozinho para o próximo. Cada parte é
-              quitada quando o NR dela for marcado como pago. Para pôr em outro NR, use{' '}
-              <strong>Corrigir valor</strong> na linha dele.
+              no próximo pagamento</strong> da pessoa, nos NRs aprovados e ainda não pagos
+              dela, primeiro os do mês atual. Se um NR tem comissão para cobrir o desconto
+              inteiro, ele leva tudo;
+              senão o desconto é repartido entre os NRs, cada um até a comissão dele (um
+              NR nunca fica negativo). O que não couber entra quando o próximo NR dela for
+              aprovado. Cada parte é quitada quando o NR dela for marcado como pago. Para
+              trocar de NR, retire a correção da linha e use <strong>Corrigir valor</strong>{' '}
+              na linha do outro.
             </p>
 
             {/* ── Quem ── */}
@@ -229,10 +231,11 @@ export function PixSaldoPainel({
                   {alvo?.nome} já tem saldo de {formatCurrency(saldoDoAlvo.valor)}
                   {saldoDoAlvo.valor > 0 ? ' a receber' : ' a descontar'}.
                 </p>
-                {saldoDoAlvo.acordo_id && (
+                {(partesPorOperador[saldoDoAlvo.operador_id]?.length ?? 0) > 0 && (
                   <p className="text-[10px] text-muted-foreground">
-                    Já está no pagamento do NR {nrPorAcordo[saldoDoAlvo.acordo_id] ?? '—'}. Somar ou
-                    substituir atualiza a correção lá.
+                    Já está no pagamento do{partesPorOperador[saldoDoAlvo.operador_id].length > 1 ? 's NRs' : ' NR'}{' '}
+                    {partesPorOperador[saldoDoAlvo.operador_id].map(p => p.nr).join(', ')}. Somar ou
+                    substituir distribui de novo.
                   </p>
                 )}
               </div>
@@ -332,28 +335,33 @@ export function PixSaldoPainel({
                         {s.motivo && (
                           <p className="text-[10px] text-muted-foreground truncate">{s.motivo}</p>
                         )}
-                        {s.acordo_id ? (() => {
-                          // O desconto vai em partes: este NR leva até a comissão dele.
-                          const parte = ajustePorAcordo[s.acordo_id] ?? Number(s.valor);
-                          const resto = Math.round((Number(s.valor) - parte) * 100) / 100;
+                        {(() => {
+                          // 09/12/2026: o saldo se distribui por vários NRs.
+                          const partes = partesPorOperador[s.operador_id] ?? [];
+                          const livre = livreDoSaldoPix(s.valor, partes);
+                          if (partes.length === 0) {
+                            return (
+                              <p className="text-[10px] text-muted-foreground">
+                                esperando um NR aprovado da pessoa — entra sozinho
+                              </p>
+                            );
+                          }
                           return (
-                            <p className="text-[10px] text-primary">
-                              <span className="inline-flex items-center gap-1">
-                                <Link2 className="w-2.5 h-2.5 shrink-0" />
-                                {parte > 0 ? 'soma' : 'desconta'} {formatCurrency(Math.abs(parte))} no pagamento do NR {nrPorAcordo[s.acordo_id] ?? '—'}
-                              </span>
-                              {resto !== 0 && (
-                                <span className="block text-muted-foreground">
-                                  o resto ({formatCurrency(Math.abs(resto))}) entra sozinho no próximo NR aprovado
-                                </span>
+                            <div className="text-[10px] space-y-0.5">
+                              {partes.map(p => (
+                                <p key={p.acordoId} className="text-primary flex items-center gap-1">
+                                  <Link2 className="w-2.5 h-2.5 shrink-0" />
+                                  {p.valor > 0 ? 'soma' : 'desconta'} {formatCurrency(Math.abs(p.valor))} no pagamento do NR {p.nr}
+                                </p>
+                              ))}
+                              {livre !== 0 && (
+                                <p className="text-muted-foreground">
+                                  faltam {formatCurrency(Math.abs(livre))}: entram sozinhos quando um NR dela for aprovado
+                                </p>
                               )}
-                            </p>
+                            </div>
                           );
-                        })() : (
-                          <p className="text-[10px] text-muted-foreground">
-                            esperando um NR aprovado da pessoa — entra sozinho
-                          </p>
-                        )}
+                        })()}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className={cn(
