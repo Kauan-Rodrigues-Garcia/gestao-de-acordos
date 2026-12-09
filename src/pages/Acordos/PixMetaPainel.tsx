@@ -63,6 +63,11 @@ export interface EquipeOpcao { id: string; nome: string }
 export interface PixMetaPainelProps {
   consolidado: ConsolidadoMetaPix | null;
   nomeSetor?: string;
+  /**
+   * Nome da divisão em que quem olha está preso (Receptivo «0800» / «A Vencer»).
+   * Com ela, o topo é a divisão: as metas e os acordos já chegam recortados.
+   */
+  nomeDivisao?: string | null;
   /** Equipes do setor — inclusive as que ainda não têm meta. */
   equipes: EquipeOpcao[];
   /** Metas salvas: equipe_id → { valor, acordos }, para preencher a edição. */
@@ -251,7 +256,7 @@ function ProjecaoSetor({ r, emQuantidade }: { r: ResumoMetaPix; emQuantidade: bo
 }
 
 export function PixMetaPainel({
-  consolidado, nomeSetor, equipes, metasAtuais,
+  consolidado, nomeSetor, nomeDivisao, equipes, metasAtuais,
   podeEditar, salvando, onSalvar, parseValor, metaModo = 'valor',
 }: PixMetaPainelProps) {
   const emQuantidade = metaModo === 'quantidade';
@@ -309,10 +314,13 @@ export function PixMetaPainel({
             )}
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <Target className="h-3.5 w-3.5" /> Meta de Pix do setor
+                <Target className="h-3.5 w-3.5" /> {nomeDivisao ? 'Meta de Pix da divisão' : 'Meta de Pix do setor'}
                 {emQuantidade && <span className="normal-case tracking-normal font-medium">· em quantidade</span>}
               </p>
-              <h3 className="mt-0.5 truncate text-base font-bold text-foreground">{nomeSetor ?? 'Setor'}</h3>
+              <h3 className="mt-0.5 truncate text-base font-bold text-foreground">
+                {nomeSetor ?? 'Setor'}
+                {nomeDivisao && <span className="font-semibold text-muted-foreground"> · {nomeDivisao}</span>}
+              </h3>
               {setor ? (
                 <div className="mt-1.5"><Ritmo r={setor} /></div>
               ) : (

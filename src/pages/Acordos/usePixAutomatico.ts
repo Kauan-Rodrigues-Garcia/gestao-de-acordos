@@ -503,7 +503,22 @@ export function usePixAutomatico() {
     useState<Record<string, { metaValor: number | null; recebidoMes: number | null }>>({});
 
   // Meta de Pix do setor (independente do recebimento)
-  const [metasPix, setMetasPix]         = useState<PixAutoMeta[]>([]);
+  const [metasPixDoSetor, setMetasPix]  = useState<PixAutoMeta[]>([]);
+  /*
+   * Na divisão travada, a meta também é só a da divisão (09/12/2026).
+   *
+   * Os acordos e as equipes já vinham recortados, as metas não: o topo do
+   * painel somava a meta do Receptivo inteiro (R$ 1,26 mi) contra o realizado
+   * só da equipe do líder do «A Vencer», e o mostrava a 22% do ritmo, em
+   * vermelho, enquanto a equipe dele projetava 141%.
+   */
+  const metasPix = useMemo(
+    () => (divisaoDoPix
+      ? metasPixDoSetor.filter(m => m.setor_id !== divisaoDoPix.setorId
+          || (!!m.equipe_id && divisaoDoPix.equipes.has(m.equipe_id)))
+      : metasPixDoSetor),
+    [metasPixDoSetor, divisaoDoPix],
+  );
 
   /*
    * Equipe e setor de cada operador.
@@ -1384,6 +1399,8 @@ export function usePixAutomatico() {
     return ids.map(sid => ({
       setorId: sid,
       nome: nomeSetor.get(sid) ?? 'Setor',
+      // Preso a uma divisão, o topo é a divisão, e diz isso: «Receptivo · A Vencer».
+      divisao: divisaoDoPix?.setorId === sid ? divisaoDoPix.nome : null,
       // Meta em R$ ou em quantidade, conforme o setor (regra do Jornada).
       metaModo: (configsDaConta[sid]?.meta_modo ?? 'valor') as MetaModoPix,
       equipes: equipes.filter(e => e.setor_id === sid),
@@ -1417,7 +1434,7 @@ export function usePixAutomatico() {
       }),
     }));
   }, [podeVerDeOutros, itens, itensDoCarimbo, metasPix, equipes, setores, setorFoco, setorEscopo,
-      operadorEquipe, operadorSetor, configMes, diasPorSetor, mes, configsDaConta]);
+      operadorEquipe, operadorSetor, configMes, diasPorSetor, mes, configsDaConta, divisaoDoPix]);
 
   /**
    * Um ranking por setor — nunca um que os misture.

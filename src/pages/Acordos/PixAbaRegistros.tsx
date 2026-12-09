@@ -211,6 +211,7 @@ export function PixAbaRegistros({ pix }: { pix: PixTela }) {
           key={b.setorId}
           consolidado={b.consolidado}
           nomeSetor={b.nome}
+          nomeDivisao={b.divisao}
           equipes={b.equipes}
           metasAtuais={b.metasAtuais}
           podeEditar={podeEditarConfig}
