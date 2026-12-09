@@ -178,13 +178,13 @@ describe('a correção se distribui pelos NRs (20261209120000)', () => {
     expect(await partes()).toEqual({ 111: '-3.00', 222: '-7.00' });
   });
 
-  it('os NRs dos últimos 45 dias vêm antes de um aprovado esquecido', async () => {
+  it('um aprovado esquecido de meses atrás não recebe', async () => {
     await nrs([{ n: 111, comissao: 50, dias: 60 }, { n: 222, comissao: 6, dias: 4 }, { n: 333, comissao: 4, dias: 3 }]);
     await definir(-8);
     expect(await partes()).toEqual({ 222: '-6.00', 333: '-2.00' });
   });
 
-  it('o mês atual vem antes do mês passado, mesmo dentro dos 45 dias', async () => {
+  it('só o mês atual: o mês passado não recebe, mesmo dentro dos 45 dias', async () => {
     // A Heloisa (09/12): −8,59 num NR de 30/11, fora da lista de dezembro.
     await nrs([{ n: 111, comissao: 50, dias: 35 }, { n: 222, comissao: 8.4, dias: 4 }, { n: 333, comissao: 2.24, dias: 3 }]);
     await definir(-10);
@@ -197,16 +197,26 @@ describe('a correção se distribui pelos NRs (20261209120000)', () => {
     expect(await partes()).toEqual({ 222: '15.84' });
   });
 
-  it('sem NR no mês atual, usa o do mês passado', async () => {
-    await nrs([{ n: 111, comissao: 10.15, dias: 35 }]);
+  it('sem NR no mês atual, espera; o próximo aprovado do mês recebe', async () => {
+    // A Luciana (09/12): o único NR dela é de 30/11.
+    await nrs([{ n: 111, comissao: 10.15, dias: 35 }, { n: 222, comissao: 12, dias: 2, status: 'pendente' }]);
     await definir(-10);
-    expect(await partes()).toEqual({ 111: '-10.00' });
+    expect(await partes()).toEqual({});
+    expect((await saldo()).acordo_id).toBeNull();
+    await status(id(222), 'aprovado');
+    expect(await partes()).toEqual({ 222: '-10.00' });
   });
 
-  it('o antigo só entra se os recentes não derem conta', async () => {
+  it('«Corrigir valor» na linha ainda pode pôr num NR de outro mês', async () => {
+    await nrs([{ n: 111, comissao: 10.15, dias: 35 }]);
+    await definir(-10);
+    expect(Number((await aplicar(id(111))).ajuste_valor)).toBe(-10);
+  });
+
+  it('os do mês não dão conta: o resto espera, não vai para o antigo', async () => {
     await nrs([{ n: 111, comissao: 50, dias: 60 }, { n: 222, comissao: 3, dias: 4 }]);
     await definir(-10);
-    expect(await partes()).toEqual({ 111: '-7.00', 222: '-3.00' });
+    expect(await partes()).toEqual({ 222: '-3.00' });
   });
 
   it('o que a empresa deve entra inteiro no NR mais antigo', async () => {

@@ -24,11 +24,12 @@
 --      ele leva tudo sozinho (o mais antigo deles). Só quando nenhum cobre o
 --      desconto é repartido, começando pelo NR de maior comissão — o menor
 --      número de NRs possível.
---   3. Ordem dos NRs (decisão do usuário, 09/12: «sempre atual do mês»):
---      primeiro os do MÊS ATUAL (horário de Brasília) — o pagamento sai mês a
---      mês, e correção em NR de outro mês não entrava no lote; depois os dos
---      últimos 45 dias; por último os mais antigos. Ex. (09/12): a Heloisa
---      tinha −8,59 num NR de 30/11, fora da lista de dezembro.
+--   3. Só NRs do MÊS ATUAL (horário de Brasília) — decisão do usuário, 09/12:
+--      «sempre atual do mês». O pagamento sai mês a mês, e correção em NR de
+--      outro mês não entrava no lote. Ex. (09/12): a Heloisa tinha −8,59 num NR
+--      de 30/11, fora da lista de dezembro. Sem NR no mês, o saldo espera o
+--      próximo NR do mês ser aprovado. «Corrigir valor» na linha continua
+--      podendo pôr em qualquer NR aprovado (escolha de quem corrige).
 --   4. As partes de um saldo são os NRs NÃO PAGOS da pessoa com `ajuste_valor`
 --      (só as RPCs do saldo gravam esse campo). `acordo_id` passa a apontar
 --      para uma das partes — a primeira — e serve só de etiqueta.
@@ -143,20 +144,17 @@ BEGIN
 END;
 $function$;
 
--- A faixa do NR na fila: 1 = mês atual (Brasília), 2 = últimos 45 dias, 3 = mais antigo.
-CREATE OR REPLACE FUNCTION public.fn_pix_saldo_faixa(p_criado_em TIMESTAMPTZ)
-RETURNS INT
+-- O NR é do mês atual (Brasília)? Só esses recebem o saldo sozinhos.
+DROP FUNCTION IF EXISTS public.fn_pix_saldo_faixa(TIMESTAMPTZ);
+CREATE OR REPLACE FUNCTION public.fn_pix_saldo_do_mes_atual(p_criado_em TIMESTAMPTZ)
+RETURNS BOOLEAN
 LANGUAGE sql STABLE
 AS $function$
-  SELECT CASE
-    WHEN (p_criado_em AT TIME ZONE 'America/Sao_Paulo')
-         >= date_trunc('month', NOW() AT TIME ZONE 'America/Sao_Paulo') THEN 1
-    WHEN p_criado_em >= NOW() - INTERVAL '45 days' THEN 2
-    ELSE 3
-  END;
+  SELECT (p_criado_em AT TIME ZONE 'America/Sao_Paulo')
+         >= date_trunc('month', NOW() AT TIME ZONE 'America/Sao_Paulo');
 $function$;
 
-REVOKE ALL ON FUNCTION public.fn_pix_saldo_faixa(TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fn_pix_saldo_do_mes_atual(TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fn_pix_saldo_reservado(UUID, UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fn_pix_saldo_ponteiro(UUID, UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fn_pix_saldo_limpar_partes(UUID, UUID) FROM PUBLIC, anon, authenticated;
@@ -175,7 +173,6 @@ DECLARE
   v_acordo  public.pix_automatico_acordos;
   v_livre   NUMERIC(12,2);
   v_parcela NUMERIC(12,2);
-  v_faixa   INT;
   v_por     TEXT;
 BEGIN
   SELECT * INTO v_saldo
@@ -194,17 +191,14 @@ BEGIN
     RETURN public.fn_pix_saldo_ponteiro(p_empresa, p_operador);
   END IF;
 
-  -- Mês atual primeiro; depois os últimos 45 dias; os mais antigos só se ainda sobrar.
-  FOREACH v_faixa IN ARRAY ARRAY[1, 2, 3] LOOP
-    EXIT WHEN v_livre = 0;
-
-    IF v_livre > 0 THEN
-      -- O que a empresa DEVE entra inteiro, num NR só: o mais antigo da faixa.
+  -- Só os NRs do mês atual. O que não couber espera o próximo aprovado do mês.
+  IF v_livre > 0 THEN
+      -- O que a empresa DEVE entra inteiro, num NR só: o mais antigo do mês.
       SELECT a.* INTO v_acordo
         FROM public.pix_automatico_acordos a
        WHERE a.empresa_id = p_empresa AND a.operador_id = p_operador
          AND a.status = 'aprovado' AND NOT COALESCE(a.pago, FALSE) AND a.ajuste_valor IS NULL
-         AND public.fn_pix_saldo_faixa(a.criado_em) = v_faixa
+         AND public.fn_pix_saldo_do_mes_atual(a.criado_em)
        ORDER BY a.criado_em, a.id
        LIMIT 1
          FOR UPDATE SKIP LOCKED;
@@ -220,8 +214,8 @@ BEGIN
           NULL, jsonb_build_object('ajuste_valor', v_livre, 'saldo', v_saldo.valor, 'automatico', true));
         v_livre := 0;
       END IF;
-      CONTINUE;
-    END IF;
+    RETURN public.fn_pix_saldo_ponteiro(p_empresa, p_operador);
+  END IF;
 
     -- Desconto: um NR que cubra tudo; senão o de maior comissão, e repete.
     LOOP
@@ -231,7 +225,7 @@ BEGIN
         FROM public.pix_automatico_acordos a
        WHERE a.empresa_id = p_empresa AND a.operador_id = p_operador
          AND a.status = 'aprovado' AND NOT COALESCE(a.pago, FALSE) AND a.ajuste_valor IS NULL
-         AND public.fn_pix_saldo_faixa(a.criado_em) = v_faixa
+         AND public.fn_pix_saldo_do_mes_atual(a.criado_em)
          AND public.fn_pix_comissao_da_linha(a) >= -v_livre
        ORDER BY a.criado_em, a.id
        LIMIT 1
@@ -242,7 +236,7 @@ BEGIN
           FROM public.pix_automatico_acordos a
          WHERE a.empresa_id = p_empresa AND a.operador_id = p_operador
            AND a.status = 'aprovado' AND NOT COALESCE(a.pago, FALSE) AND a.ajuste_valor IS NULL
-           AND public.fn_pix_saldo_faixa(a.criado_em) = v_faixa
+           AND public.fn_pix_saldo_do_mes_atual(a.criado_em)
            AND public.fn_pix_comissao_da_linha(a) > 0
          ORDER BY public.fn_pix_comissao_da_linha(a) DESC, a.criado_em, a.id
          LIMIT 1
@@ -271,7 +265,6 @@ BEGIN
         v_parcela, v_acordo.operador_id, v_acordo.operador_nome,
         NULL, jsonb_build_object('ajuste_valor', v_parcela, 'saldo', v_saldo.valor, 'automatico', true));
     END LOOP;
-  END LOOP;
 
   RETURN public.fn_pix_saldo_ponteiro(p_empresa, p_operador);
 END;

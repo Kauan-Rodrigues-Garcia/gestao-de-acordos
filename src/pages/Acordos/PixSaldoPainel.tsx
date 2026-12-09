@@ -173,11 +173,11 @@ export function PixSaldoPainel({
             <p className="text-[11px] text-muted-foreground leading-relaxed">
               Anote aqui quanto um Pix saiu a mais ou a menos. O valor <strong>entra sozinho
               no próximo pagamento</strong> da pessoa, nos NRs aprovados e ainda não pagos
-              dela, primeiro os do mês atual. Se um NR tem comissão para cobrir o desconto
+              dela no mês atual. Se um NR tem comissão para cobrir o desconto
               inteiro, ele leva tudo;
               senão o desconto é repartido entre os NRs, cada um até a comissão dele (um
-              NR nunca fica negativo). O que não couber entra quando o próximo NR dela for
-              aprovado. Cada parte é quitada quando o NR dela for marcado como pago. Para
+              NR nunca fica negativo). O que não couber entra quando o próximo NR dela do
+              mês for aprovado. Cada parte é quitada quando o NR dela for marcado como pago. Para
               trocar de NR, retire a correção da linha e use <strong>Corrigir valor</strong>{' '}
               na linha do outro.
             </p>
@@ -342,7 +342,7 @@ export function PixSaldoPainel({
                           if (partes.length === 0) {
                             return (
                               <p className="text-[10px] text-muted-foreground">
-                                esperando um NR aprovado da pessoa — entra sozinho
+                                esperando um NR aprovado da pessoa no mês — entra sozinho
                               </p>
                             );
                           }
@@ -356,7 +356,7 @@ export function PixSaldoPainel({
                               ))}
                               {livre !== 0 && (
                                 <p className="text-muted-foreground">
-                                  faltam {formatCurrency(Math.abs(livre))}: entram sozinhos quando um NR dela for aprovado
+                                  faltam {formatCurrency(Math.abs(livre))}: entram sozinhos quando um NR dela do mês for aprovado
                                 </p>
                               )}
                             </div>
