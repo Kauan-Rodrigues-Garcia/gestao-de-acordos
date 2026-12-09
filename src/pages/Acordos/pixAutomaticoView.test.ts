@@ -13,6 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { MetasConfigMes } from '@/lib/supabase';
+import { diasUteisDoMes, diasUteisDecorridos } from '@/lib/diasUteis';
 import type { PixAutoAcordo } from '@/services/pix_automatico.service';
 import {
   mapaOperadorEquipe, mapaOperadorSetor, apenasOperadores, operadoresDoRecorte, sugerirOperadores,
@@ -760,6 +761,80 @@ describe('calcularMetaPix', () => {
     const r = calcularMetaPix({ ...BASE_META_PIX, configMes: null })!;
     expect(r.faltaValor).toBeCloseTo(60000, 2);
     expect(r.projecao).toBe(0);
+    expect(r.ritmo).toBeNull();
+  });
+});
+
+// ── Projeção do setor: onde fecha e quanto falta para projetar ──────────────
+
+describe('calcularMetaPix — projeção de fechamento', () => {
+  // Julho/2026 sem feriado, contando o dia 15: as contas saem do calendário
+  // de verdade, não de números decorados aqui.
+  const total = diasUteisDoMes(2026, 7, []);
+  const decorridos = diasUteisDecorridos(2026, 7, [], '2026-07-15', undefined, true);
+
+  it('fecha o mês na média por dia útil de até agora', () => {
+    const r = calcularMetaPix(BASE_META_PIX)!;   // 40.000 de 100.000
+    const media = 40000 / decorridos;
+    expect(r.ritmo!.diasUteis).toBe(total);
+    expect(r.ritmo!.diasRestantes).toBe(total - decorridos);
+    expect(r.ritmo!.mediaDiaria).toBeCloseTo(media, 2);
+    expect(r.ritmo!.projecaoFechamento).toBeCloseTo(40000 + media * (total - decorridos), 2);
+    expect(r.ritmo!.sobraProjetada).toBeCloseTo(r.ritmo!.projecaoFechamento - 100000, 2);
+  });
+
+  it('falta para projetar = o esperado até hoje menos o realizado', () => {
+    const r = calcularMetaPix(BASE_META_PIX)!;
+    const esperado = (100000 / total) * decorridos;
+    expect(r.ritmo!.esperadoHoje).toBeCloseTo(esperado, 2);
+    expect(r.ritmo!.faltaParaProjetar).toBeCloseTo(Math.max(0, esperado - 40000), 2);
+  });
+
+  it('por dia útil divide o que falta pelos dias que sobram', () => {
+    const r = calcularMetaPix(BASE_META_PIX)!;
+    expect(r.ritmo!.porDiaUtil).toBeCloseTo(60000 / (total - decorridos), 2);
+  });
+
+  it('acima do ritmo: nada falta para projetar e fecha acima da meta', () => {
+    const r = calcularMetaPix({ ...BASE_META_PIX, itens: feitos(9, { valor: 10000 }) })!;   // 90.000
+    expect(r.ritmo!.faltaParaProjetar).toBe(0);
+    expect(r.ritmo!.sobraProjetada).toBeGreaterThan(0);
+    expect(r.ritmo!.pctProjetado).toBeGreaterThan(100);
+  });
+
+  it('meta batida não pede nada por dia', () => {
+    const r = calcularMetaPix({ ...BASE_META_PIX, itens: feitos(20, { valor: 10000 }) })!;
+    expect(r.metaBatida).toBe(true);
+    expect(r.ritmo!.porDiaUtil).toBeNull();
+    expect(r.ritmo!.faltaParaProjetar).toBe(0);
+  });
+
+  it('% projetado é cortado, não arredondado para 100', () => {
+    // Fecha a 99,9x% da meta: tem que aparecer abaixo de 100.
+    const media = 99_950 / total;
+    const r = calcularMetaPix({
+      ...BASE_META_PIX,
+      itens: [item({ status: 'aprovado', valor: media * decorridos })],
+    })!;
+    expect(r.ritmo!.pctProjetado).toBeLessThan(100);
+  });
+
+  it('em quantidade, conta acordos inteiros', () => {
+    const r = calcularMetaPix({ ...BASE_META_PIX, modo: 'quantidade', metaAcordos: 30 })!;   // 4 de 30
+    expect(Number.isInteger(r.ritmo!.projecaoFechamento)).toBe(true);
+    expect(Number.isInteger(r.ritmo!.faltaParaProjetar)).toBe(true);
+    expect(r.ritmo!.projecaoFechamento).toBe(Math.floor(4 + (4 / decorridos) * (total - decorridos) + 1e-9));
+    expect(r.ritmo!.faltaParaProjetar).toBe(Math.ceil((30 / total) * decorridos - 4 - 1e-9));
+  });
+
+  it('o setor das equipes também projeta', () => {
+    const r = calcularMetaPixPorEquipe({
+      itens: feitos(4, { valor: 10000 }),
+      metas: [{ equipeId: 'eq-1', equipeNome: 'Bryan', metaValor: 100000, metaAcordos: 0 }],
+      equipePorOperador: { maria: 'eq-1' },
+      configMes: CONFIG_MES, mes: '2026-07', hojeISO: '2026-07-15',
+    });
+    expect(r.setor!.ritmo!.projecaoFechamento).toBeCloseTo(r.equipes[0].resumo!.ritmo!.projecaoFechamento, 2);
   });
 });
 

@@ -143,6 +143,113 @@ function Numero({ rotulo, children, cls }: { rotulo: string; children: React.Rea
   );
 }
 
+/** R$ ou «12 acordos», conforme a unidade da meta. */
+function naUnidade(n: number, emQuantidade: boolean): string {
+  return emQuantidade ? qtdAcordos(Math.round(n)) : formatCurrency(n);
+}
+
+/** «1 dia útil», «4 dias úteis». */
+function diasUteis(n: number): string {
+  return `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`;
+}
+
+/** Um bloco da faixa de projeção: rótulo, número grande e a frase de apoio. */
+function BlocoProjecao({ icone: Icone, rotulo, valor, apoio, cor }: {
+  icone: typeof Target; rotulo: string; valor: React.ReactNode; apoio: React.ReactNode; cor?: string;
+}) {
+  return (
+    <div className="min-w-0 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5">
+      <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground leading-none">
+        <Icone className="h-3 w-3" /> {rotulo}
+      </p>
+      <p
+        className="mt-1.5 truncate font-mono text-[16px] font-bold tabular-nums leading-tight text-foreground"
+        style={cor ? { color: corTexto(cor) } : undefined}
+      >
+        {valor}
+      </p>
+      <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{apoio}</p>
+    </div>
+  );
+}
+
+/**
+ * A projeção do setor (09/12/2026): onde o mês fecha no ritmo de hoje, quanto
+ * falta para voltar a projetar a meta e quanto precisa entrar por dia útil.
+ *
+ * O «% do ritmo» sozinho dizia «está a 82%», mas não dizia em REAIS o tamanho
+ * do buraco — que é o que o líder leva para a equipe.
+ */
+function ProjecaoSetor({ r, emQuantidade }: { r: ResumoMetaPix; emQuantidade: boolean }) {
+  const p = r.ritmo;
+  if (!p) return null;
+  const meta = emQuantidade ? r.metaAcordos : r.metaValor;
+  const fechaAcima = p.sobraProjetada >= 0;
+  const corFecha = r.metaBatida || fechaAcima ? 'var(--success)' : corProjecao(p.pctProjetado);
+  const projetando = p.faltaParaProjetar <= 0;
+  const feito = emQuantidade ? r.acordos : r.realizado;
+
+  return (
+    <div className="grid grid-cols-1 gap-2.5 border-t border-border px-5 py-3.5 sm:grid-cols-3">
+      <BlocoProjecao
+        icone={TrendingUp}
+        rotulo="Projeção do mês"
+        valor={naUnidade(p.projecaoFechamento, emQuantidade)}
+        cor={corFecha}
+        apoio={meta > 0 && (
+          <>
+            <strong className="text-foreground">{p.pctProjetado.toLocaleString('pt-BR')}%</strong> da meta ·{' '}
+            {fechaAcima
+              ? <>fecha {naUnidade(p.sobraProjetada, emQuantidade)} acima</>
+              : <>fecha {naUnidade(-p.sobraProjetada, emQuantidade)} abaixo</>}
+          </>
+        )}
+      />
+
+      {r.metaBatida ? (
+        <BlocoProjecao
+          icone={CheckCircle2}
+          rotulo="Para projetar"
+          valor="Meta batida"
+          cor="var(--success)"
+          apoio="O que entrar daqui para frente é sobra."
+        />
+      ) : projetando ? (
+        <BlocoProjecao
+          icone={CheckCircle2}
+          rotulo="Para projetar"
+          valor="Projetando"
+          cor="var(--success)"
+          apoio={<>{naUnidade(Math.max(0, feito - p.esperadoHoje), emQuantidade)} à frente do ritmo da meta</>}
+        />
+      ) : (
+        <BlocoProjecao
+          icone={Target}
+          rotulo="Falta para projetar"
+          valor={naUnidade(p.faltaParaProjetar, emQuantidade)}
+          cor={corProjecao(r.projecao)}
+          apoio={<>para voltar ao ritmo de bater a meta hoje (esperado até agora: {naUnidade(p.esperadoHoje, emQuantidade)})</>}
+        />
+      )}
+
+      <BlocoProjecao
+        icone={Layers}
+        rotulo="Precisa por dia útil"
+        valor={r.metaBatida ? '—' : p.porDiaUtil !== null
+          // Em quantidade, 2,3 acordos por dia viram 3: com 2 não bate.
+          ? naUnidade(emQuantidade ? Math.ceil(p.porDiaUtil - 1e-9) : p.porDiaUtil, emQuantidade)
+          : 'sem dia útil'}
+        apoio={
+          <>
+            {diasUteis(p.diasRestantes)} {p.diasRestantes === 1 ? 'restante' : 'restantes'} de {p.diasUteis}
+            {' · '}média atual {naUnidade(p.mediaDiaria, emQuantidade)}/dia
+          </>
+        }
+      />
+    </div>
+  );
+}
+
 export function PixMetaPainel({
   consolidado, nomeSetor, equipes, metasAtuais,
   podeEditar, salvando, onSalvar, parseValor, metaModo = 'valor',
@@ -247,6 +354,9 @@ export function PixMetaPainel({
             </div>
           )}
         </div>
+
+        {/* ── Projeção do setor: onde fecha, quanto falta para projetar ── */}
+        {setor && <ProjecaoSetor r={setor} emQuantidade={emQuantidade} />}
 
         {/* ── As equipes ──────────────────────────────────────────────────── */}
         <div className="border-t border-border p-4">
@@ -364,6 +474,21 @@ export function PixMetaPainel({
                           </span>
                           <Ritmo r={r} />
                         </div>
+                        {r.ritmo && !r.metaBatida && (
+                          <p className="border-t border-border/60 pt-2 text-[11px] leading-snug tabular-nums text-muted-foreground">
+                            Projeção{' '}
+                            <strong style={{ color: corTexto(r.ritmo.sobraProjetada >= 0 ? 'var(--success)' : corProjecao(r.ritmo.pctProjetado)) }}>
+                              {naUnidade(r.ritmo.projecaoFechamento, emQuantidade)}
+                            </strong>
+                            {' '}({r.ritmo.pctProjetado.toLocaleString('pt-BR')}%)
+                            {r.ritmo.faltaParaProjetar > 0
+                              ? <> · faltam <strong className="text-foreground">{naUnidade(r.ritmo.faltaParaProjetar, emQuantidade)}</strong> para projetar</>
+                              : <> · <span className="text-success">projetando</span></>}
+                            {r.ritmo.porDiaUtil !== null && (
+                              <> · {naUnidade(emQuantidade ? Math.ceil(r.ritmo.porDiaUtil - 1e-9) : r.ritmo.porDiaUtil, emQuantidade)}/dia útil</>
+                            )}
+                          </p>
+                        )}
                       </>
                     ) : (
                       /*

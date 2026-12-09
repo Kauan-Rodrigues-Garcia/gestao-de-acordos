@@ -26,7 +26,7 @@ import {
 import { partesDoMes, type MesRef } from '@/lib/mesReferencia';
 import { dataLocalPix, mesLocalPix, noMesPix } from '@/lib/mesPix';
 import { contaNoRecebimento } from '@/lib/index';
-import { pctLimitado } from '@/lib/projecaoMetas';
+import { pctLimitado, ritmoDoPeriodo } from '@/lib/projecaoMetas';
 import {
   comissaoDe, valorAPagarDe, PIX_META_ACORDOS_DOBRA, metaDobraDoSetor,
   PIX_DIAS_UTEIS_EXPURGO,
@@ -1064,6 +1064,35 @@ export interface ResumoMetaPix {
    */
   projecao: number;
   metaBatida: boolean;
+  /**
+   * Onde o mês fecha e o que falta para projetar (09/12/2026). Todos na
+   * unidade da meta — R$ ou quantidade de acordos — e `null` quando não há
+   * calendário do mês (sem dias úteis não existe ritmo para extrapolar).
+   */
+  ritmo: RitmoMetaPix | null;
+}
+
+export interface RitmoMetaPix {
+  /** Dias úteis do mês e quantos ainda restam (o de hoje entra nos restantes se ainda não conta). */
+  diasUteis: number;
+  diasRestantes: number;
+  /** O que já deveria ter entrado até hoje para estar no ritmo de bater. */
+  esperadoHoje: number;
+  /** Mantida a média por dia útil de até agora, onde o mês fecha. */
+  projecaoFechamento: number;
+  /** `projecaoFechamento ÷ meta`, cortado (99,96 vira 99,9, nunca 100). */
+  pctProjetado: number;
+  /** `projecaoFechamento − meta`. Positivo = fecha acima da meta. */
+  sobraProjetada: number;
+  /**
+   * Quanto falta HOJE para voltar a projetar a meta (100% do ritmo):
+   * `esperadoHoje − realizado`. Zero = já está projetando.
+   */
+  faltaParaProjetar: number;
+  /** Quanto precisa entrar por dia útil restante para bater. `null` = batida ou sem dia. */
+  porDiaUtil: number | null;
+  /** Média por dia útil até agora. */
+  mediaDiaria: number;
 }
 
 /**
@@ -1098,6 +1127,7 @@ export function calcularMetaPix(e: EntradaMetaPix): ResumoMetaPix | null {
   const feitoMedido = modo === 'quantidade' ? acordos : realizado;
 
   let projecao = 0;
+  let ritmo: RitmoMetaPix | null = null;
   if (metaMedida > 0 && e.configMes) {
     const { ano, mes } = partesDoMes(e.mes);
     const totalUteis = diasUteisDoMes(ano, mes, e.configMes.feriados);
@@ -1111,6 +1141,29 @@ export function calcularMetaPix(e: EntradaMetaPix): ResumoMetaPix | null {
       // regra de `calcularBonusMeta`.
       const esperado = (metaMedida / totalUteis) * Math.max(decorridos, 1);
       projecao = esperado > 0 ? Math.min(Math.round((feitoMedido / esperado) * 100), 999) : 0;
+
+      // Fechamento e «por dia útil»: a MESMA conta do Dashboard
+      // (`ritmoDoPeriodo`), para o Pix e o painel do líder não discordarem
+      // sobre onde o mês termina.
+      const r = ritmoDoPeriodo({
+        acumulado: feitoMedido, meta: metaMedida, totalUteis, decorridos,
+      });
+      // Em quantidade, «fecha com 37,4 acordos» não existe: arredonda para baixo.
+      const unidade = (n: number) => (modo === 'quantidade' ? Math.floor(n + 1e-9) : n);
+      const projecaoFechamento = unidade(r.projecaoFechamento);
+      ritmo = {
+        diasUteis: totalUteis,
+        diasRestantes: r.diasRestantes,
+        esperadoHoje: esperado,
+        projecaoFechamento,
+        pctProjetado: pctLimitado(projecaoFechamento, metaMedida),
+        sobraProjetada: projecaoFechamento - metaMedida,
+        faltaParaProjetar: modo === 'quantidade'
+          ? Math.max(0, Math.ceil(esperado - feitoMedido - 1e-9))
+          : Math.max(0, esperado - feitoMedido),
+        porDiaUtil: r.ritmoNecessario,
+        mediaDiaria: r.mediaDiaria,
+      };
     }
   }
 
@@ -1128,6 +1181,7 @@ export function calcularMetaPix(e: EntradaMetaPix): ResumoMetaPix | null {
     faltaAcordos: metaAcordos > 0 ? Math.max(metaAcordos - acordos, 0) : 0,
     pctValor,
     projecao,
+    ritmo,
     // Em quantidade, só a quantidade decide; em valor, como sempre foi (as
     // duas metas, quando as duas existem).
     metaBatida: modo === 'quantidade'
