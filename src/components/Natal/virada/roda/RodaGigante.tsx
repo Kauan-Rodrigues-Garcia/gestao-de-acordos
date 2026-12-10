@@ -12,7 +12,7 @@ import {
 import type { FotoDaCabine } from '../foto/useFotoDaCabine';
 import { useFotoDaRoda } from '../foto/fotoDaRoda';
 import { BolhaDaCamera } from '../foto/BolhaDaCamera';
-import { abrirLivro } from '../foto/LivroDeRecordacoes';
+import { abrirLivro } from '../foto/abrirLivro';
 import { rodaEsperando, useCabines } from './cabines';
 import { ALTURA_RODA, CAB_A, CAB_L, CY, LARGURA_RODA, RAIO } from './lugar';
 import { ANEIS, RAIOS_LED, camadasDosLeds, cssDosLeds, posicao, type Led } from './leds';

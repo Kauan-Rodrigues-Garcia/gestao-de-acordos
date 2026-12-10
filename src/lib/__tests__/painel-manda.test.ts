@@ -118,6 +118,10 @@ const EXCECOES: Record<string, Excecao> = {
     linhas: 1, familia: 'chave-mestra',
     motivo: 'idem useLogs: o seletor de empresa da trilha só existe para super_admin.',
   },
+  'components/DesafioVale/aoVivo/index.tsx': {
+    linhas: 1, familia: 'chave-mestra',
+    motivo: 'espelho do banco: só o super_admin conduz o sorteio ao vivo do Desafio do Vale (as RPCs de abrir/começar/revelar barram com «Só super_admin sorteia.», 20261126150000). A linha só mostra os controles a quem o servidor aceita; não libera dado.',
+  },
   'providers/PresenceProvider.tsx': {
     linhas: 1, familia: 'chave-mestra',
     motivo: 'presença entre empresas: só super_admin enxerga quem está on-line fora da própria.',

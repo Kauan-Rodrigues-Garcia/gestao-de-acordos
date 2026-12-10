@@ -5,7 +5,7 @@
 // fechamento e o recálculo só quando o 59 muda.
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const EMP = '00000000-0000-4000-8000-000000000001';
 const BIRIGUI = '00000000-0000-4000-8000-0000000000c1';
@@ -33,6 +33,11 @@ const atual = () => json<null | { meu_setor: Setor | null; setores: Setor[] | nu
   'select public.fn_desafio_vale_atual() as r');
 
 beforeAll(async () => {
+  // O relógio fica parado durante o desafio da semente (23 a 30/11): a semente, o lote e as metas são de
+  // novembro/2026, e o banco do teste (PGlite) lê a hora do `Date` do Node.
+  // Sem isso o teste quebra no mês seguinte (10/12/2026: 12 falhas só pela data).
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-25T12:00:00-03:00'));
   db = new PGlite();
   await db.exec(`
     create role anon; create role authenticated;
@@ -104,7 +109,7 @@ beforeAll(async () => {
                    cupom_inicio = current_date - 2, cupom_fim = current_date + 1`);
 });
 
-afterAll(async () => { await db?.close(); });
+afterAll(async () => { await db?.close(); vi.useRealTimers(); });
 
 describe('semente', () => {
   it('cria o desafio de 23 a 30/11 com cupom de 23 a 26/11, sem liberar', async () => {

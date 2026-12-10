@@ -7,7 +7,8 @@ import { useCabines } from './roda/cabines';
 import { useFotoDaCabine } from './foto/useFotoDaCabine';
 import { publicarFotoDaRoda } from './foto/fotoDaRoda';
 import { TelaDaFoto } from './foto/TelaDaFoto';
-import { LivroDeRecordacoes, abrirLivro } from './foto/LivroDeRecordacoes';
+import { LivroDeRecordacoes } from './foto/LivroDeRecordacoes';
+import { abrirLivro } from './foto/abrirLivro';
 
 /*
  * A foto da roda-gigante em QUALQUER tela (Cleber, 02/12/2026: «essa mensagem

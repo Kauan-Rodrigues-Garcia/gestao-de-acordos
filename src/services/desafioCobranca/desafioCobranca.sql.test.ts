@@ -5,7 +5,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const EMP = '00000000-0000-4000-8000-000000000001';
 const BIRIGUI = '00000000-0000-4000-8000-0000000000c1';
@@ -33,6 +33,11 @@ async function json<T = Record<string, unknown>>(sql: string, args: unknown[] = 
 const num = (v: unknown) => Number(v);
 
 beforeAll(async () => {
+  // O relógio fica parado durante o desafio da semente (16 a 18/11): a semente, o lote e as metas são de
+  // novembro/2026, e o banco do teste (PGlite) lê a hora do `Date` do Node.
+  // Sem isso o teste quebra no mês seguinte (10/12/2026: 12 falhas só pela data).
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-17T12:00:00-03:00'));
   db = new PGlite();
   await db.exec(`
     create role anon; create role authenticated;
@@ -95,7 +100,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/20261116230000_desafio_cobranca_lancamento_vale_o_ultimo.sql', 'utf8'));
 }, 60_000);
 
-afterAll(async () => { await db?.close(); });
+afterAll(async () => { await db?.close(); vi.useRealTimers(); });
 
 describe('desafio cobrança — semente e placar', () => {
   it('a semente cria o desafio de 16 a 18/11, não liberado, sem Jornada e sem Cofen somando', async () => {

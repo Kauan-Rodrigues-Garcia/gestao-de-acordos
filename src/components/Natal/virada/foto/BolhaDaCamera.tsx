@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import type { FotoDaCabine } from './useFotoDaCabine';
-import { abrirLivro } from './LivroDeRecordacoes';
+import { abrirLivro } from './abrirLivro';
 import './foto.css';
 
 /*

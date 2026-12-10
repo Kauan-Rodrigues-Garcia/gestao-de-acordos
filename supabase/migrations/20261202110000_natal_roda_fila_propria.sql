@@ -31,7 +31,7 @@ SET LOCAL lock_timeout = '5s';
 DO $guarda$
 BEGIN
   IF to_regclass('public.natal_roda_inscricoes') IS NULL THEN
-    DELETE FROM public.natal_roda_voltas;
+    DELETE FROM public.natal_roda_voltas WHERE true;
   END IF;
 END
 $guarda$;

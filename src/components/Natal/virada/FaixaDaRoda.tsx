@@ -9,7 +9,7 @@ import { CABINES, VOLTA_MS, chaveDaVolta, rodaAberta, segundosAtePlataforma, via
 import { rodaEsperando, useCabines } from './roda/cabines';
 import { Foto, RodaGigante } from './roda/RodaGigante';
 import { CartaoDoTicket } from './roda/CartaoDoTicket';
-import { abrirLivro } from './foto/LivroDeRecordacoes';
+import { abrirLivro } from './foto/abrirLivro';
 import { ALTURA_RODA, ALT_DIR, ALT_ESQ, ERGUE_DIR, LARGURA_RODA, LARG_DIR, LARG_ESQ, centroLivre, type Caixa } from './roda/lugar';
 import './roda/roda.css';
 

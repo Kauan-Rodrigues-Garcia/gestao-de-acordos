@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, Heart, Loader2, Search, X } from 'lucide-react';
@@ -12,6 +12,7 @@ import { useFotosResolvidas } from '../../trem/passageiros';
 import { juntarFotosDoBanco, useMinhasFotos, type MinhaFoto } from './minhasFotos';
 import { minhasFotosDoBanco } from './umaPorDupla';
 import { TelaDaFoto } from './TelaDaFoto';
+import { abrirLivro, fecharLivro, useLivroAberto } from './abrirLivro';
 import './livro.css';
 
 /*
@@ -45,11 +46,7 @@ import './livro.css';
 
 // ── Abrir de qualquer lugar ──────────────────────────────────────────────────
 
-let livroAberto: 'livro' | 'minhas' | null = null;
-const ouvintes = new Set<() => void>();
-export function abrirLivro(aba: 'livro' | 'minhas' = 'livro') { livroAberto = aba; for (const f of ouvintes) f(); }
-function fecharLivro() { livroAberto = null; for (const f of ouvintes) f(); }
-const useLivroAberto = () => useSyncExternalStore(f => { ouvintes.add(f); return () => { ouvintes.delete(f); }; }, () => livroAberto, (): null => null);
+// O estado mora em `./abrirLivro` (fora do componente, pelo Fast Refresh).
 
 const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] ?? nome;
 const dataCurta = (ms: number) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
