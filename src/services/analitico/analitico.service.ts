@@ -989,6 +989,9 @@ async function importarLoteAnaliticoNoBanco(
     id: string; codigo: string; operador_usuario: string; mes_referencia: string;
     /* Só a remoção por divisão olha (`remocaoPorDivisao.ts`). */
     operador_id?: string | null;
+    /* Quem importou: a remoção por divisão só tira o que veio de um 58 da
+       mesma divisão (10/12/2026). */
+    importado_por_id?: string | null;
     data_pagamento: string; forma_pagamento: string; valor_recebido: number; total_ho: number;
     /* De onde a linha veio (migration 20260914010002). Só a sincronização
        mensal olha para isto — ver `idsAusentesDoRelatorioMensal`. */
@@ -1143,7 +1146,7 @@ async function importarLoteAnaliticoNoBanco(
            o dia em que alguém mudar este `select`, a regra continua valendo. */
         const r = await supabase
           .from('analitico_recebimentos')
-          .select('id, codigo, operador_usuario, operador_id, mes_referencia, data_pagamento, forma_pagamento, valor_recebido, total_ho, procedencia')
+          .select('id, codigo, operador_usuario, operador_id, importado_por_id, mes_referencia, data_pagamento, forma_pagamento, valor_recebido, total_ho, procedencia')
           .eq('empresa_id', empresaId)
           .eq('setor_id', setorImportacaoId)
           .in('mes_referencia', mesesDoArquivo)

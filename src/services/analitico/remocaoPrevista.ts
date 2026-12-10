@@ -169,6 +169,7 @@ function somarPorDia(
 
 interface LinhaDoSetor {
   operador_id: string | null;
+  importado_por_id?: string | null;
   operador_usuario: string;
   codigo: string;
   data_pagamento: string;
@@ -201,7 +202,7 @@ async function preverRemocaoNaDivisao(
     // Mesmo recorte da RPC: o 58 só apaga o que o 58 trouxe.
     const { data, error } = await supabase
       .from('analitico_recebimentos')
-      .select('operador_id, operador_usuario, codigo, data_pagamento, forma_pagamento, valor_recebido')
+      .select('operador_id, importado_por_id, operador_usuario, codigo, data_pagamento, forma_pagamento, valor_recebido')
       .eq('empresa_id', empresaId)
       .eq('setor_id', setorId)
       .eq('mes_referencia', `${mes}-01`)
