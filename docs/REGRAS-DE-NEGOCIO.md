@@ -937,13 +937,21 @@ caminho. A ordem:
 
 Desde 11/11/2026 (migration `20261111170000`), dois ajustes em volta da escada:
 
-- **Acordo encerrado de mês anterior não segura o NR de outra pessoa.**
-  Encerrado = pago, vencimento antes do mês corrente (São Paulo) e última
-  parcela do plano (ou parcela única). Quem tabula esse NR agora entra como
-  DIRETO, sem conflito. Plano em andamento continua segurando (o dono precisa
-  reagendar a parcela do mês). O próprio dono não é afetado: para ele segue o
-  fluxo de adicionar parcela. A régua é `fn_acordo_encerrado_mes_anterior`, e a
-  tela pergunta por `fn_nr_registro_vigente`.
+- **Acordo de outro mês não segura o NR de outra pessoa** (decisão de
+  10/12/2026, migration `20261210120000`, todos os setores). Segura o NR só
+  quem tem acordo DIRETO, não «não pago», com **vencimento no mês corrente
+  (São Paulo) ou à frente**, ou **pago dentro do mês corrente**. Sem isso,
+  quem tabula agora entra como DIRETO de um acordo novo: sem Extra, sem
+  conflito, sem autorização. O acordo antigo fica como está, no mês dele.
+  A operadora de outro mês não tem mais vínculo com o cliente; ligar Direto/
+  Extra gravaria um par falso. O próprio dono não é afetado: para ele segue o
+  fluxo de adicionar parcela. A régua é `fn_nr_titular_no_mes`, usada pelo
+  banco (`fn_nr_dono_conflitante`), pela tela (`fn_nr_registro_vigente`) e
+  pelo Analítico (§ 10.2).
+  > Até 10/12/2026 valia a régua de 11/11 (`fn_acordo_encerrado_mes_anterior`):
+  > só o plano **encerrado** (pago e última parcela) liberava, e o plano em
+  > andamento segurava o NR mesmo sem parcela lançada no mês. Caso que mudou:
+  > o Receptivo A Vencer atende cliente com acordo de outubro da Play 1/Play 2.
 - **Ligar o par alinha os dois lados.** Quando o banco liga DIRETO e EXTRA
   (`par_acordo_id`), vale a linha criada por último nos campos do par; se
   um dos lados já estava pago, o par fica pago com a data de pagamento dele.
@@ -1293,7 +1301,14 @@ acordos da empresa, independente do alcance de quem olha:
 |---|---|
 | `nao_tabulado` | Nenhum acordo com esse código |
 | `tabulado` | O operador da linha tem acordo desse código — **DIRETO ou EXTRA** |
-| `divergente` | O acordo **DIRETO** do código é de outro operador |
+| `divergente` | O acordo **DIRETO** do código é de outro operador **que ainda segura o código** |
+
+«Ainda segura» é a mesma régua do cadastro (§ 7.3, `fn_nr_titular_no_mes`,
+10/12/2026): parcela no mês corrente ou à frente, ou paga dentro do mês. O
+acordo de outra pessoa de mês anterior — «não pago», vencido ou plano parado —
+não faz a linha Divergente: ela fica `nao_tabulado` e quem recebeu tabula o
+próprio acordo, em vez de herdar o de outro mês. O mês é o de hoje, também
+para linha de mês anterior.
 
 A coluna «Tipo comissão» do relatório (Extra / Integral) entra na decisão, nesta
 ordem — vale a primeira que casar:
