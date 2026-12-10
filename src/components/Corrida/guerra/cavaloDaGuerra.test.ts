@@ -17,13 +17,17 @@ describe('o Cavalo da Guerra inteiro', () => {
   const poses: Array<{ modo: (typeof MODOS)[number]; p: number; t: number; furia: number; cab: number; jaw: number }> = [];
   for (const modo of MODOS) for (let p = 0; p < 1; p += 0.125) for (const t of [0, 0.35, 0.8, 1.7]) for (const furia of [0, 1]) for (const cab of [0, 1]) poses.push({ modo, p, t, furia, cab, jaw: furia });
 
+  // Um `expect` por pixel deixava o teste lento demais com a cobertura do CI
+  // (estourava os 20 s em 10/12/2026): junta as encostadas e confere uma vez.
   it('nenhuma pose encosta na borda da grade (o fogo do rabo e da crina não perde pixel)', () => {
+    const encostadas: string[] = [];
     for (const o of poses) {
       construirCavalo({ ...o, by: -1.5, feridas: [], num: '12' }, CAVALEIROS.guerra, dest);
-      for (let y = 0; y < CH; y++) for (const x of [0, CW - 1]) expect(dest.g[y * CW + x], `${o.modo} p=${o.p} t=${o.t} na coluna ${x}`).toBe(0);
-      for (let x = 0; x < CW; x++) expect(dest.g[x], `${o.modo} p=${o.p} t=${o.t} na linha de cima`).toBe(0);
+      for (let y = 0; y < CH; y++) for (const x of [0, CW - 1]) if (dest.g[y * CW + x]) encostadas.push(`${o.modo} p=${o.p} t=${o.t} na coluna ${x}`);
+      for (let x = 0; x < CW; x++) if (dest.g[x]) encostadas.push(`${o.modo} p=${o.p} t=${o.t} na linha de cima`);
     }
-  });
+    expect(encostadas).toEqual([]);
+  }, 120_000);
 
   it('EXTENSAO cobre todas as poses, girando como ele gira', () => {
     let tras = 0, frente = 0, alto = 0;
@@ -41,5 +45,5 @@ describe('o Cavalo da Guerra inteiro', () => {
     expect(tras).toBeLessThanOrEqual(EXTENSAO.tras);
     expect(frente).toBeLessThanOrEqual(EXTENSAO.frente);
     expect(alto).toBeLessThanOrEqual(EXTENSAO.alto);
-  });
+  }, 120_000);
 });
