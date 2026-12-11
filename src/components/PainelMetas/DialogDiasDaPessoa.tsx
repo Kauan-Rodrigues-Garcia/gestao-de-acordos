@@ -5,9 +5,14 @@
  * marcada. Duas escolhas:
  *
  *   - Segue os dias úteis do setor (o padrão; não grava nada);
- *   - Dias úteis personalizados: os dias que a pessoa trabalha, sempre dentro
- *     dos dias úteis do setor. Atalho «de… até…» para quem começou (ou saiu)
- *     no meio do mês, e clique no dia para tirar ou pôr um dia solto.
+ *   - Dias úteis personalizados: os dias que a pessoa trabalha. Atalho
+ *     «de… até…» para quem começou (ou saiu) no meio do mês, e clique no dia
+ *     para tirar ou pôr um dia solto.
+ *
+ * Desde 11/12/2026 dá para PÔR os dias de férias do setor no fim do mês: em
+ * dezembro o setor para depois do dia 18 e tem gente que trabalha até o 31. O
+ * atalho com «até» já os inclui (`diasDaPessoaNoIntervalo`). Feriado solto do
+ * setor continua fora: não é dia que se escolha.
  *
  * A régua que aplica a lista é `lib/diasUteisDoSetor.ts` (`perfilId`).
  */
@@ -20,7 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import { diasDoSetorNoIntervalo } from '@/lib/diasUteisDoSetor';
+import { diasDaPessoaNoIntervalo, diasDeFeriasDoSetor, diasDoSetorNoIntervalo } from '@/lib/diasUteisDoSetor';
 
 const SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const NOMES_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
@@ -57,6 +62,11 @@ export function DialogDiasDaPessoa({
 }: DialogDiasDaPessoaProps) {
   const doSetor = useMemo(() => diasDoSetorNoIntervalo(mes, feriadosDoSetor), [mes, feriadosDoSetor]);
   const uteisDoSetor = useMemo(() => new Set(doSetor), [doSetor]);
+  // Os dias que se escolhem: os úteis do setor e as férias dele no fim do mês.
+  const escolhiveis = useMemo(
+    () => new Set([...doSetor, ...diasDeFeriasDoSetor(mes, feriadosDoSetor)]),
+    [doSetor, mes, feriadosDoSetor],
+  );
   const [personalizado, setPersonalizado] = useState(false);
   const [dias, setDias] = useState<Set<string>>(new Set());
   const [desde, setDesde] = useState('');
@@ -67,19 +77,20 @@ export function DialogDiasDaPessoa({
   useEffect(() => {
     if (!aberto) return;
     setPersonalizado(diasAtuais !== null);
-    setDias(new Set((diasAtuais ?? doSetor).filter(d => uteisDoSetor.has(d))));
+    setDias(new Set((diasAtuais ?? doSetor).filter(d => escolhiveis.has(d))));
     setDesde('');
     setAte('');
-  }, [aberto, diasAtuais, doSetor, uteisDoSetor]);
+  }, [aberto, diasAtuais, doSetor, escolhiveis]);
 
   const [ano, m] = mes.split('-').map(Number);
   const primeiroDia = `${mes}-01`;
   const ultimoDia = `${mes}-${String(new Date(ano, m, 0).getDate()).padStart(2, '0')}`;
   const semanas = useMemo(() => semanasDoMes(mes), [mes]);
   const qtd = personalizado ? dias.size : doSetor.length;
+  const foraDoSetor = personalizado ? [...dias].filter(d => !uteisDoSetor.has(d)).length : 0;
 
   function aplicarIntervalo() {
-    setDias(new Set(diasDoSetorNoIntervalo(mes, feriadosDoSetor, desde || null, ate || null)));
+    setDias(new Set(diasDaPessoaNoIntervalo(mes, feriadosDoSetor, desde || null, ate || null)));
   }
 
   function alternar(iso: string) {
@@ -146,6 +157,9 @@ export function DialogDiasDaPessoa({
                   disabled={travado || (!desde && !ate)} onClick={aplicarIntervalo}>
                   Aplicar
                 </Button>
+                <p className="w-full text-[11px] text-muted-foreground">
+                  Com «até», conta também as férias do setor no fim do mês. Sem ele, acompanha o setor.
+                </p>
               </div>
 
               <div>
@@ -157,17 +171,22 @@ export function DialogDiasDaPessoa({
                     <div key={i} className="grid grid-cols-7 gap-1">
                       {semana.map((iso, j) => {
                         if (!iso) return <span key={j} />;
-                        const util = uteisDoSetor.has(iso);
+                        const escolhivel = escolhiveis.has(iso);
+                        const doSetorTambem = uteisDoSetor.has(iso);
                         const marcado = dias.has(iso);
+                        const folga = escolhivel && !doSetorTambem ? ' (setor de férias)' : '';
                         return (
-                          <button key={iso} type="button" disabled={!util || travado}
-                            aria-pressed={util ? marcado : undefined}
-                            aria-label={`Dia ${Number(iso.slice(8))}${util ? (marcado ? ', trabalha' : ', não trabalha') : ', não é dia útil do setor'}`}
+                          <button key={iso} type="button" disabled={!escolhivel || travado}
+                            aria-pressed={escolhivel ? marcado : undefined}
+                            aria-label={`Dia ${Number(iso.slice(8))}${escolhivel ? (marcado ? ', trabalha' : ', não trabalha') + folga : ', não é dia útil'}`}
+                            title={folga ? 'O setor está de férias neste dia' : undefined}
                             onClick={() => alternar(iso)}
                             className={cn('h-8 rounded-md text-xs tabular-nums transition-colors',
-                              !util && 'cursor-default text-muted-foreground/40',
-                              util && marcado && 'bg-primary font-semibold text-primary-foreground',
-                              util && !marcado && 'border border-dashed border-border text-muted-foreground hover:bg-accent/40')}>
+                              !escolhivel && 'cursor-default text-muted-foreground/40',
+                              escolhivel && marcado && 'bg-primary font-semibold text-primary-foreground',
+                              escolhivel && marcado && !doSetorTambem && 'ring-2 ring-warning ring-offset-1 ring-offset-background',
+                              escolhivel && !marcado && doSetorTambem && 'border border-dashed border-border text-muted-foreground hover:bg-accent/40',
+                              escolhivel && !marcado && !doSetorTambem && 'border border-dotted border-border/60 text-muted-foreground/60 hover:bg-accent/40')}>
                             {Number(iso.slice(8))}
                           </button>
                         );
@@ -176,7 +195,8 @@ export function DialogDiasDaPessoa({
                   ))}
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Clique no dia para tirar ou pôr. Só dá para escolher entre os dias úteis do setor.
+                  Clique no dia para tirar ou pôr. Os dias de borda pontilhada são férias do setor: marque se a
+                  pessoa trabalha neles. Feriado e fim de semana não entram.
                 </p>
               </div>
             </>
@@ -185,7 +205,11 @@ export function DialogDiasDaPessoa({
           <p className={cn('rounded-md px-3 py-2 text-xs', semDia ? 'bg-warning/15 text-warning' : 'bg-muted text-muted-foreground')}>
             {semDia
               ? 'Escolha pelo menos um dia.'
-              : <><b className="text-foreground">{qtd}</b> de {doSetor.length} dias úteis do setor. A meta diária vira a meta ÷ {qtd}.</>}
+              : <>
+                <b className="text-foreground">{qtd}</b> {qtd === 1 ? 'dia útil' : 'dias úteis'} (o setor tem {doSetor.length}).
+                {foraDoSetor > 0 && <> Inclui {foraDoSetor} {foraDoSetor === 1 ? 'dia' : 'dias'} de férias do setor.</>}
+                {' '}A meta diária vira a meta ÷ {qtd}.
+              </>}
           </p>
         </div>
 

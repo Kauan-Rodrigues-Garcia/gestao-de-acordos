@@ -1569,7 +1569,8 @@ export default function MetasConfig() {
     || Object.values(estadoLinhas).some(e => e === "salvando");
   // ── Dias úteis da pessoa (meta proporcional, 09/11/2026) ──────────────────
   // A régua do setor DE ORIGEM da pessoa: é dela que os dias personalizados
-  // saem (a pessoa só tira dias, nunca põe).
+  // partem. Desde 11/12/2026 a pessoa também põe os dias de férias do setor
+  // no fim do mês (dezembro); feriado do setor continua fora.
   const mesChave = `${ano}-${String(mes).padStart(2, "0")}`;
   const feriadosDoSetorDe = (op: Operador) => diasUteisDoSetor(
     { data: { feriados, contar_dia_atual: contarDiaAtual }, porSetor: diasPorSetor },

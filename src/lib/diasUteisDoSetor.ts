@@ -18,10 +18,16 @@
  * Quem começa no meio do mês (ou sai, ou volta) tem a meta proporcional
  * marcada na aba Metas, e ali pode trocar os dias do setor pelos DELA
  * (`metas_dias_uteis_pessoa`, migration 20261109170000). A lista é a dos dias
- * que a pessoa trabalha, sempre dentro dos dias úteis do setor: ela só tira
- * dias, nunca põe. Por isso entra na régua como feriados a mais — os dias do
- * setor em que ela não trabalha —, e toda conta que já lia `feriados` passa a
- * contar certo sem mudar. Passe o `perfilId` para a régua ser a da pessoa.
+ * que a pessoa trabalha: os dias de segunda a sexta fora dela viram feriado
+ * dela. Toda conta que já lia `feriados` passa a contar certo sem mudar.
+ * Passe o `perfilId` para a régua ser a da pessoa.
+ *
+ * Feriado do setor continua fora mesmo que esteja na lista: a lista pode ter
+ * sido gravada antes de o feriado entrar (dez/2026: quatro listas com o 08/12
+ * gravadas antes de a geral pôr o feriado). A única folga do setor que a
+ * pessoa pode trabalhar são as FÉRIAS do fim do mês (`diasDeFeriasDoSetor`,
+ * 11/12/2026): em dezembro o setor para depois do dia 18 e tem gente que
+ * trabalha até o 31.
  */
 import { listarDiasUteis } from '@/lib/diasUteis';
 import { feriadosNacionais } from '@/lib/feriadosNacionais';
@@ -109,25 +115,28 @@ export function diasUteisDoSetor(
 
 /**
  * A régua do setor com os dias da pessoa: os dias de segunda a sexta do mês
- * que não estão na lista dela viram feriado. O que o setor já não conta
- * (feriado dele) continua fora, mesmo que esteja na lista.
+ * que não estão na lista dela viram feriado. Feriado do setor continua fora
+ * mesmo que esteja na lista; só os dias de FÉRIAS do setor que estão na lista
+ * voltam a contar para ela.
  */
 export function reguaComDiasDaPessoa(base: ReguaDiasUteis, pessoal: DiasUteisPessoa): ReguaDiasUteis {
   const [ano, mes] = pessoal.mes.split('-').map(Number);
   if (!ano || !mes) return base;
   const trabalha = new Set(pessoal.dias);
   const fora = listarDiasUteis(ano, mes).filter(d => !trabalha.has(d));
+  const trabalhaNasFerias = new Set(
+    diasDeFeriasDoSetor(pessoal.mes, base.feriados).filter(d => trabalha.has(d)),
+  );
   return {
     ...base,
-    feriados: [...new Set([...base.feriados, ...fora])].sort(),
+    feriados: [...new Set([...base.feriados.filter(d => !trabalhaNasFerias.has(d)), ...fora])].sort(),
     daPessoa: true,
   };
 }
 
 /**
  * Os dias que a pessoa trabalha, pela régua do setor: os úteis do setor a
- * partir de `desde` e até `ate` (inclusive; vazio = sem limite). É o atalho
- * «começou em» / «saiu em» da tela.
+ * partir de `desde` e até `ate` (inclusive; vazio = sem limite).
  */
 export function diasDoSetorNoIntervalo(
   mes: string, feriadosDoSetor: readonly string[], desde?: string | null, ate?: string | null,
@@ -135,6 +144,39 @@ export function diasDoSetorNoIntervalo(
   const [ano, m] = mes.split('-').map(Number);
   return listarDiasUteis(ano, m, [...feriadosDoSetor])
     .filter(d => (!desde || d >= desde) && (!ate || d <= ate));
+}
+
+/**
+ * Os dias de segunda a sexta em que o setor está de FÉRIAS no fim do mês
+ * (`feriasDoMes`), tirando os feriados nacionais. São os dias em que o setor
+ * para mas alguém pode continuar trabalhando — em dez/2026, de 21/12 em
+ * diante, menos o Natal. Feriado solto do setor não entra: é feriado.
+ */
+export function diasDeFeriasDoSetor(mes: string, feriadosDoSetor: readonly string[]): string[] {
+  const [ano, m] = mes.split('-').map(Number);
+  if (!ano || !m) return [];
+  const ferias = feriasDoMes(ano, m, feriadosDoSetor.filter(d => d.startsWith(mes)));
+  if (!ferias) return [];
+  const nacionais = new Set(feriadosNacionais(ano).map(f => f.dia));
+  const folga = new Set(feriadosDoSetor);
+  return listarDiasUteis(ano, m)
+    .filter(d => d >= ferias.feriasDesde && folga.has(d) && !nacionais.has(d));
+}
+
+/**
+ * O atalho «começou em» / «até» da tela: os dias úteis do setor no intervalo
+ * e, quando o «até» foi escrito, também os dias de férias do setor até ele —
+ * quem diz «até 31/12» trabalha até 31/12, mesmo com o setor parado. Sem
+ * «até», a pessoa acompanha o setor até o fim do mês.
+ */
+export function diasDaPessoaNoIntervalo(
+  mes: string, feriadosDoSetor: readonly string[], desde?: string | null, ate?: string | null,
+): string[] {
+  const doSetor = diasDoSetorNoIntervalo(mes, feriadosDoSetor, desde, ate);
+  if (!ate) return doSetor;
+  const ferias = diasDeFeriasDoSetor(mes, feriadosDoSetor)
+    .filter(d => (!desde || d >= desde) && d <= ate);
+  return [...new Set([...doSetor, ...ferias])].sort();
 }
 
 /**
