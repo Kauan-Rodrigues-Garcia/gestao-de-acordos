@@ -47,17 +47,29 @@ describe('giro da roda-gigante', () => {
   });
 });
 
-describe('pares do mesmo setor', () => {
+describe('pares da roda (qualquer setor, 11/12/2026)', () => {
   const p = (id: string, setorId: string | null) => ({ id, setorId });
 
-  it('nunca junta setores diferentes, e quem sobra vai sozinho no fim', () => {
-    const elenco = [p('a', 's1'), p('b', 's1'), p('c', 's2'), p('d', 's2'), p('e', 's1'), p('f', null)];
+  it('junta setores diferentes: ninguém fica sozinho só por ser o único do setor', () => {
+    const elenco = [p('a', 's1'), p('b', 's2'), p('c', 's3'), p('d', null)];
     const pares = paresDoDia(elenco, '2026-12-01');
-    for (const par of pares) expect(new Set(par.map(x => x.setorId)).size).toBe(1);
+    expect(pares).toHaveLength(2);
+    expect(pares.every(x => x.length === 2)).toBe(true);
+    expect(pares.flat().map(x => x.id).sort()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('com o total ímpar, só uma pessoa sobra, e vai no fim', () => {
+    const elenco = [p('a', 's1'), p('b', 's1'), p('c', 's2'), p('d', 's2'), p('e', 's1')];
+    const pares = paresDoDia(elenco, '2026-12-01');
     expect(pares.flat()).toHaveLength(elenco.length);
-    const sozinhos = pares.filter(x => x.length === 1);
-    expect(sozinhos.map(x => x[0].id).sort()).toEqual(['f', ...pares.filter(x => x.length === 1 && x[0].setorId === 's1').map(x => x[0].id)].sort());
-    expect(pares.slice(-sozinhos.length).every(x => x.length === 1)).toBe(true);
+    expect(pares.filter(x => x.length === 1)).toHaveLength(1);
+    expect(pares.at(-1)).toHaveLength(1);
+  });
+
+  it('cada dia numa ordem, o mesmo dia sempre igual', () => {
+    const elenco = 'abcdefghij'.split('').map(id => p(id, 's1'));
+    expect(paresDoDia(elenco, '2026-12-01')).toEqual(paresDoDia(elenco, '2026-12-01'));
+    expect(paresDoDia(elenco, '2026-12-01')).not.toEqual(paresDoDia(elenco, '2026-12-02'));
   });
 });
 

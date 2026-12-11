@@ -4,7 +4,7 @@
  * presente do Natal continua com o tema, e as peças trocam de roupa —
  *
  *   - o trenzinho sai, e no alto do Analítico entra a roda-gigante da virada
- *     (`roda/`), com duas pessoas do mesmo setor em cada cabine;
+ *     (`roda/`), com duas pessoas (de qualquer setor, desde 11/12) em cada cabine;
  *   - o chalé de Acordos vira a ceia: todo mundo reunido, presentes abertos,
  *     e a TV contando o tempo para 2027 (`chale/Ceia.tsx`);
  *   - o Dashboard ganha o céu da virada: confete no lugar da neve, fogos de

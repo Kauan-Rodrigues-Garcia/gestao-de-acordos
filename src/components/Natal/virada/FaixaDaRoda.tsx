@@ -10,6 +10,7 @@ import { rodaEsperando, useCabines } from './roda/cabines';
 import { Foto, RodaGigante } from './roda/RodaGigante';
 import { CartaoDoTicket } from './roda/CartaoDoTicket';
 import { abrirLivro } from './foto/abrirLivro';
+import { setorDaDupla } from './setorDaDupla';
 import { ALTURA_RODA, ALT_DIR, ALT_ESQ, ERGUE_DIR, LARGURA_RODA, LARG_DIR, LARG_ESQ, centroLivre, type Caixa } from './roda/lugar';
 import './roda/roda.css';
 
@@ -131,12 +132,12 @@ function BilheteDoEmbarque({ leve }: { leve: boolean }) {
     // Sem par na fila: a roda espera parada (Cleber, 02/12/2026).
     return (
       <div className="vr-bil">
-        <PainelDeLed parado={leve} texto="ESPERANDO A FILA ★ 2 DO MESMO SETOR GIRAM JUNTOS ★ INSIRA SEU TICKET ★ " />
+        <PainelDeLed parado={leve} texto="ESPERANDO A FILA ★ 2 PESSOAS DE QUALQUER SETOR GIRAM JUNTAS ★ INSIRA SEU TICKET ★ " />
         <div className="vr-bil-corpo">
           <div className="vr-bil-num"><small>roda</small><b>🎟️</b></div>
           <div className="vr-bil-info">
             <p className="vr-bil-grande">Esperando a fila</p>
-            <span className="vr-bil-setor">2 do mesmo setor</span>
+            <span className="vr-bil-setor">2 de qualquer setor</span>
           </div>
         </div>
         <div className="vr-bil-pe">Insira seu ticket na bilheteria</div>
@@ -157,7 +158,7 @@ function BilheteDoEmbarque({ leve }: { leve: boolean }) {
             <>
               <div className="vr-bil-par">{destaque.map(p => <Foto key={p.id} pessoa={p} eu={false} tamanho={26} />)}</div>
               <p className="vr-bil-nomes">{nomes(destaque)}</p>
-              <span className="vr-bil-setor">{destaque[0].setor ?? 'Sem setor'}</span>
+              <span className="vr-bil-setor">{setorDaDupla(...destaque) ?? 'Sem setor'}</span>
             </>
           ) : (
             <p className="vr-bil-grande">{embarcou || sorteada ? 'Ninguém (cabine vazia)' : 'Sorteando a dupla…'}</p>

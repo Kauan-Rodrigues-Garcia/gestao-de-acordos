@@ -1,25 +1,26 @@
 /**
  * Quem vai em cada cabine da roda-gigante (Cleber, 30/11/2026): duas pessoas
- * do MESMO setor por cabine, sorteadas da FILA PRÓPRIA da roda
+ * por cabine, sorteadas da FILA PRÓPRIA da roda
  * (`natal_roda_inscricoes`, migration 20261202110000: a fila do trenzinho NÃO
  * conta — Cleber, 02/12/2026).
  *
  * O sorteio é do banco e fica gravado, igual ao do trem (migration
  * 20261130180000, `fn_natal_roda_cabines`): a primeira pergunta pela volta
  * sorteia, as outras leem — a mesma roda, as mesmas pessoas para todo mundo.
- * O setor é o do cadastro (`perfis.setor_id`): quem é clone num setor
- * alternativo gira com o pessoal do setor de origem.
+ * Qualquer setor gira com qualquer setor (11/12/2026, migration
+ * 20261211120000: até então o par era sempre do mesmo setor). Cada pessoa
+ * aparece com o setor do cadastro (`perfis.setor_id`) no momento do sorteio.
  *
  * Só no `npm run dev`, sem a função no banco, o sorteio sai daqui: as pessoas
- * que o login enxerga, como se todas estivessem na fila, em pares do mesmo
- * setor, cada dia numa ordem.
+ * que o login enxerga, como se todas estivessem na fila, em pares, cada dia
+ * numa ordem.
  *
  * A roda ESPERA a fila (Cleber, 02/12/2026: «fica parada até as pessoas irem
- * entrando na fila; entrou 2 do mesmo setor, vai sorteando»). Só par
- * completo embarca. Sem nenhum par na fila, o banco devolve a volta vazia e
- * NÃO grava (`fn_natal_roda_cabines`), e a volta vazia é perguntada de novo a
- * cada `REPERGUNTA_MS`: assim que entram dois do mesmo setor, a próxima
- * pergunta sorteia e a roda volta a girar (`rodaEsperando`).
+ * entrando na fila; entrou 2, vai sorteando»). Só par completo embarca. Sem
+ * nenhum par na fila, o banco devolve a volta vazia e NÃO grava
+ * (`fn_natal_roda_cabines`), e a volta vazia é perguntada de novo a cada
+ * `REPERGUNTA_MS`: assim que entram duas pessoas, a próxima pergunta sorteia
+ * e a roda volta a girar (`rodaEsperando`).
  */
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -56,13 +57,11 @@ function espalhar(texto: string) {
   return h;
 }
 
-interface Pessoa extends Sorteado { setorId: string | null }
-
-let elencoLocal: Promise<Pessoa[]> | null = null;
+let elencoLocal: Promise<Sorteado[]> | null = null;
 let avisouLocal = false;
 let avisouSemFuncao = false;
 
-function lerElencoLocal(): Promise<Pessoa[]> {
+function lerElencoLocal(): Promise<Sorteado[]> {
   elencoLocal ??= Promise.all([
     supabase.from('perfis').select('id, nome, foto_url, setor_id, ativo, arquivado, situacao'),
     supabase.from('setores').select('id, nome'),
@@ -70,33 +69,27 @@ function lerElencoLocal(): Promise<Pessoa[]> {
     const setor = new Map((setores.data ?? []).map(s => [s.id, s.nome]));
     return (pessoas.data ?? [])
       .filter(p => p.ativo && !p.arquivado && p.situacao !== 'desligado' && p.foto_url?.trim())
-      .map(p => ({ id: p.id, nome: p.nome, setor: p.setor_id ? setor.get(p.setor_id) ?? null : null, foto: p.foto_url, setorId: p.setor_id }));
+      .map(p => ({ id: p.id, nome: p.nome, setor: p.setor_id ? setor.get(p.setor_id) ?? null : null, foto: p.foto_url }));
   });
   return elencoLocal;
 }
 
 /**
- * Os pares do dia: cada pessoa, na ordem do dia, faz par com a próxima do
- * mesmo setor que ainda está sozinha. Quem sobra sem par vai sozinho, no fim.
- * Exportada para o teste.
+ * Os pares do dia: na ordem do dia, a 1ª pessoa faz par com a 2ª, a 3ª com a
+ * 4ª, sem olhar o setor (11/12/2026). Com o total ímpar, quem sobra vai
+ * sozinho, no fim. Exportada para o teste.
  */
-export function paresDoDia<T extends { id: string; setorId: string | null }>(elenco: readonly T[], semente: string): T[][] {
+export function paresDoDia<T extends { id: string }>(elenco: readonly T[], semente: string): T[][] {
   const ordem = [...elenco].sort((a, b) => espalhar(`${semente}:${a.id}`) - espalhar(`${semente}:${b.id}`));
-  const esperando = new Map<string, T>();
   const pares: T[][] = [];
-  for (const p of ordem) {
-    const setor = p.setorId ?? '—';
-    const par = esperando.get(setor);
-    if (par) { pares.push([par, p]); esperando.delete(setor); }
-    else esperando.set(setor, p);
-  }
-  return [...pares, ...[...esperando.values()].map(p => [p])];
+  for (let i = 0; i < ordem.length; i += 2) pares.push(ordem.slice(i, i + 2));
+  return pares;
 }
 
 async function sortearAqui(chave: number) {
   const elenco = await lerElencoLocal();
   const dia = new Date(chave * 60_000 - 3 * 3_600_000).toISOString().slice(0, 10);
-  // Só par completo embarca (quem está sozinho no setor espera o par).
+  // Só par completo embarca (quem sobra sozinho espera o par).
   const pares = paresDoDia(elenco, dia).filter(p => p.length === 2);
   const n = voltaDaChave(chave);
   const cabines: Cabines = Array.from({ length: CABINES }, (_, i) => {
@@ -151,7 +144,7 @@ export function semearCabinesParaLaboratorio(chave: number, cabines: Cabines) {
 
 /**
  * A roda está esperando a fila? Todas as voltas à vista já responderam e
- * vieram vazias (nenhum par do mesmo setor na fila). Enquanto alguma não
+ * vieram vazias (nenhum par na fila). Enquanto alguma não
  * respondeu, não está esperando (não para a roda à toa no carregamento).
  */
 export function rodaEsperando(mapa: ReadonlyMap<number, Cabines>, chaves: readonly number[]): boolean {

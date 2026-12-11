@@ -111,7 +111,7 @@ export function CartaoDoTicket({ inscricao, agenda, mudando, leve, aoInserir, ao
           <p className="tk-sobre">Roda-Gigante da Virada</p>
           <p className="tk-vale">Vale 1 volta ✨</p>
           <ul className="tk-regras">
-            <li><span>🎡</span><span>Duas pessoas do <b>mesmo setor</b> por cabine, sorteadas da fila.</span></li>
+            <li><span>🎡</span><span>Duas pessoas de <b>qualquer setor</b> por cabine, sorteadas da fila.</span></li>
             <li><span>⏱️</span><span>A cada 30 s uma cabine passa na plataforma e troca o par.</span></li>
             {horario && <li><span>🕗</span><span>Gira {horario}.</span></li>}
             <li><span>📸</span><span>Na cabine, tire uma <b>foto com a sua dupla</b> (os dois clicam).</span></li>

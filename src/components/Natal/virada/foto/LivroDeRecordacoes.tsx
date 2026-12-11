@@ -13,6 +13,7 @@ import { juntarFotosDoBanco, useMinhasFotos, type MinhaFoto } from './minhasFoto
 import { minhasFotosDoBanco } from './umaPorDupla';
 import { TelaDaFoto } from './TelaDaFoto';
 import { abrirLivro, fecharLivro, useLivroAberto } from './abrirLivro';
+import { setorDaDupla } from '../setorDaDupla';
 import './livro.css';
 
 /*
@@ -204,7 +205,7 @@ function Polaroid({ f, k, aoVer, meuId, aoCurtir, destaque }: {
       <button type="button" className="lv-polaroid-ver" onClick={() => aoVer(f)} title="Ver a foto grande">
         <FotoDaDuplaResolvida dados={f} prefixo={`l${f.chave}${f.cabine}${f.semente}`} className="lv-imagem" />
         <span className="lv-legenda">{primeiroNome(a.nome)} & {primeiroNome(b.nome)}</span>
-        <span className="lv-legenda-pe">cabine {f.cabine + 1}{a.setor ? ` · ${a.setor}` : ''} · {dataCurta(f.publicadaEm ?? f.quando)}</span>
+        <span className="lv-legenda-pe">cabine {f.cabine + 1}{setorDaDupla(a, b) ? ` · ${setorDaDupla(a, b)}` : ''} · {dataCurta(f.publicadaEm ?? f.quando)}</span>
         {f.publicadaEm === null && <span className="lv-falta">{f.envieiEu ? 'só você vê: falta o par enviar' : 'só você vê: falta você enviar (em «Suas fotos»)'}</span>}
       </button>
       <Curtir f={f} meuId={meuId} aoCurtir={aoCurtir} />
@@ -239,7 +240,7 @@ function ConteudoDaPagina({ c, lado, ctx }: { c: Conteudo; lado: 'esq' | 'dir'; 
       <Pagina lado={lado} numero={1} className="lv-abertura">
         <p className="lv-sobre">Roda-Gigante da Virada</p>
         <h3 className="lv-h">Quem passou pela roda</h3>
-        <p className="lv-texto">Duplas do mesmo setor, sorteadas da fila, que deram uma volta lá no alto e guardaram a foto aqui.</p>
+        <p className="lv-texto">Duplas sorteadas da fila, que deram uma volta lá no alto e guardaram a foto aqui.</p>
         <div className="lv-numeros">
           <span><b>{fotos}</b>{fotos === 1 ? 'foto' : 'fotos'}</span>
           <span><b>{pessoas}</b>{pessoas === 1 ? 'pessoa' : 'pessoas'}</span>
@@ -367,7 +368,7 @@ function Procurar({ lista, aoIr }: { lista: readonly FotoDoLivro[]; aoIr: (folha
             <li key={chaveDaFoto(a.foto)}>
               <button type="button" onClick={() => ir(i)}>
                 <b>{a.foto.pessoas.map(p => primeiroNome(p.nome)).join(' & ')}</b>
-                <span>{a.foto.pessoas[0].setor ?? 'sem setor'} · pág. {a.pagina + 1}</span>
+                <span>{setorDaDupla(...a.foto.pessoas) ?? 'sem setor'} · pág. {a.pagina + 1}</span>
               </button>
             </li>
           ))}

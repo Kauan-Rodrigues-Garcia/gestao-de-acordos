@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- os desenhos da foto e a escolha deles (frases, fundos, rodízio) andam juntos: as fotos já tiradas dependem da ordem exata destas listas, e separar arrisca mudar o desenho delas. */
 import type { ReactElement, ReactNode } from 'react';
 import { useFotosResolvidas } from '../../trem/passageiros';
+import { setorDaDupla } from '../setorDaDupla';
 
 /*
  * Os modelos da foto da cabine (Cleber, 01/12/2026: «uma imagem muito bem
@@ -498,7 +499,7 @@ function Fofo({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
   const sorte = sorteio(d.semente);
   const estrelas = Array.from({ length: c.estrelas }, () => ({ x: sorte() * 1600, y: sorte() * 420, r: 1.5 + sorte() * 3 }));
   const linhas = quebrar(FOFAS_TODAS[frase], 14);
-  const setor = esq.setor ?? dir.setor;
+  const setor = setorDaDupla(esq, dir);
   return (
     <>
       <defs>
@@ -677,7 +678,7 @@ function Gibi({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
     return `${i ? 'L' : 'M'}${(cx + Math.cos(a) * rx * k).toFixed(1)} ${(cy + Math.sin(a) * ry * k).toFixed(1)}`;
   }).join(' ') + ' Z';
   const linhasGrito = quebrar(grito, 14), linhasResposta = quebrar(resposta, 22);
-  const setor = esq.setor ?? dir.setor;
+  const setor = setorDaDupla(esq, dir);
   return (
     <>
       <defs>
@@ -739,7 +740,7 @@ function Festa({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
   const confete = Array.from({ length: 70 }, () => ({ x: sorte() * 1600, y: sorte() * 900, g: sorte() * 180, c: CORES[Math.floor(sorte() * CORES.length)], l: 10 + sorte() * 10 }));
   const fogos: [number, number, number, string][] = [[1180, 150, 110, CORES[1]], [1480, 300, 80, CORES[0]], [140, 120, 70, CORES[2]], [1080, 380, 60, CORES[3]], [1500, 90, 50, CORES[4]]];
   const linhas = quebrar(FESTA_TODAS[frase], 24);
-  const setor = esq.setor ?? dir.setor;
+  const setor = setorDaDupla(esq, dir);
   const varal = 'M0 40 Q400 130 800 50 Q1200 -20 1600 70';
   const noVaral = (t: number) => {
     // pontos aproximados ao longo das duas curvas do varal
@@ -807,7 +808,7 @@ function Festa({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
 function Tirinha({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
   const c = v.tirinha ?? TIRINHA_PADRAO;
   const pares = v.maisPoses && v.maisPoses.length >= 3 ? v.maisPoses : [v.poses, v.poses, v.poses];
-  const setor = esq.setor ?? dir.setor;
+  const setor = setorDaDupla(esq, dir);
   const dobras = (x0: number, lado: 1 | -1) => [45, 100, 155].map(dx => (
     <path key={dx} d={`M${x0 + lado * dx} 0 Q${x0 + lado * (dx - 28)} 450 ${x0 + lado * (dx + 12)} 900`} stroke={c.cortina[1]} strokeWidth={10} fill="none" opacity={0.6} />
   ));
@@ -868,7 +869,7 @@ function Tirinha({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
 function Jornal({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
   const c = v.jornal ?? JORNAL_PADRAO;
   const sorte = sorteio(d.semente + 11);
-  const setor = esq.setor ?? dir.setor;
+  const setor = setorDaDupla(esq, dir);
   const A = primeiroNome(esq.nome), B = primeiroNome(dir.nome);
   const manchete = quebrar(MANCHETES[frase], 26).slice(0, 2);
   const subtitulo = quebrar(`${A} e ${B} contam tudo:`, 30);
@@ -995,7 +996,7 @@ function CenaDoPostal({ p, c, semente }: { p: string; c: PaletaPostal; semente: 
 
 function Postal({ p, d, frase, esq, dir, hEsq, hDir, v }: Montagem) {
   const c = v.postal ?? POSTAL_PADRAO;
-  const setor = esq.setor ?? dir.setor;
+  const setor = setorDaDupla(esq, dir);
   const linhas = quebrar(FRASES_DO_POSTAL[frase], 30).slice(0, 2);
   const A = primeiroNome(esq.nome), B = primeiroNome(dir.nome);
   return (

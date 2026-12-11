@@ -3,10 +3,12 @@
  * cabines.sql.test.ts — a migration 20261130180000 (o sorteio das cabines da
  * roda-gigante) num Postgres de verdade (PGlite), sem o banco de produção.
  *
- *   • sem par na fila (dois do mesmo setor), a volta vem vazia e NÃO é
+ *   • sem par na fila (menos de duas pessoas), a volta vem vazia e NÃO é
  *     gravada: a roda espera, e a próxima pergunta tenta de novo;
- *   • entrou o par, sorteia: só par completo, sempre do mesmo setor;
- *   • quem está sozinho no setor espera (não embarca sozinho);
+ *   • entrou o par, sorteia: só par completo, de QUALQUER setor
+ *     (11/12/2026, migration 20261211120000: Play 1 gira com Play 2);
+ *   • quem sobra sozinho espera (não embarca sozinho);
+ *   • cada pessoa fica gravada com o próprio setor;
  *   • a volta gravada é a mesma para todo mundo;
  *   • transferido depois do sorteio continua com o setor com que girou, e o
  *     próximo sorteio já usa o setor novo;
@@ -22,6 +24,8 @@ const MIGRATION = readFileSync(resolve(__dirname, '../../../../../supabase/migra
 const FILA_PROPRIA = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261202110000_natal_roda_fila_propria.sql'), 'utf8');
 // Quem está numa volta vizinha não entra nesta (02/12/2026: a mesma dupla aparecia em duas cabines).
 const SEM_REPETIR = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261202130000_natal_roda_sem_repetir_vizinha.sql'), 'utf8');
+// Setores misturados (11/12/2026): a fila é uma só, qualquer setor faz par com qualquer setor.
+const MISTURADOS = readFileSync(resolve(__dirname, '../../../../../supabase/migrations/20261211120000_natal_roda_setores_misturados.sql'), 'utf8');
 
 const P = (n: number) => `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`;
 const S1 = '00000000-0000-4000-8000-0000000000b1', S2 = '00000000-0000-4000-8000-0000000000b2';
@@ -64,6 +68,7 @@ beforeAll(async () => {
   await db.exec(MIGRATION);
   await db.exec(FILA_PROPRIA);
   await db.exec(SEM_REPETIR);
+  await db.exec(MISTURADOS);
   minuto = Number((await db.query<{ m: number }>('select floor(extract(epoch from now()) / 60)::bigint as m')).rows[0].m);
 });
 
@@ -82,29 +87,28 @@ describe('sorteio das cabines da roda-gigante', () => {
     expect(await voltasGravadas()).toBe(0);
   });
 
-  it('dois de setores diferentes não formam par: a roda continua esperando', async () => {
-    await entrar(ANA, CARLA);
+  it('uma pessoa sozinha na fila: a roda continua esperando', async () => {
+    await entrar(ANA);
     expect(await cabines(minuto)).toEqual([]);
     expect(await voltasGravadas()).toBe(0);
   });
 
   it('sem foto, desligado ou arquivado não conta para o par', async () => {
-    await entrar(FABIO);                                   // sem foto, Play 5 com a Carla
+    await entrar(FABIO);                                   // sem foto
     await db.exec(`update public.perfis set situacao = 'desligado' where id = '${GIL}';`);
     await entrar(GIL);
     expect(await cabines(minuto)).toEqual([]);
     expect(await voltasGravadas()).toBe(0);
   });
 
-  it('entrou o par do mesmo setor: sorteia, grava e só o par embarca', async () => {
-    await entrar(BRUNO);                                   // Ana + Bruno, Play 2
+  it('entrou alguém de OUTRO setor: forma par, cada um com o próprio setor', async () => {
+    await entrar(CARLA);                                   // Ana (Play 2) + Carla (Play 5)
     const linhas = await cabines(minuto);
     expect(linhas).toHaveLength(2);
     expect(new Set(linhas.map(l => l.cabine)).size).toBe(1);
-    expect(linhas.map(l => l.perfil_id).sort()).toEqual([ANA, BRUNO].sort());
-    expect(linhas.every(l => l.setor_nome === 'Play 2')).toBe(true);
-    // a Carla, sozinha no Play 5, espera o par
-    expect(linhas.some(l => l.perfil_id === CARLA)).toBe(false);
+    expect(linhas.map(l => l.perfil_id).sort()).toEqual([ANA, CARLA].sort());
+    expect(linhas.find(l => l.perfil_id === ANA)?.setor_nome).toBe('Play 2');
+    expect(linhas.find(l => l.perfil_id === CARLA)?.setor_nome).toBe('Play 5');
     expect(await voltasGravadas()).toBe(1);
   });
 
@@ -120,26 +124,22 @@ describe('sorteio das cabines da roda-gigante', () => {
   });
 
   it('transferido depois do sorteio: a volta gravada guarda o setor com que girou', async () => {
-    await db.exec(`update public.perfis set setor_id = '${S2}' where id = '${BRUNO}';`);
+    await db.exec(`update public.perfis set setor_id = '${S1}' where id = '${CARLA}';`);
     const linhas = await cabines(minuto);
-    expect(linhas.find(l => l.perfil_id === BRUNO)?.setor_nome).toBe('Play 2');
+    expect(linhas.find(l => l.perfil_id === CARLA)?.setor_nome).toBe('Play 5');
   });
 
-  it('o próximo sorteio já usa o setor novo: Bruno faz par com a Carla no Play 5', async () => {
-    await entrar(DIEGO);                                   // Play 5: Carla, Diego e agora o Bruno
-    await entrar(EVA);                                     // Play 2: Ana e Eva
+  it('o próximo sorteio já usa o setor novo; com 5 na fila, 2 pares e 1 esperando', async () => {
+    await entrar(BRUNO, DIEGO, EVA);                       // Ana, Bruno, Carla, Diego, Eva
     const linhas = await cabines(minuto + 1);
     const porCabine = new Map<number, Linha[]>();
     for (const l of linhas) porCabine.set(l.cabine, [...(porCabine.get(l.cabine) ?? []), l]);
-    // todas as cabines com par completo e do mesmo setor
-    for (const par of porCabine.values()) {
-      expect(par).toHaveLength(2);
-      expect(par[0].setor_nome).toBe(par[1].setor_nome);
-    }
-    const bruno = linhas.find(l => l.perfil_id === BRUNO);
-    if (bruno) expect(bruno.setor_nome).toBe('Play 5');
-    // Play 2 tem um par (Ana + Eva); Play 5 tem três pessoas: um par e um esperando
+    // todas as cabines com par completo; ninguém embarca sozinho
+    for (const par of porCabine.values()) expect(par).toHaveLength(2);
     expect(porCabine.size).toBe(2);
+    expect(linhas).toHaveLength(4);
+    const carla = linhas.find(l => l.perfil_id === CARLA);
+    if (carla) expect(carla.setor_nome).toBe('Play 2');
   });
 
   it('a mesma pessoa nunca fica em duas voltas vizinhas (não aparece em duas cabines ao mesmo tempo)', async () => {
@@ -163,7 +163,8 @@ describe('sorteio das cabines da roda-gigante', () => {
     const cabinesAntes = Number((await db.query<{ n: number }>('select count(*)::int as n from public.natal_roda_cabines')).rows[0].n);
     expect(antes).toBeGreaterThan(0);
     await db.exec(FILA_PROPRIA);
-    await db.exec(SEM_REPETIR); // a 110000 reescreve o sorteio; volta o de agora
+    await db.exec(SEM_REPETIR); // a 110000 reescreve o sorteio...
+    await db.exec(MISTURADOS);  // ...e a de agora é a de setores misturados
     expect(await voltasGravadas()).toBe(antes);
     expect(Number((await db.query<{ n: number }>('select count(*)::int as n from public.natal_roda_cabines')).rows[0].n)).toBe(cabinesAntes);
   });
