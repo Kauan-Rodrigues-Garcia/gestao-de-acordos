@@ -32,6 +32,7 @@ import { RastreioUsoProvider } from '@/providers/RastreioUsoProvider';
 import { NotificacoesProvider } from '@/providers/NotificacoesProvider';
 import { MesProvider } from '@/providers/MesProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { Despedida } from '@/components/Despedida/Despedida';
 import { useVersionCheck } from '@/hooks/useVersionCheck';
 import { CARGOS_MODO_TV, ROUTE_PATHS } from '@/lib/index';
 import { BANCO_HORAS_LIBERADO } from '@/lib/bancoHoras/liberacao';
@@ -424,6 +425,8 @@ export default function App() {
       // voltar para o site, o tema escolhido continua lá.
       forcedTheme={soClaro ? 'light' : undefined}
     >
+      {/* Virada (dez/2026): no link antigo, trava o sistema e mostra a despedida. */}
+      <Despedida>
       <AuthProvider>
         <EmpresaProvider>
           {/* Acima de tudo que desenha número: o mês escolhido vale para o
@@ -973,6 +976,7 @@ export default function App() {
         {/* GTA VI (18 e 19/11/2026): o logo da Rockstar por cima de tudo enquanto carrega. */}
         <CortinaVi />
       </AuthProvider>
+      </Despedida>
     </ThemeProvider>
     </QueryClientProvider>
     </MotionConfig>

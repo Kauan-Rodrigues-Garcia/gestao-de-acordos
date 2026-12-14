@@ -1,0 +1,181 @@
+/*
+ * Despedida do link antigo (dez/2026) — «Na mesa», o feed de comunicados do
+ * Gestão. Linguagem própria, tirada do mundo do acordo: o carimbo, o prazo,
+ * as parcelas. Cores das três logos (o aperto de mão azul da BookPlay, o verde
+ * da PaguePlay e o degradê do Gestão).
+ *
+ * Animações em CSS puro: rodam mesmo no modo leve, de propósito — é uma tela
+ * só, e a animação É o recado.
+ */
+@font-face { font-family: 'Dsp Saira'; font-weight: 600; font-display: swap; src: url('/fonts/corrida/saira-condensed-600.woff2') format('woff2'); }
+@font-face { font-family: 'Dsp Saira'; font-weight: 700; font-display: swap; src: url('/fonts/corrida/saira-condensed-700.woff2') format('woff2'); }
+@font-face { font-family: 'Dsp Rubik'; font-weight: 400; font-display: swap; src: url('/fonts/corrida/rubik-400.woff2') format('woff2'); }
+@font-face { font-family: 'Dsp Rubik'; font-weight: 500; font-display: swap; src: url('/fonts/corrida/rubik-500.woff2') format('woff2'); }
+@font-face { font-family: 'Dsp Rubik'; font-weight: 600; font-display: swap; src: url('/fonts/corrida/rubik-600.woff2') format('woff2'); }
+@font-face { font-family: 'Dsp Plex'; font-weight: 500; font-display: swap; src: url('/fonts/corrida/ibm-plex-mono-500.woff2') format('woff2'); }
+@font-face { font-family: 'Dsp Plex'; font-weight: 600; font-display: swap; src: url('/fonts/corrida/ibm-plex-mono-600.woff2') format('woff2'); }
+
+.dsp {
+  --dsp-tinta: #0b1e2b;
+  --dsp-tinta-2: #4a5d68;
+  --dsp-ceu: #29a3db;
+  --dsp-folha: #1e9e57;
+  --dsp-folha-viva: #3ddc84;
+  --dsp-nevoa: #eef4f3;
+  --dsp-linha: #d6e2e0;
+  --dsp-alerta: #e5484d;
+  font-family: 'Dsp Rubik', system-ui, sans-serif;
+  color: var(--dsp-tinta);
+}
+.dsp-display { font-family: 'Dsp Saira', 'Dsp Rubik', sans-serif; font-weight: 700; letter-spacing: -0.005em; }
+.dsp-mono { font-family: 'Dsp Plex', ui-monospace, monospace; font-weight: 500; }
+.dsp-rotulo { font-family: 'Dsp Plex', ui-monospace, monospace; font-weight: 600; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+.dsp :focus-visible { outline: 2px solid var(--dsp-ceu); outline-offset: 2px; }
+
+/* ---------- o carimbo (a assinatura visual da tela) ---------- */
+.dsp-carimbo {
+  font-family: 'Dsp Saira', sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  border: 3px solid currentColor;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 3px transparent, inset 0 0 0 5px currentColor;
+  padding: 0.45em 0.7em 0.4em;
+  /* tinta falhada de carimbo de verdade */
+  -webkit-mask-image: radial-gradient(circle at 30% 40%, #000 55%, rgba(0,0,0,0.78) 72%, #000 90%),
+    repeating-linear-gradient(115deg, #000 0 3px, rgba(0,0,0,0.85) 3px 5px);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(circle at 30% 40%, #000 55%, rgba(0,0,0,0.78) 72%, #000 90%),
+    repeating-linear-gradient(115deg, #000 0 3px, rgba(0,0,0,0.85) 3px 5px);
+  mask-composite: intersect;
+}
+
+/* ---------- aviso por cima do sistema travado ---------- */
+.dsp-fundo { animation: dsp-fundo-entra 0.4s ease-out both; }
+@keyframes dsp-fundo-entra { from { opacity: 0; } to { opacity: 1; } }
+.dsp-aviso { animation: dsp-aviso-entra 0.7s cubic-bezier(0.16, 1.3, 0.3, 1) 0.1s both; }
+@keyframes dsp-aviso-entra {
+  from { opacity: 0; transform: translateY(56px) rotate(-2deg) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+.dsp-pulso { animation: dsp-pulso 1.6s ease-out infinite; }
+@keyframes dsp-pulso {
+  from { box-shadow: 0 0 0 0 rgba(61, 220, 132, 0.7); }
+  to { box-shadow: 0 0 0 10px rgba(61, 220, 132, 0); }
+}
+.dsp-aviso-carimbo { animation: dsp-carimbo-bate 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.75s both; }
+
+/* ---------- feed ---------- */
+.dsp-sobe { animation: dsp-sobe 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.dsp-sobe-2 { animation-delay: 0.08s; }
+@keyframes dsp-sobe { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+/* prazo em 5 parcelas: cada minuto quitado enche uma */
+.dsp-parcela { background: var(--dsp-linha); }
+.dsp-parcela > i { display: block; height: 100%; background: linear-gradient(90deg, var(--dsp-ceu), var(--dsp-folha)); transition: width 0.3s linear; }
+.dsp-ultimo-minuto .dsp-parcela > i { background: var(--dsp-alerta); }
+.dsp-ultimo-minuto .dsp-relogio { color: var(--dsp-alerta); animation: dsp-tique 1s steps(1) infinite; }
+@keyframes dsp-tique { 50% { opacity: 0.55; } }
+
+/* ---------- a cena: BookPlay + Gestão + PaguePlay, separados e depois unidos ----------
+ * A cena tem 16:10 e mede tudo em cqw (largura da cena): o centro é (0, 0).
+ * Separados: mão azul em cima, BookPlay e PaguePlay embaixo; linhas ligam os
+ * três; eles se juntam numa peça só e a moldura fecha em volta. */
+.dsp-cena {
+  container-type: inline-size;
+  background:
+    radial-gradient(ellipse at 18% 12%, rgba(41, 163, 219, 0.3), transparent 55%),
+    radial-gradient(ellipse at 88% 92%, rgba(30, 158, 87, 0.32), transparent 55%),
+    linear-gradient(135deg, #0b2236 0%, #0a2a30 55%, #0b3320 100%);
+}
+.dsp-cena-grade {
+  background-image:
+    linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px);
+  background-size: 4cqw 4cqw;
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+}
+.dsp-ciclo { animation-duration: 11s; animation-iteration-count: infinite; animation-fill-mode: both; }
+.dsp-no { position: absolute; left: 50%; top: 50%; animation-timing-function: cubic-bezier(0.55, 0, 0.25, 1); }
+
+.dsp-no-bp { width: 15cqw; animation-name: dsp-no-bp; }
+@keyframes dsp-no-bp {
+  0% { transform: translate(-50%, -50%) translate(-30cqw, 10cqw) scale(0.6); opacity: 0; filter: blur(8px); }
+  8% { transform: translate(-50%, -50%) translate(-30cqw, 10cqw) scale(1); opacity: 1; filter: blur(0); }
+  32% { transform: translate(-50%, -50%) translate(-30cqw, 9cqw) scale(1); opacity: 1; }
+  46%, 92% { transform: translate(-50%, -50%) translate(-29cqw, 0) scale(0.95); opacity: 1; }
+  98%, 100% { transform: translate(-50%, -50%) translate(-29cqw, 0) scale(0.9); opacity: 0; }
+}
+.dsp-no-pp { width: 21cqw; animation-name: dsp-no-pp; }
+@keyframes dsp-no-pp {
+  0%, 4% { transform: translate(-50%, -50%) translate(30cqw, 10cqw) scale(0.6); opacity: 0; filter: blur(8px); }
+  12% { transform: translate(-50%, -50%) translate(30cqw, 10cqw) scale(1); opacity: 1; filter: blur(0); }
+  32% { transform: translate(-50%, -50%) translate(30cqw, 9cqw) scale(1); opacity: 1; }
+  46%, 92% { transform: translate(-50%, -50%) translate(29cqw, 0) scale(0.95); opacity: 1; }
+  98%, 100% { transform: translate(-50%, -50%) translate(29cqw, 0) scale(0.9); opacity: 0; }
+}
+.dsp-no-mao { width: 17cqw; animation-name: dsp-no-mao; }
+@keyframes dsp-no-mao {
+  0%, 8% { transform: translate(-50%, -50%) translate(0, -16cqw) scale(0.6); opacity: 0; filter: blur(8px); }
+  16% { transform: translate(-50%, -50%) translate(0, -15cqw) scale(1); opacity: 1; filter: blur(0); }
+  32% { transform: translate(-50%, -50%) translate(0, -14cqw) scale(1); opacity: 1; }
+  46% { transform: translate(-50%, -50%) translate(0, 0) scale(1.12); opacity: 1; }
+  50%, 92% { transform: translate(-50%, -50%) translate(0, 0) scale(1.05); opacity: 1; }
+  98%, 100% { transform: translate(-50%, -50%) translate(0, 0) scale(1); opacity: 0; }
+}
+
+/* as linhas que ligam os três, enquanto ainda estão separados */
+.dsp-fio { stroke-dasharray: 1; animation-name: dsp-fio; animation-timing-function: ease-in-out; }
+.dsp-fio-2 { animation-name: dsp-fio-2; }
+.dsp-fio-3 { animation-name: dsp-fio-3; }
+@keyframes dsp-fio { 0%, 15.9% { stroke-dashoffset: 1; opacity: 0; } 16% { stroke-dashoffset: 1; opacity: 1; } 24%, 32% { stroke-dashoffset: 0; opacity: 1; } 40%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes dsp-fio-2 { 0%, 18.9% { stroke-dashoffset: 1; opacity: 0; } 19% { stroke-dashoffset: 1; opacity: 1; } 27%, 32% { stroke-dashoffset: 0; opacity: 1; } 40%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes dsp-fio-3 { 0%, 21.9% { stroke-dashoffset: 1; opacity: 0; } 22% { stroke-dashoffset: 1; opacity: 1; } 30%, 32% { stroke-dashoffset: 0; opacity: 1; } 40%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+/* a moldura que fecha em volta dos três juntos */
+.dsp-moldura { stroke-dasharray: 1; animation-name: dsp-moldura; animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1); }
+@keyframes dsp-moldura { 0%, 45.9% { stroke-dashoffset: 1; opacity: 0; } 46% { stroke-dashoffset: 1; opacity: 1; } 56%, 92% { stroke-dashoffset: 0; opacity: 1; } 98%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+
+.dsp-clarao { animation-name: dsp-clarao; animation-timing-function: ease-out; }
+@keyframes dsp-clarao {
+  0%, 43% { transform: translate(-50%, -50%) scale(0.2); opacity: 0; }
+  45% { opacity: 0.85; }
+  58%, 100% { transform: translate(-50%, -50%) scale(3); opacity: 0; }
+}
+/* ---------- curtir: o coração da parceria ---------- */
+@keyframes dsp-carimbo-bate {
+  0% { transform: rotate(var(--r, -8deg)) scale(2.4); opacity: 0; }
+  60% { transform: rotate(var(--r, -8deg)) scale(0.92); opacity: 1; }
+  100% { transform: rotate(var(--r, -8deg)) scale(1); opacity: 1; }
+}
+.dsp-metade-e, .dsp-metade-d { transform-box: fill-box; transform-origin: center; }
+.dsp-metade-e { animation: dsp-metade-e 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.dsp-metade-d { animation: dsp-metade-d 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) 0.06s both; }
+@keyframes dsp-metade-e { from { transform: translateX(-9px) rotate(-18deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dsp-metade-d { from { transform: translateX(9px) rotate(18deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.dsp-curtir-pulo { animation: dsp-curtir-pulo 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes dsp-curtir-pulo { 0% { transform: scale(0.7); } 45% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.dsp-particula > * { display: block; }
+.dsp-particula { animation: dsp-particula 0.75s cubic-bezier(0.1, 0.7, 0.3, 1) 0.1s both; }
+@keyframes dsp-particula {
+  from { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.2); opacity: 0; }
+}
+.dsp-coracao-toque { animation: dsp-coracao-toque 1.3s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes dsp-coracao-toque {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
+  15% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+  28%, 65% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -80%) scale(0.8); opacity: 0; }
+}
+
+/* botão principal: brilho que passa devagar */
+.dsp-brilho { position: relative; overflow: hidden; }
+.dsp-brilho::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.28) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: dsp-brilho 3.2s ease-in-out 1s infinite;
+}
+@keyframes dsp-brilho { 0% { transform: translateX(-100%); } 45%, 100% { transform: translateX(100%); } }

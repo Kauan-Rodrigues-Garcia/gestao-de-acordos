@@ -82,10 +82,15 @@ function normalizeSlug(value: string | undefined | null): string {
  * pessoa fica na própria, e o «bookplay» do nome do domínio não pode virar
  * BookPlay para todo mundo — barraria o Comercial no login.
  */
+/** O endereço é dos sites antigos da Vercel (antes do link único)? */
+export function enderecoLegado(host: string): boolean {
+  const h = host.toLowerCase();
+  return h === 'gestaodeacordos.com.br' || h.endsWith('.gestaodeacordos.com.br') || h.endsWith('.vercel.app');
+}
+
 export function slugPeloEndereco(host: string): string {
   const h = host.toLowerCase();
-  const legado = h === 'gestaodeacordos.com.br' || h.endsWith('.gestaodeacordos.com.br') || h.endsWith('.vercel.app');
-  if (!legado) return '';
+  if (!enderecoLegado(h)) return '';
   if (h.includes('pagueplay')) return 'pagueplay';
   if (h.includes('bookplay')) return 'bookplay';
   return '';
