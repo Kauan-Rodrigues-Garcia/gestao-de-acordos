@@ -321,11 +321,15 @@ export async function adicionarParcelasAoGrupo(
   const grupo = await garantirGrupo(base);
   if ('erro' in grupo) return { ok: false, erro: posQuitar + grupo.erro };
   const { grupoId } = grupo;
+  // Sem empresa o filtro viraria `empresa_id=eq.undefined` e o banco recusaria
+  // a leitura com um erro de UUID; aqui a resposta já diz o que falta.
+  const empresaId = base.empresa_id;
+  if (!empresaId) return { ok: false, erro: posQuitar + 'Acordo sem empresa: não dá para somar a parcela.' };
 
   const { data: linhasGrupo, error: errSel } = await supabase
     .from('acordos')
     .select('id, numero_parcela, parcelas, status, valor')
-    .eq('empresa_id', base.empresa_id)
+    .eq('empresa_id', empresaId)
     .eq('acordo_grupo_id', grupoId);
   if (errSel) return { ok: false, erro: `${posQuitar}Erro ao consultar parcelas do acordo: ${errSel.message}` };
 
@@ -427,7 +431,7 @@ export async function adicionarParcelasAoGrupo(
         parcelas: novoTotal,
         ...(novoValorTotal !== undefined ? { valor_total: novoValorTotal } : {}),
       } as never)
-      .eq('empresa_id', base.empresa_id)
+      .eq('empresa_id', empresaId)
       .eq('acordo_grupo_id', grupoId);
     if (errTotal) {
       // Quando nada foi materializado, este UPDATE é o ÚNICO efeito da ação:

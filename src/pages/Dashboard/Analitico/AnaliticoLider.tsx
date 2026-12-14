@@ -720,7 +720,7 @@ export function AnaliticoLider({
    * dinheiro na tela depois de limpar — ver `limparDadosDoMesSetor`.
    */
   const escopoLimpeza = useMemo(() => ({
-    setorId,
+    setorId: setorId ?? null,
     perfilIds: idsDoSetor,
     porRelatorio: !setorSomaPorUsuarios({
       isPaguePlay: isPP,
@@ -983,7 +983,7 @@ export function AnaliticoLider({
    * depois é só quem a CONFIGURAÇÃO manda tirar.
    */
   const rank = useRankingAnalitico({
-    empresaId, mes, setorId,
+    empresaId, mes, setorId: setorId ?? null,
     resumos: resumosFiltrados,
     equipes: equipesFiltradas,
     operadoresOcultos,

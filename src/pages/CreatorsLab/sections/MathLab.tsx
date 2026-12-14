@@ -51,10 +51,14 @@ export function MathLab() {
   }, [ativo, registrar]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const canvasOuNulo = canvasRef.current;
+    if (!canvasOuNulo) return;
+    const ctxOuNulo = canvasOuNulo.getContext('2d');
+    if (!ctxOuNulo) return;
+    // Já conferidos: fixados aqui porque as funções declaradas abaixo não
+    // herdam o `if` de cima (o TypeScript não estreita dentro delas).
+    const canvas: HTMLCanvasElement = canvasOuNulo;
+    const ctx: CanvasRenderingContext2D = ctxOuNulo;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let L = 0, A = 0;

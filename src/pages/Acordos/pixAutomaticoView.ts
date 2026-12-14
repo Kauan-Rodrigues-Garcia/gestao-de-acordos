@@ -1312,7 +1312,7 @@ export function calcularMetaPixPorEquipe(p: {
   /** Como o setor mede a meta (R$ ou quantidade). Omitido = R$. */
   modo?: MetaModoPix;
   /** operador_id → equipe_id */
-  equipePorOperador: Record<string, string>;
+  equipePorOperador: Record<string, string | null>;
   configMes: MetasConfigMes | null;
   mes: MesRef;
   hojeISO: string;

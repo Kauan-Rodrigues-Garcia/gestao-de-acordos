@@ -153,7 +153,7 @@ export function useSetoresExtras(
         const acordos = extrasData as AcordoExtra[];
         setExtrasAcordos(acordos);
 
-        const opIds = [...new Set(acordos.map(a => a.operador_id).filter(Boolean))];
+        const opIds = [...new Set(acordos.map(a => a.operador_id).filter((id): id is string => !!id))];
         if (opIds.length > 0) {
           const { data: perfisData } = await supabase.from('perfis').select('id, nome, equipe_id').in('id', opIds);
           if (perfisData) {

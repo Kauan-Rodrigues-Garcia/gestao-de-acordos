@@ -912,7 +912,8 @@ export default function MetasConfig() {
         .select("id, nome, setor_id, treinamento, treinamento_inicio")
         .eq("setor_id", setorSelecionado).order("nome");
       if (error) throw error;
-      setEquipes((data ?? []).filter((e): e is Equipe => typeof e?.id === "string" && e.id.length > 0));
+      // `setor_id` nunca vem nulo aqui: a consulta filtra por ele.
+      setEquipes((data ?? []).filter(e => typeof e?.id === "string" && e.id.length > 0) as Equipe[]);
     } catch (err: unknown) {
       toast.error("Erro ao carregar equipes", { description: err instanceof Error ? err.message : String(err) });
     } finally { setLoadingEquipes(false); }

@@ -234,10 +234,13 @@ export function GraficoRecebimento({
 
   /** Pílula com o valor cheio sobre o ponto, na altura alternada do datum. */
   function RotuloValor(props: {
-    x?: number; y?: number; value?: number | null; index?: number;
+    x?: number | string; y?: number | string; value?: number | string | null; index?: number;
   }) {
-    const { x, y, value, index } = props;
-    if (value == null || x == null || y == null || index == null) return null;
+    // O Recharts tipa posição e valor como `number | string`; aqui sempre chegam
+    // números (a série é numérica), e o Number() só deixa isso explícito.
+    const { index } = props;
+    if (props.value == null || props.x == null || props.y == null || index == null) return null;
+    const x = Number(props.x), y = Number(props.y), value = Number(props.value);
     const texto  = formatBRL(value);
     const largura = texto.length * 5.3 + 10;
     const alto   = dados[index]?.nivel === 1;

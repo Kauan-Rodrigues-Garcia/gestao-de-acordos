@@ -1,0 +1,23 @@
+# O que não entra na montagem da imagem (Dockerfile). O build só precisa de
+# src/, public/, api/, server/, scripts/, vite-plugins/, index.html,
+# corrida-cavalos.html e das configs da raiz.
+.git
+.github
+.husky
+.claude
+node_modules
+dist
+dist-server
+coverage
+playwright-report
+test-results
+.env
+.env.*
+
+arquivo-morto
+docs
+openspec
+supabase
+tests
+videos
+*.md

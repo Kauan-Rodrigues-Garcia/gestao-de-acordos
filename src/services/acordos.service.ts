@@ -426,7 +426,7 @@ export async function verificarNrDuplicado(
   statusExistente?: string;
   acordoIdExistente?: string;
   operadorIdExistente?: string;
-  operadorNomeExistente?: string;
+  operadorNomeExistente?: string | null;
 }> {
   if (!nr?.trim()) return { duplicado: false };
 

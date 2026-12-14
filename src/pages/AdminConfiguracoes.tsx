@@ -220,11 +220,16 @@ export default function AdminConfiguracoes() {
       const { error } = await supabase.from('modelos_mensagem').update({ nome: form.nome, conteudo: form.conteudo }).eq('id', editando.id);
       if (!error) toast.success('Modelo atualizado!'); else toast.error('Erro ao atualizar');
     } else {
-      const { error } = await supabase.from('modelos_mensagem').insert({
-        nome: form.nome,
-        conteudo: form.conteudo,
-        empresa_id: empresa?.id ?? null,
-      });
+      // Sem empresa carregada o banco recusaria (empresa_id é obrigatório): mesma
+      // mensagem de antes, sem a ida ao banco.
+      const empresaId = empresa?.id;
+      const { error } = empresaId
+        ? await supabase.from('modelos_mensagem').insert({
+          nome: form.nome,
+          conteudo: form.conteudo,
+          empresa_id: empresaId,
+        })
+        : { error: new Error('empresa não carregada') };
       if (!error) toast.success('Modelo criado!'); else toast.error('Erro ao criar');
     }
     setSaving(false);

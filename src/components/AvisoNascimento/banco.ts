@@ -14,7 +14,7 @@ export { faltaMigration, mensagemDoErro };
 const BALDE = 'avisos-nascimento';
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await rpcSemTipo<T>(fn, args);
+  const { data, error } = await rpcSemTipo<T>(fn, args ?? {});
   if (error) throw new ErroDoBanco(error.message, (error as { code?: string }).code);
   return data as T;
 }

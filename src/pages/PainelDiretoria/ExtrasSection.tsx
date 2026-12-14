@@ -88,8 +88,9 @@ export const ExtrasSection = memo(function ExtrasSection({
         if (opEq !== extraEquipeFiltro) return false;
       }
       if (extraOperadorFiltro && a.operador_id !== extraOperadorFiltro) return false;
-      if (extraDataInicioAplicada && a.vencimento < extraDataInicioAplicada) return false;
-      if (extraDataFimAplicada   && a.vencimento > extraDataFimAplicada)    return false;
+      // Sem vencimento não sai pelo filtro de data (era assim: `null < 'aaaa-mm-dd'` é false).
+      if (extraDataInicioAplicada && a.vencimento != null && a.vencimento < extraDataInicioAplicada) return false;
+      if (extraDataFimAplicada   && a.vencimento != null && a.vencimento > extraDataFimAplicada)    return false;
       return true;
     });
   }, [extrasAcordos, extraSetorFiltro, extraEquipeFiltro, extraOperadorFiltro, extrasOpEquipeMap, extraDataInicioAplicada, extraDataFimAplicada]);

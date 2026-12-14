@@ -48,10 +48,14 @@ export function CampoParticulas({
 
   useEffect(() => {
     if (!ativo) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;   // fallback: sem contexto, a página segue sem partículas
+    const canvasOuNulo = canvasRef.current;
+    if (!canvasOuNulo) return;
+    const ctxOuNulo = canvasOuNulo.getContext('2d');
+    if (!ctxOuNulo) return;   // fallback: sem contexto, a página segue sem partículas
+    // Já conferidos: fixados aqui porque as funções declaradas abaixo não
+    // herdam o `if` de cima (o TypeScript não estreita dentro delas).
+    const canvas: HTMLCanvasElement = canvasOuNulo;
+    const ctx: CanvasRenderingContext2D = ctxOuNulo;
 
     let largura = 0;
     let altura  = 0;

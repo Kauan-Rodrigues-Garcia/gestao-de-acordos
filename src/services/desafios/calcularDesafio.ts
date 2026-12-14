@@ -469,7 +469,9 @@ export function alvoDoSetor(
   if (regra.fonteMeta === 'meta_equipe') return metaMensal;
 
   const empresaDoSetor = contexto.empresaPorSetor?.[setorId];
-  const uteis = (empresaDoSetor && contexto.uteisPorEmpresa?.[empresaDoSetor])
+  // Ternário, não `&&`: com `empresaDoSetor === ''` o `&&` devolvia '' e o `??`
+  // não trocava pelo padrão (só troca null/undefined) — a projeção saía sem dias.
+  const uteis = (empresaDoSetor ? contexto.uteisPorEmpresa?.[empresaDoSetor] : undefined)
     ?? { totalUteis: contexto.totalUteis, decorridos: contexto.decorridos };
 
   const proj = calcularProjecao({
@@ -700,7 +702,7 @@ export function alvoDaEquipe(
    * uma empresa só, ou empresa sem linha de `metas_config_mes`.
    */
   const empresaDaEquipe = contexto.empresaPorEquipe?.[equipeId];
-  const uteis = (empresaDaEquipe && contexto.uteisPorEmpresa?.[empresaDaEquipe])
+  const uteis = (empresaDaEquipe ? contexto.uteisPorEmpresa?.[empresaDaEquipe] : undefined)
     ?? { totalUteis: contexto.totalUteis, decorridos: contexto.decorridos };
 
   const proj = calcularProjecao({

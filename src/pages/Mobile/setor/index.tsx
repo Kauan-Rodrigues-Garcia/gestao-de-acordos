@@ -176,7 +176,7 @@ function TelaDoSetor() {
                 rodape={<EquipesRecolhiveis equipes={tela.equipes} linhas={tela.linhasPessoas}
                   mes={tela.mes} hojeISO={tela.hojeISO} />} />
             )}
-            {aba === 'plantao' && temPlantao && <AbaPlantao empresaId={tela.empresaId} rodape={rodape} />}
+            {aba === 'plantao' && temPlantao && tela.empresaId != null && <AbaPlantao empresaId={tela.empresaId} rodape={rodape} />}
             {aba === 'hoje' && (
               <>
                 <div className="s-chips" role="group" aria-label="De quem é o Hoje">

@@ -562,6 +562,9 @@ export function AcordoNovoInline({
       const agendarProxima = veioDoAnalitico && usaValorTotal
         && status === 'pago' && parcelaInicial < parcelas;
       async function criarProximaParcela(base: Acordo) {
+        // A linha acabou de voltar do banco, então tem empresa; sem ela o insert
+        // seria recusado (empresa_id é obrigatório) e só cairia no aviso abaixo.
+        if (!base.empresa_id) { console.warn('[analitico] próxima parcela sem empresa: não agendada.'); return; }
         const todas = calcularParcelas(valorNum, parcelas, quarentaPctEfetivo);
         const { error: errProx } = await supabase.from('acordos').insert({
           nome_cliente:          base.nome_cliente,
@@ -582,7 +585,8 @@ export function AcordoNovoInline({
           parcelas:              base.parcelas,
           valor_total:           base.valor_total ?? (usaValorTotal ? valorNum : null),
           usou_quarenta_pct:     quarentaPctEfetivo,
-          tipo_vinculo:          base.tipo_vinculo,
+          // `null` não entra (coluna obrigatória): sem valor, vale o padrão do banco.
+          tipo_vinculo:          base.tipo_vinculo ?? undefined,
           vinculo_operador_id:   base.vinculo_operador_id,
           vinculo_operador_nome: base.vinculo_operador_nome,
           numero_parcela:        parcelaInicial + 1,
@@ -716,13 +720,16 @@ export function AcordoNovoInline({
             equipePrincipal,
           );
 
-          let opConflitoData: { id: string; nome: string; setor_id: string | null; equipe_id?: string | null; setores?: { nome?: string } | null } | null = null;
+          // Tipo com nome: `as typeof opConflitoData` pegava o tipo JÁ estreitado
+          // para `null` (o valor inicial) e o resto do bloco via `never`.
+          type PerfilDoConflito = { id: string; nome: string; setor_id: string | null; equipe_id?: string | null; setores?: { nome?: string } | null };
+          let opConflitoData: PerfilDoConflito | null = null;
           {
             const r = await supabase.from('perfis').select('id, nome, setor_id, equipe_id, setores!perfis_setor_id_fkey(nome)').eq('id', conflitoFinal.operadorId).maybeSingle();
-            opConflitoData = (r.data as typeof opConflitoData) ?? null;
+            opConflitoData = (r.data as PerfilDoConflito | null) ?? null;
             if (!opConflitoData) {
               const r2 = await supabase.from('perfis').select('id, nome, setor_id, equipe_id').eq('id', conflitoFinal.operadorId).maybeSingle();
-              opConflitoData = (r2.data as typeof opConflitoData) ?? null;
+              opConflitoData = (r2.data as PerfilDoConflito | null) ?? null;
             }
           }
 

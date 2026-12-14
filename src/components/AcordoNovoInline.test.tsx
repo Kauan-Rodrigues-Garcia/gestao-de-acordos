@@ -622,7 +622,11 @@ describe('AcordoNovoInline — PIX Automático entra sozinho no Pix', () => {
       () => expect(screen.getByText(/Adicionar parcela ao acordo/i)).toBeInTheDocument(),
       { timeout: 4000 },
     );
-    expect(screen.getByText(/Confirmo que o valor é o TOTAL/)).toBeInTheDocument();
+    // O modal abre com a forma padrão e só no efeito seguinte troca para a
+    // recorrente: esperar a caixa também, senão o CI pega o quadro de antes.
+    expect(
+      await screen.findByText(/Confirmo que o valor é o TOTAL/, {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
     // Nada gravado nem registrado no Pix antes de confirmar no modal.
     expect(registrarNoPixMock).not.toHaveBeenCalled();
   });
