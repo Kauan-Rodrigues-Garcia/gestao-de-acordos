@@ -33,6 +33,7 @@ import { CardItem } from '../CardItem';
 import { ImagemItem } from '../visual';
 import { EditorItem } from './EditorItem';
 import { useConfiguracao } from './useConfiguracao';
+import { SoQuemAtende } from '../SoQuemAtende';
 
 const CAMPO = 'rounded-xl border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40';
 const FAIXAS = [5, 10, 15, 20, 30, 60] as const;
@@ -266,6 +267,10 @@ function LinhaItem({
 type Aba = 'cardapio' | 'funcionamento';
 
 export default function ConfigurarCantina() {
+  return <SoQuemAtende><Configuracao /></SoQuemAtende>;
+}
+
+function Configuracao() {
   const c = useConfiguracao();
   const [aba, setAba] = useState<Aba>('cardapio');
   const [busca, setBusca] = useState('');

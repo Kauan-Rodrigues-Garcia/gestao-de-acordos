@@ -31,6 +31,14 @@ describe('menu da Cantina', () => {
     expect(cantina).toEqual([ROUTE_PATHS.CANTINA_PAINEL, ROUTE_PATHS.CANTINA_CONFIGURAR]);
   });
 
+  it('o administrador, mesmo com toda chave, não vê painel nem configuração', () => {
+    const r = rotas(ctx({ cargo: 'administrador', produto: 'cantina', isBookplay: false, temPermissao: () => true }));
+    expect(r).not.toContain(ROUTE_PATHS.CANTINA_PAINEL);
+    expect(r).not.toContain(ROUTE_PATHS.CANTINA_CONFIGURAR);
+    expect(rotas(ctx({ cargo: 'super_admin', produto: 'cantina', isBookplay: false })))
+      .toEqual(expect.arrayContaining([ROUTE_PATHS.CANTINA_PAINEL, ROUTE_PATHS.CANTINA_CONFIGURAR]));
+  });
+
   it('sem a chave cantina_painel, nem painel nem configuração', () => {
     const r = rotas(ctx({ cargo: 'cantina', produto: 'cantina', isBookplay: false, temPermissao: () => false }));
     expect(r).not.toContain(ROUTE_PATHS.CANTINA_PAINEL);

@@ -21,6 +21,7 @@ import {
   type ColunaFila, type PedidoCantina,
 } from '@/lib/cantina';
 import { useFilaCantina } from './useFilaCantina';
+import { SoQuemAtende } from '../SoQuemAtende';
 import { CardFila } from './CardFila';
 import { DetalheFila } from './DetalheFila';
 import { baixarRelatorioDoMes } from './exportar';
@@ -33,6 +34,10 @@ const COLUNAS: { id: ColunaFila; rotulo: string; icone: typeof Inbox; cor: strin
 ];
 
 export default function PainelCantina() {
+  return <SoQuemAtende><Fila /></SoQuemAtende>;
+}
+
+function Fila() {
   const f = useFilaCantina();
   const [aberto, setAberto] = useState<string | null>(null);
   const [baixando, setBaixando] = useState(false);

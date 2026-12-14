@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 import { CARGOS_MODO_TV, ROUTE_PATHS } from '@/lib/index';
 import { passaTravaBancoHoras } from '@/lib/bancoHoras/liberacao';
-import { passaTravaCantina } from '@/lib/cantinaLiberacao';
+import { atendeCantina, passaTravaCantina } from '@/lib/cantinaLiberacao';
 import { produtoPermite, type Produto } from '@/lib/produto';
 
 export interface NavItem {
@@ -425,6 +425,10 @@ export function abasDoMenu(ctx: ContextoMenu): NavItem[] {
     // `lib/cantinaLiberacao.ts`.
     if (item.to === ROUTE_PATHS.CANTINA) {
       return passaTravaCantina(ctx.cargo);
+    }
+    // Painel e Configuração da cantina: só o cargo `cantina` e o super_admin.
+    if (item.to === ROUTE_PATHS.CANTINA_PAINEL || item.to === ROUTE_PATHS.CANTINA_CONFIGURAR) {
+      return atendeCantina(ctx.cargo);
     }
 
     // Quadro de Pessoal: chave própria e explícita (só RH e super_admin de

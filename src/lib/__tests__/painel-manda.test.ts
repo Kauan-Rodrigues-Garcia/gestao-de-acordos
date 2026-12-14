@@ -176,11 +176,13 @@ const EXCECOES: Record<string, Excecao> = {
       + 'só abre pelo que fn_jornada_minhas_abas devolve.',
   },
   'lib/cantinaLiberacao.ts': {
-    linhas: 1, familia: 'chave-mestra',
+    linhas: 2, familia: 'chave-mestra',
     motivo: 'Cantina (14/12/2026): até o Cleber liberar (CANTINA_LIBERADA), só o super_admin vê a aba de '
       + 'pedir, para testar. Depois de liberada, manda ver_cantina. O banco faz o mesmo (20261214190000, '
       + 'fn_cantina_liberada + gatilho cantina_pedidos_trava_liberacao). Painel e configuração da cantina '
-      + 'não passam por aqui: são da chave cantina_painel.',
+      + 'são da chave cantina_painel E, por decisão do Cleber (14/12/2026), só do cargo cantina e do '
+      + 'super_admin (atendeCantina): o administrador, que tem toda chave por construção, fica de fora. '
+      + 'O banco faz o mesmo em fn_cantina_atende().',
   },
   'components/Natal/previa.ts': {
     linhas: 1, familia: 'chave-mestra',

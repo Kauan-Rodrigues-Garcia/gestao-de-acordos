@@ -18,3 +18,14 @@ export const CANTINA_LIBERADA = false;
 export function passaTravaCantina(cargo: string | null | undefined): boolean {
   return CANTINA_LIBERADA || cargo === 'super_admin';
 }
+
+/**
+ * Quem ATENDE a cantina (Painel e Configuração): só o cargo `cantina` e o
+ * super_admin — decisão do Cleber, 14/12/2026. O administrador tem toda chave
+ * por construção e, trocando para a empresa Cantina, veria a fila e mexeria
+ * no cardápio; aqui ele fica de fora. A chave `cantina_painel` segue sendo
+ * conferida à parte. O banco faz o mesmo em `fn_cantina_atende()`.
+ */
+export function atendeCantina(cargo: string | null | undefined): boolean {
+  return cargo === 'cantina' || cargo === 'super_admin';
+}

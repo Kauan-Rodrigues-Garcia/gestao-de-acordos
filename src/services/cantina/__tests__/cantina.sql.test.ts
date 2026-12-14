@@ -405,7 +405,7 @@ describe('quem ouve o tempo real', () => {
       select (extension = 'broadcast'
               and ((split_part(realtime.topic(), ':', 1) = 'cantina-pessoa'
                     and public.fn_realtime_posso_ouvir_usuario(realtime.topic()))
-                or (realtime.topic() = 'cantina-fila:hoje' and public.fn_user_tem('cantina_painel')))) ok
+                or (realtime.topic() = 'cantina-fila:hoje' and public.fn_cantina_atende()))) ok
         from (select 'broadcast'::text as extension) m`);
     return r.rows[0].ok;
   }
@@ -562,5 +562,28 @@ describe('configuração pela tela', () => {
     const cfg = await rpc<{ itens: { id: string; ativo: boolean }[] }>('public.fn_cantina_config_ler()');
     expect(cfg.itens.find(i => i.id === x.id)?.ativo).toBe(false);
     await rpc('public.fn_cantina_item_excluir($1)', [x.id]);
+  });
+});
+
+describe('quem atende: só o cargo cantina e o super_admin', () => {
+  const ADMIN = '00000000-0000-4000-8000-0000000000ca';
+
+  it('o administrador, mesmo com cantina_painel ligada, não lê a fila nem configura', async () => {
+    const cantina = (await db.query<{ id: string }>(`select id from public.empresas where slug = 'cantina'`)).rows[0].id;
+    await db.query(`insert into public.perfis values ($1, 'Admin', $2, null, 'administrador') on conflict do nothing`, [ADMIN, cantina]);
+    await db.query(`insert into public.cargos_permissoes values ($1, 'administrador', '{"cantina_painel": true, "ver_cantina": true}')
+                    on conflict (empresa_id, cargo) do update set permissoes = excluded.permissoes`, [cantina]);
+    await sessao(ADMIN, '10:00');
+    expect(await rpc<boolean>('public.fn_user_tem($1)', ['cantina_painel'])).toBe(true);
+    expect(await rpc<boolean>('public.fn_cantina_atende()')).toBe(false);
+    expect(await falha('public.fn_cantina_fila()')).toMatch(/Sem acesso/);
+    expect(await falha('public.fn_cantina_config_ler()')).toMatch(/Sem acesso/);
+    expect(await falha(`public.fn_cantina_relatorio_mes('2026-10-01')`)).toMatch(/Sem acesso/);
+
+    await sessao(CIDA, '10:00');
+    expect(await rpc<boolean>('public.fn_cantina_atende()')).toBe(true);
+    await garantirChefe();
+    await sessao(CHEFE, '10:00');
+    expect(await rpc<boolean>('public.fn_cantina_atende()')).toBe(true);
   });
 });

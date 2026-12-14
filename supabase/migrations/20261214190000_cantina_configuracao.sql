@@ -21,7 +21,10 @@
 --        fn_cantina_item_excluir      tira o item do cardápio de vez
 --        fn_cantina_itens_ordenar     a ordem do cardápio
 --   3. Balde `cantina` (público, só imagem, 5 MB) para as fotos dos itens.
---      Quem tem `cantina_painel` envia, troca e apaga. `foto_url` guarda o
+--      Quem atende a cantina envia, troca e apaga.
+--   4. Quem ATENDE (fila, status, relatório, conversa do lado da cantina,
+--      configuração e fotos) é só o cargo `cantina` e o super_admin:
+--      `fn_cantina_atende()`. O administrador fica de fora. `foto_url` guarda o
 --      CAMINHO dentro do balde, não a URL inteira: trocar o endereço do
 --      servidor (como na virada de 14/12) não quebra foto nenhuma.
 --
@@ -77,6 +80,34 @@ CREATE TRIGGER cantina_pedidos_trava_liberacao
   FOR EACH ROW EXECUTE FUNCTION public.fn_cantina_trava_liberacao();
 
 -- ============================================================================
+-- 1b. Quem atende: só o cargo `cantina` e o super_admin
+-- ============================================================================
+-- Decisão do Cleber (14/12/2026). `cantina_painel` sozinha não basta: o
+-- administrador tem toda chave por construção (fn_user_tem) e veria a fila e
+-- mexeria no cardápio. O front faz o mesmo em `atendeCantina`
+-- (lib/cantinaLiberacao.ts).
+
+CREATE OR REPLACE FUNCTION public.fn_cantina_atende()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+  SELECT COALESCE((SELECT public.fn_user_is_super_admin()), FALSE)
+      OR (EXISTS (SELECT 1 FROM public.perfis p
+                   WHERE p.id = (SELECT auth.uid()) AND p.perfil = 'cantina')
+          AND COALESCE((SELECT public.fn_user_tem('cantina_painel')), FALSE));
+$function$;
+
+COMMENT ON FUNCTION public.fn_cantina_atende() IS
+  'Quem atende a cantina: super_admin, ou cargo cantina com a chave cantina_painel. '
+  'Administrador fica de fora (decisao do Cleber, 14/12/2026). Ver 20261214190000.';
+
+REVOKE ALL ON FUNCTION public.fn_cantina_atende() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.fn_cantina_atende() TO authenticated;
+
+-- ============================================================================
 -- 2. Configuração pela tela
 -- ============================================================================
 
@@ -88,7 +119,7 @@ SECURITY DEFINER
 SET search_path TO ''
 AS $function$
 BEGIN
-  IF (SELECT auth.uid()) IS NULL OR NOT (SELECT public.fn_user_tem('cantina_painel')) THEN
+  IF (SELECT auth.uid()) IS NULL OR NOT (SELECT public.fn_cantina_atende()) THEN
     RAISE EXCEPTION 'Sem acesso à configuração da cantina.' USING ERRCODE = '42501';
   END IF;
 END;
@@ -388,6 +419,168 @@ BEGIN
 END $$;
 
 -- ============================================================================
+-- 2b. As portas da fila (de 20261022153000) com a mesma régua
+-- ============================================================================
+-- Cópia fiel das quatro funções e da policy do tempo real, trocando só
+-- `fn_user_tem('cantina_painel')` por `fn_cantina_atende()`.
+
+CREATE OR REPLACE FUNCTION public.fn_cantina_lado(p_pedido public.cantina_pedidos, p_lado TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF p_lado = 'cliente' AND p_pedido.perfil_id = (SELECT auth.uid()) THEN
+    RETURN 'cliente';
+  END IF;
+  IF p_lado = 'cantina' AND (SELECT public.fn_cantina_atende()) THEN
+    RETURN 'cantina';
+  END IF;
+  RAISE EXCEPTION 'Pedido não encontrado.';
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_cantina_fila(p_dia DATE DEFAULT NULL)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_dia DATE := COALESCE(p_dia, (public.fn_cantina_agora() AT TIME ZONE 'America/Sao_Paulo')::DATE);
+BEGIN
+  IF NOT (SELECT public.fn_cantina_atende()) THEN
+    RAISE EXCEPTION 'Sem acesso ao painel da cantina.' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN jsonb_build_object(
+    'agora', public.fn_cantina_agora(),
+    'dia',   v_dia,
+    'pedidos', COALESCE((
+      SELECT jsonb_agg(public.fn_cantina_pedido_json(p, 'cantina') ORDER BY p.retirada_em, p.numero)
+        FROM public.cantina_pedidos p
+       WHERE p.dia = v_dia), '[]'::JSONB)
+  );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_cantina_mudar_status(p_pedido UUID, p_status TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_uid    UUID := (SELECT auth.uid());
+  v_pedido public.cantina_pedidos;
+  v_pode   BOOLEAN;
+BEGIN
+  IF NOT (SELECT public.fn_cantina_atende()) THEN
+    RAISE EXCEPTION 'Sem acesso ao painel da cantina.' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_pedido FROM public.cantina_pedidos WHERE id = p_pedido FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Pedido não encontrado.';
+  END IF;
+  IF v_pedido.status = p_status THEN
+    RETURN public.fn_cantina_pedido_json(v_pedido, 'cantina');
+  END IF;
+
+  v_pode := (v_pedido.status, p_status) IN (
+    ('novo',         'preparando'),
+    ('novo',         'pronto'),
+    ('preparando',   'pronto'),
+    ('preparando',   'novo'),
+    ('pronto',       'retirado'),
+    ('pronto',       'nao_retirado'),
+    ('pronto',       'preparando'),
+    ('retirado',     'pronto'),
+    ('nao_retirado', 'pronto'),
+    ('nao_retirado', 'retirado')
+  );
+  IF NOT v_pode THEN
+    RAISE EXCEPTION 'Não dá para passar de % para %.', v_pedido.status, p_status;
+  END IF;
+  IF p_status = 'nao_retirado' AND public.fn_cantina_agora() < v_pedido.retirada_em THEN
+    RAISE EXCEPTION 'Ainda não chegou o horário de retirada deste pedido.';
+  END IF;
+
+  UPDATE public.cantina_pedidos
+     SET status        = p_status,
+         preparando_em = CASE WHEN p_status = 'preparando' THEN now()
+                              WHEN p_status = 'novo' THEN NULL ELSE preparando_em END,
+         pronto_em     = CASE WHEN p_status = 'pronto' AND pronto_em IS NULL THEN now()
+                              WHEN p_status IN ('novo', 'preparando') THEN NULL ELSE pronto_em END,
+         encerrado_em  = CASE WHEN p_status IN ('retirado', 'nao_retirado') THEN now() ELSE NULL END,
+         encerrado_por = CASE WHEN p_status IN ('retirado', 'nao_retirado') THEN v_uid ELSE NULL END,
+         atualizado_em = now()
+   WHERE id = p_pedido
+  RETURNING * INTO v_pedido;
+
+  PERFORM public.fn_cantina_registrar(p_pedido, CASE p_status
+    WHEN 'novo'         THEN 'Pedido voltou para a fila.'
+    WHEN 'preparando'   THEN 'A cantina começou a preparar o seu pedido.'
+    WHEN 'pronto'       THEN 'Pedido pronto! Pode retirar no balcão.'
+    WHEN 'retirado'     THEN 'Pedido retirado. Bom apetite!'
+    WHEN 'nao_retirado' THEN 'Pedido não retirado. O valor será cobrado conforme a regra da cantina.'
+  END);
+
+  IF p_status = 'pronto' THEN
+    PERFORM public.fn_cantina_notificar(v_pedido, 'Seu pedido está pronto',
+      'Pedido #' || v_pedido.numero || ' pronto para retirada na cantina.');
+  ELSIF p_status = 'nao_retirado' THEN
+    PERFORM public.fn_cantina_notificar(v_pedido, 'Pedido não retirado',
+      'Pedido #' || v_pedido.numero || ' foi marcado como não retirado e será cobrado.');
+  END IF;
+
+  RETURN public.fn_cantina_pedido_json(v_pedido, 'cantina');
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_cantina_relatorio_mes(p_mes DATE)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_inicio DATE := date_trunc('month', p_mes)::DATE;
+BEGIN
+  IF NOT (SELECT public.fn_cantina_atende()) THEN
+    RAISE EXCEPTION 'Sem acesso ao painel da cantina.' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+             'dia', p.dia, 'numero', p.numero, 'nome', p.nome,
+             'empresa_nome', p.empresa_nome, 'setor_nome', p.setor_nome,
+             'retirada_em', p.retirada_em, 'status', p.status, 'total', p.total,
+             'itens', (SELECT string_agg(i.quantidade || '× ' || i.nome
+                                         || COALESCE(' (' || i.opcao || ')', ''), ', ' ORDER BY i.id)
+                         FROM public.cantina_pedido_itens i WHERE i.pedido_id = p.id))
+           ORDER BY p.dia, p.numero)
+      FROM public.cantina_pedidos p
+     WHERE p.dia >= v_inicio
+       AND p.dia <  (v_inicio + INTERVAL '1 month')::DATE
+       AND p.status IN ('retirado', 'nao_retirado', 'pronto', 'preparando', 'novo')
+  ), '[]'::JSONB);
+END;
+$function$;
+
+DROP POLICY IF EXISTS cantina_sinal_fila ON realtime.messages;
+CREATE POLICY cantina_sinal_fila ON realtime.messages
+  FOR SELECT TO authenticated
+  USING ((extension = 'broadcast'::TEXT)
+    AND ((SELECT realtime.topic()) = 'cantina-fila:hoje'::TEXT)
+    AND (SELECT public.fn_cantina_atende()));
+
+-- ============================================================================
 -- 3. Fotos: balde público `cantina`
 -- ============================================================================
 -- Só onde existe o storage do Supabase (o teste local roda sem ele).
@@ -405,15 +598,15 @@ BEGIN
 
   DROP POLICY IF EXISTS "cantina: painel envia" ON storage.objects;
   CREATE POLICY "cantina: painel envia" ON storage.objects FOR INSERT TO authenticated
-    WITH CHECK (bucket_id = 'cantina' AND (SELECT public.fn_user_tem('cantina_painel')));
+    WITH CHECK (bucket_id = 'cantina' AND (SELECT public.fn_cantina_atende()));
 
   DROP POLICY IF EXISTS "cantina: painel troca" ON storage.objects;
   CREATE POLICY "cantina: painel troca" ON storage.objects FOR UPDATE TO authenticated
-    USING (bucket_id = 'cantina' AND (SELECT public.fn_user_tem('cantina_painel')));
+    USING (bucket_id = 'cantina' AND (SELECT public.fn_cantina_atende()));
 
   DROP POLICY IF EXISTS "cantina: painel apaga" ON storage.objects;
   CREATE POLICY "cantina: painel apaga" ON storage.objects FOR DELETE TO authenticated
-    USING (bucket_id = 'cantina' AND (SELECT public.fn_user_tem('cantina_painel')));
+    USING (bucket_id = 'cantina' AND (SELECT public.fn_cantina_atende()));
 END
 $storage$;
 
