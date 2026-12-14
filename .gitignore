@@ -46,6 +46,7 @@ dist/
 build/
 electron-dist/
 dist-electron/
+dist-server/
 out/
 bin/
 .tmp/

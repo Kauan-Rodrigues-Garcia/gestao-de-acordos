@@ -33,6 +33,17 @@ import AdminCargos from '@/components/admin/AdminCargos';
 import ImportarAcordosCard from '@/components/admin/ImportarAcordosCard';
 import AbaEventos from '@/components/admin/AbaEventos';
 
+/**
+ * Link do SQL Editor. No Supabase Cloud ele sai do próprio endereço do projeto;
+ * no Supabase do servidor da empresa (Studio self-hosted) vem de VITE_SUPABASE_STUDIO_URL.
+ */
+function linkSqlEditor(): string {
+  const studio = import.meta.env.VITE_SUPABASE_STUDIO_URL?.trim().replace(/\/+$/, '');
+  if (studio) return `${studio}/project/default/sql/new`;
+  const ref = import.meta.env.VITE_SUPABASE_URL?.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1];
+  return ref ? `https://supabase.com/dashboard/project/${ref}/sql/new` : 'https://supabase.com/dashboard';
+}
+
 const MIGRATION_SQL = `ALTER TABLE public.acordos
   ADD COLUMN IF NOT EXISTS instituicao TEXT;
 
@@ -423,7 +434,7 @@ export default function AdminConfiguracoes() {
                         </Button>
                       </div>
                       <a
-                        href="https://supabase.com/dashboard/project/vfrvvoetidtsqbbhdkmj/sql/new"
+                        href={linkSqlEditor()}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-xs text-primary underline underline-offset-2"

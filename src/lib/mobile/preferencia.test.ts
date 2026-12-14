@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   CHAVE_VERSAO, decidirDesvio, deveAbrirMobile, destinoMobile, ehCelular, ehEnderecoDoApp, gravarVersao, lerVersao,
   mobileNesteEndereco, temaSoClaro, urlNoApp,
-  ofereceVersaoCelular,
+  ofereceVersaoCelular, appCelularLigado,
   type AmbienteTela,
 } from './preferencia';
 
@@ -248,5 +248,39 @@ describe('temaSoClaro — o app é sempre claro (08/10/2026)', () => {
     for (const rota of ['', '#/', '#/dashboard', '#/modo-tv', '#/meus-chips', '#/mobile']) {
       expect(temaSoClaro('www.gestaodeacordos.com.br', rota)).toBe(false);
     }
+  });
+});
+
+/*
+ * Link único (14/12/2026): o app do celular fica desligado no build do Coolify
+ * (`VITE_APP_CELULAR=desligado`). Ninguém é mandado para `/m` nem para o `app.`.
+ */
+describe('app do celular desligado (VITE_APP_CELULAR)', () => {
+  beforeEach(() => { localStorage.setItem(CHAVE_VERSAO, 'mobile'); });
+
+  it('só «desligado» desliga; sem a variável fica como sempre', () => {
+    expect(appCelularLigado(undefined)).toBe(true);
+    expect(appCelularLigado('')).toBe(true);
+    expect(appCelularLigado('ligado')).toBe(true);
+    expect(appCelularLigado('desligado')).toBe(false);
+    expect(appCelularLigado(' DESLIGADO ')).toBe(false);
+  });
+
+  it('desligado: o celular fica no site', () => {
+    const base = {
+      temSessao: true, celular: true, versaoCompleta: false, carregando: false,
+      perfil: 'operador', produtoCobranca: true, permissoesCarregando: false,
+      temPermissao: () => true,
+    };
+    expect(decidirDesvio({ ...base, appLigado: false })).toEqual({ tipo: 'nada' });
+    expect(decidirDesvio({ ...base, appLigado: true })).toEqual({ tipo: 'ir', destino: '/m' });
+    expect(deveAbrirMobile('operador', celular, false)).toBe(false);
+    expect(deveAbrirMobile('operador', celular, true)).toBe(true);
+  });
+
+  it('desligado: ninguém vê o ícone «Versão para celular», nem o super admin', () => {
+    expect(ofereceVersaoCelular('super_admin', desktop, false)).toBe(false);
+    expect(ofereceVersaoCelular('operador', celular, false)).toBe(false);
+    expect(ofereceVersaoCelular('super_admin', desktop, true)).toBe(true);
   });
 });

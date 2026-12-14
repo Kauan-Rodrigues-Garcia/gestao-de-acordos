@@ -4,14 +4,16 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mocks = vi.hoisted(() => ({
   noApp: true,
+  appLigado: true,
   aposentar: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock('@/lib/mobile/preferencia', () => ({
+  appCelularLigado: () => mocks.appLigado,
   mobileNesteEndereco: () => mocks.noApp,
   urlNoApp: (c: string) => `https://app.gestaodeacordos.com.br/#${c}`,
 }));
@@ -23,6 +25,7 @@ const original = window.location;
 const replace = vi.fn();
 
 beforeEach(() => {
+  mocks.appLigado = true;
   replace.mockReset();
   mocks.aposentar.mockClear();
   Object.defineProperty(window, 'location', { configurable: true, value: { ...original, replace } });
@@ -55,5 +58,23 @@ describe('SoNoEnderecoDoApp', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('https://app.gestaodeacordos.com.br/#/m/equipe?aba=hoje'));
     expect(mocks.aposentar).toHaveBeenCalledTimes(1);
     expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  /* Link único (14/12/2026): build sem o app — a rota volta para o início, sem ir ao `app.`. */
+  it('com o app desligado volta para o início, sem sair do site', () => {
+    mocks.appLigado = false;
+    mocks.noApp = false;
+    render(
+      <MemoryRouter initialEntries={['/m/equipe']}>
+        <Routes>
+          <Route path="/" element={<p>início</p>} />
+          <Route path="/m/*" element={<SoNoEnderecoDoApp><p>tela do app</p></SoNoEnderecoDoApp>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('início')).toBeTruthy();
+    expect(screen.queryByText('tela do app')).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    expect(mocks.aposentar).not.toHaveBeenCalled();
   });
 });

@@ -14,9 +14,13 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_REDIRECT_URL?: string;
   /** Endereço do app do celular. Padrão: https://app.gestaodeacordos.com.br */
   readonly VITE_APP_URL?: string;
+  /** `desligado` tira o app do celular deste build (link único, 14/12/2026). Sem ela, o app existe. */
+  readonly VITE_APP_CELULAR?: string;
   readonly VITE_SENTRY_DSN?: string;
   /** Chave da YouTube Data API v3 (busca do Som ambiente). Restrinja por referenciador. */
   readonly VITE_YOUTUBE_API_KEY?: string;
+  /** Endereço do Studio do Supabase self-hosted (link do SQL Editor no Admin). Sem ela, usa o painel do Cloud. */
+  readonly VITE_SUPABASE_STUDIO_URL?: string;
 }
 
 interface ImportMeta {

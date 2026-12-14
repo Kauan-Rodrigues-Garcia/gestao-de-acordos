@@ -37,7 +37,7 @@ import { CARGOS_MODO_TV, ROUTE_PATHS } from '@/lib/index';
 import { BANCO_HORAS_LIBERADO } from '@/lib/bancoHoras/liberacao';
 import { produtoDaEmpresa, type Produto } from '@/lib/produto';
 import { SoNoEnderecoDoApp } from '@/pages/Mobile/comum/SoNoEnderecoDoApp';
-import { decidirDesvio, deveAbrirMobile, destinoMobile, ehCelular, lerVersao, temaSoClaro } from '@/lib/mobile/preferencia';
+import { appCelularLigado, decidirDesvio, deveAbrirMobile, destinoMobile, ehCelular, lerVersao, temaSoClaro } from '@/lib/mobile/preferencia';
 
 /**
  * As rotas da cobrança, declaradas uma vez.
@@ -320,6 +320,7 @@ function useDesvioDoCelular(): React.ReactElement | null {
     produtoCobranca: produtoDaEmpresa(empresa, tenantSlug) === 'cobranca',
     permissoesCarregando: permLoading,
     temPermissao,
+    appLigado: appCelularLigado(),
   });
   if (decisao.tipo === 'esperar') return <PageLoader />;
   if (decisao.tipo === 'sem_conexao') return <SemConexaoNoCelular onTentar={() => { void refreshPerfil(); }} />;

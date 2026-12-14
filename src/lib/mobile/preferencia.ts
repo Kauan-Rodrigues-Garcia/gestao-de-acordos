@@ -192,11 +192,28 @@ export function ehSuperAdmin(perfil: string | null | undefined): boolean {
   return perfil === 'super_admin';
 }
 
+/**
+ * O app do celular existe neste build? (`VITE_APP_CELULAR`, 14/12/2026)
+ *
+ * No link único (`gestaodeacordos.bookplay.com.br`) o app fica desligado por
+ * enquanto — decisão do Cleber, não é prioridade. Desligado: ninguém é mandado
+ * para a tela do celular, o ícone «Versão para celular» some e as rotas `/m…`
+ * voltam para o início (em vez de mandar para o `app.` da Vercel). Sem a
+ * variável, tudo fica como era: os deploys da Vercel não mudam.
+ */
+export function appCelularLigado(
+  valor: string | undefined = import.meta.env.VITE_APP_CELULAR as string | undefined,
+): boolean {
+  return (valor ?? '').trim().toLowerCase() !== 'desligado';
+}
+
 /** Quem vê o ícone «Versão para celular» no cabeçalho do site. */
 export function ofereceVersaoCelular(
   perfil: string | null | undefined,
   amb: AmbienteTela = ambienteAtual(),
+  appLigado: boolean = appCelularLigado(),
 ): boolean {
+  if (!appLigado) return false;
   if (ehSuperAdmin(perfil)) return true;
   return ehPerfilDaTelaMinima(perfil) && ehCelular(amb);
 }
@@ -204,8 +221,9 @@ export function ofereceVersaoCelular(
 export function deveAbrirMobile(
   perfil: string | null | undefined,
   amb: AmbienteTela = ambienteAtual(),
+  appLigado: boolean = appCelularLigado(),
 ): boolean {
-  return ehPerfilDaTelaMinima(perfil) && ehCelular(amb) && lerVersao() === 'mobile';
+  return appLigado && ehPerfilDaTelaMinima(perfil) && ehCelular(amb) && lerVersao() === 'mobile';
 }
 
 /**
@@ -240,7 +258,10 @@ export function decidirDesvio(e: {
   produtoCobranca: boolean;
   permissoesCarregando: boolean;
   temPermissao: (chave: string) => boolean;
+  /** Sem o app neste build (`appCelularLigado`), o celular fica no site. Omitido = ligado. */
+  appLigado?: boolean;
 }): DecisaoDoDesvio {
+  if (e.appLigado === false) return { tipo: 'nada' };
   if (!e.temSessao || !e.celular || e.versaoCompleta) return { tipo: 'nada' };
   if (e.carregando) return { tipo: 'esperar' };
   if (!e.perfil) return { tipo: 'sem_conexao' };

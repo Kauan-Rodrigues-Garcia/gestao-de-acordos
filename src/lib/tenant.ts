@@ -73,18 +73,28 @@ function normalizeSlug(value: string | undefined | null): string {
   return value?.trim().toLowerCase() ?? '';
 }
 
-/** Detecta o slug do tenant pelo hostname quando VITE_TENANT_SLUG não está configurado. */
-function detectSlugFromHostname(): string {
-  if (typeof window === 'undefined') return '';
-  const host = window.location.hostname.toLowerCase();
-  if (host.includes('pagueplay')) return 'pagueplay';
-  if (host.includes('bookplay')) return 'bookplay';
+/**
+ * O palpite pelo endereço, quando o build não traz `VITE_TENANT_SLUG`.
+ *
+ * Só vale nos domínios antigos da Vercel (`*.gestaodeacordos.com.br` e os
+ * previews `*.vercel.app`), um site por empresa. O link único
+ * (`gestaodeacordos.bookplay.com.br`, 14/12/2026) não tem empresa: lá cada
+ * pessoa fica na própria, e o «bookplay» do nome do domínio não pode virar
+ * BookPlay para todo mundo — barraria o Comercial no login.
+ */
+export function slugPeloEndereco(host: string): string {
+  const h = host.toLowerCase();
+  const legado = h === 'gestaodeacordos.com.br' || h.endsWith('.gestaodeacordos.com.br') || h.endsWith('.vercel.app');
+  if (!legado) return '';
+  if (h.includes('pagueplay')) return 'pagueplay';
+  if (h.includes('bookplay')) return 'bookplay';
   return '';
 }
 
 export function getConfiguredTenantSlug(): string {
   const envSlug = normalizeSlug(import.meta.env.VITE_TENANT_SLUG as string | undefined);
-  return envSlug || detectSlugFromHostname();
+  if (envSlug) return envSlug;
+  return typeof window === 'undefined' ? '' : slugPeloEndereco(window.location.hostname);
 }
 
 /**
