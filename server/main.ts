@@ -4,6 +4,12 @@
  *   npm run build && npm run build:server && npm run start
  *
  * Porta: `PORT` (padrão 3000). Pasta do site: `DIST_DIR` (padrão `dist/`).
+ *
+ * Supabase pelo mesmo endereço (ver `ROTAS_SUPABASE` em app.ts):
+ *   SUPABASE_PROXY_ALVO  para onde repassar, ex.: http://192.168.4.104
+ *   SUPABASE_PROXY_HOST  Host que o Traefik espera, ex.: supabase-acordos.bookplay.local
+ * Com o repasse ligado e sem SUPABASE_URL, as funções de `api/` usam o próprio
+ * servidor (http://127.0.0.1:PORT) para chegar no Supabase.
  * As funções de `api/` leem as próprias variáveis (SUPABASE_URL,
  * SUPABASE_SERVICE_ROLE_KEY, SUPABASE_PUBLISHABLE_KEY, GIPHY_API_KEY…).
  */
@@ -31,9 +37,15 @@ export const ROTAS: Readonly<Record<string, FuncaoDaApi>> = {
 const porta = Number(process.env.PORT) || 3000;
 const dist = process.env.DIST_DIR || path.resolve(process.cwd(), 'dist');
 
-const servidor = criarServidor({ dist, rotas: ROTAS });
+const alvoSupabase = process.env.SUPABASE_PROXY_ALVO?.trim();
+const supabase = alvoSupabase
+  ? { alvo: alvoSupabase.replace(/\/+$/, ''), host: process.env.SUPABASE_PROXY_HOST?.trim() || undefined }
+  : null;
+if (supabase && !process.env.SUPABASE_URL) process.env.SUPABASE_URL = `http://127.0.0.1:${porta}`;
+
+const servidor = criarServidor({ dist, rotas: ROTAS, supabase });
 servidor.listen(porta, '0.0.0.0', () => {
-  console.info(`[servidor] no ar na porta ${porta}, site em ${dist}`);
+  console.info(`[servidor] no ar na porta ${porta}, site em ${dist}${supabase ? `, Supabase repassado para ${supabase.alvo}` : ''}`);
 });
 
 for (const sinal of ['SIGTERM', 'SIGINT'] as const) {

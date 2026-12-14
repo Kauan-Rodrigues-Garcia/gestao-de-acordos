@@ -38,6 +38,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  servidor.closeAllConnections();
   await new Promise<void>(ok => servidor.close(() => ok()));
   rmSync(dist, { recursive: true, force: true });
   rmSync(path.join(path.dirname(dist), 'segredo-fora.txt'), { force: true });
@@ -123,5 +124,105 @@ describe('api', () => {
   it('função que não responde ou que quebra: 500', async () => {
     expect((await fetch(`${base}/api/muda`)).status).toBe(500);
     expect((await fetch(`${base}/api/quebra`)).status).toBe(500);
+  });
+});
+
+/*
+ * Supabase pelo mesmo endereço (14/12/2026): as rotas do Supabase vão para
+ * dentro com o Host do Traefik; `/pg/` e o resto não passam.
+ */
+describe('repasse do Supabase', () => {
+  let dentro: Server;
+  let fora: Server;
+  let urlFora: string;
+  const abertos = new Set<import('node:stream').Duplex>();
+
+  beforeAll(async () => {
+    const { createServer } = await import('node:http');
+    dentro = createServer((req, res) => {
+      const partes: Buffer[] = [];
+      req.on('data', (b: Buffer) => partes.push(b));
+      req.on('end', () => {
+        res.writeHead(207, { 'content-type': 'application/json', 'x-de-dentro': 'sim' });
+        res.end(JSON.stringify({
+          host: req.headers.host, metodo: req.method, url: req.url,
+          apikey: req.headers.apikey ?? null, corpo: Buffer.concat(partes).toString('utf8'),
+          xff: req.headers['x-forwarded-for'] ?? null,
+        }));
+      });
+    });
+    dentro.on('upgrade', (req, socket) => {
+      abertos.add(socket);
+      socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Host: ' + String(req.headers.host) + '\r\n\r\n');
+      socket.on('data', (b: Buffer) => socket.write(Buffer.concat([Buffer.from('eco:'), b])));
+    });
+    await new Promise<void>(ok => dentro.listen(0, '127.0.0.1', () => ok()));
+    const alvo = `http://127.0.0.1:${(dentro.address() as AddressInfo).port}`;
+    fora = criarServidor({ dist, rotas: { eco }, supabase: { alvo, host: 'supabase-acordos.bookplay.local' } });
+    await new Promise<void>(ok => fora.listen(0, '127.0.0.1', () => ok()));
+    urlFora = `http://127.0.0.1:${(fora.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    for (const s of abertos) s.destroy();
+    fora.closeAllConnections();
+    dentro.closeAllConnections();
+    await new Promise<void>(ok => fora.close(() => ok()));
+    await new Promise<void>(ok => dentro.close(() => ok()));
+  });
+
+  it('rest/auth/storage vão para dentro com o Host do Traefik, corpo e cabeçalhos', async () => {
+    const r = await fetch(`${urlFora}/rest/v1/acordos?select=id&limit=1`, {
+      method: 'POST', headers: { apikey: 'chave', 'content-type': 'application/json' }, body: '{"a":"ção"}',
+    });
+    expect(r.status).toBe(207);
+    expect(r.headers.get('x-de-dentro')).toBe('sim');
+    const d = await r.json();
+    expect(d).toMatchObject({ host: 'supabase-acordos.bookplay.local', metodo: 'POST', url: '/rest/v1/acordos?select=id&limit=1', apikey: 'chave', corpo: '{"a":"ção"}' });
+    expect(d.xff).toBeTruthy();
+    expect((await (await fetch(`${urlFora}/auth/v1/health`)).json()).url).toBe('/auth/v1/health');
+    expect((await (await fetch(`${urlFora}/storage/v1/object/public/perfis/x.png`)).json()).url).toBe('/storage/v1/object/public/perfis/x.png');
+  });
+
+  it('/pg/, o Studio e o resto não passam', async () => {
+    const pg = await fetch(`${urlFora}/pg/query`, { method: 'POST' });
+    expect(pg.headers.get('x-de-dentro')).toBeNull();
+    const raiz = await fetch(`${urlFora}/`);
+    expect(await raiz.text()).toContain('<title>app</title>');
+    expect((await fetch(`${urlFora}/api/eco`)).status).toBe(201);
+  });
+
+  it('WebSocket do Realtime atravessa e os bytes vão e voltam', async () => {
+    const { connect } = await import('node:net');
+    const porta = (fora.address() as AddressInfo).port;
+    const recebido = await new Promise<string>((ok, falha) => {
+      const s = connect(porta, '127.0.0.1', () => {
+        s.write('GET /realtime/v1/websocket?vsn=1.0.0 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
+      });
+      let txt = '';
+      let mandou = false;
+      s.on('data', (b: Buffer) => {
+        txt += b.toString('utf8');
+        if (!mandou && txt.includes('\r\n\r\n')) { mandou = true; s.write('oi'); }
+        if (txt.includes('eco:oi')) { s.destroy(); ok(txt); }
+      });
+      s.on('error', falha);
+      setTimeout(() => { s.destroy(); falha(new Error('sem resposta: ' + txt)); }, 3000);
+    });
+    expect(recebido).toContain('101 Switching Protocols');
+    expect(recebido).toContain('X-Host: supabase-acordos.bookplay.local');
+    expect(recebido).toContain('eco:oi');
+  });
+
+  it('upgrade fora das rotas do Supabase é recusado', async () => {
+    const { connect } = await import('node:net');
+    const porta = (fora.address() as AddressInfo).port;
+    const fechou = await new Promise<boolean>(ok => {
+      const s = connect(porta, '127.0.0.1', () => s.write('GET /outra HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'));
+      s.on('close', () => ok(true));
+      s.on('error', () => ok(true));
+      setTimeout(() => { s.destroy(); ok(false); }, 3000);
+    });
+    expect(fechou).toBe(true);
   });
 });

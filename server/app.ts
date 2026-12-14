@@ -12,8 +12,13 @@
  *   - arquivo que existe no `dist/` é servido; o resto vai para o `index.html`
  *     (o app usa HashRouter), menos `/api/…` e `/assets/…`, que dão 404;
  *   - corpo JSON chega como objeto em `req.body` (até 1 MB).
+ *
+ * E uma coisa que a Vercel não fazia: repassar as rotas do Supabase do servidor
+ * da empresa, que não tem endereço público (ver `ROTAS_SUPABASE`).
  */
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import type { Duplex } from 'node:stream';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -194,12 +199,127 @@ async function atenderEstatico(req: IncomingMessage, res: ServerResponse, dist: 
   return enviarArquivo(req, res, path.join(dist, 'index.html'), 'no-cache');
 }
 
-export function criarServidor(opcoes: { dist: string; rotas: Readonly<Record<string, FuncaoDaApi>> }): Server {
+/**
+ * O Supabase pelo mesmo endereço do site (14/12/2026).
+ *
+ * O Supabase do servidor da empresa não tem endereço público: está só na rede
+ * interna (Kong atrás do Traefik do Coolify). Em vez de esperar um domínio para
+ * ele, o link único repassa as rotas do Supabase para dentro — o navegador fala
+ * só com `gestaodeacordos.bookplay.com.br`, e o build usa
+ * `VITE_SUPABASE_URL` = o próprio link.
+ *
+ * Só passam as rotas que o app usa. `/pg/` (SQL com a service_role) e o painel
+ * do Studio NÃO passam: continuam só na rede interna.
+ */
+export const ROTAS_SUPABASE: readonly string[] = [
+  '/auth/v1/', '/rest/v1/', '/storage/v1/', '/realtime/v1/', '/functions/v1/', '/graphql/v1',
+];
+
+export interface OpcoesSupabase {
+  /** Para onde repassar, ex.: `http://192.168.4.104` (Traefik) ou `http://supabase-kong:8000`. */
+  alvo: string;
+  /** Cabeçalho Host que o Traefik espera (ex.: `supabase-acordos.bookplay.local`). Omitido: o host do alvo. */
+  host?: string;
+}
+
+export function ehRotaSupabase(caminho: string): boolean {
+  return ROTAS_SUPABASE.some(r => caminho === r.replace(/\/$/, '') || caminho.startsWith(r));
+}
+
+/** Cabeçalhos que não atravessam um proxy (RFC 9110 §7.6.1). */
+const SALTO_A_SALTO = new Set([
+  'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer',
+  'transfer-encoding', 'upgrade', 'host',
+]);
+
+function cabecalhosParaDentro(req: IncomingMessage, alvo: URL, host: string | undefined, manterUpgrade: boolean): Record<string, string | string[]> {
+  const saida: Record<string, string | string[]> = {};
+  for (const [nome, valor] of Object.entries(req.headers)) {
+    if (valor === undefined) continue;
+    if (SALTO_A_SALTO.has(nome) && !(manterUpgrade && (nome === 'upgrade' || nome === 'connection'))) continue;
+    saida[nome] = valor;
+  }
+  saida.host = host || alvo.host;
+  const ip = req.socket.remoteAddress ?? '';
+  const anterior = req.headers['x-forwarded-for'];
+  saida['x-forwarded-for'] = anterior ? `${String(anterior)}, ${ip}` : ip;
+  saida['x-forwarded-host'] = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '');
+  saida['x-forwarded-proto'] = String(req.headers['x-forwarded-proto'] ?? 'http');
+  return saida;
+}
+
+function repassarHttp(req: IncomingMessage, res: ServerResponse, sb: OpcoesSupabase): void {
+  const alvo = new URL(sb.alvo);
+  const pedido = (alvo.protocol === 'https:' ? httpsRequest : httpRequest)({
+    protocol: alvo.protocol,
+    hostname: alvo.hostname,
+    port: alvo.port || undefined,
+    method: req.method,
+    path: req.url,
+    headers: cabecalhosParaDentro(req, alvo, sb.host, false),
+  }, resposta => {
+    const cab: Record<string, string | string[]> = {};
+    for (const [nome, valor] of Object.entries(resposta.headers)) {
+      if (valor !== undefined && !SALTO_A_SALTO.has(nome)) cab[nome] = valor;
+    }
+    res.writeHead(resposta.statusCode ?? 502, cab);
+    resposta.pipe(res);
+  });
+  pedido.on('error', e => {
+    console.error('[servidor] supabase fora do ar:', e.message);
+    if (!res.headersSent) responderJson(res, 502, { error: 'Banco indisponível.' });
+    else res.destroy();
+  });
+  req.pipe(pedido);
+}
+
+/** WebSocket do Realtime: o pedido de upgrade vai para dentro e os dois sockets ficam ligados. */
+function repassarUpgrade(req: IncomingMessage, socket: Duplex, cabeca: Buffer, sb: OpcoesSupabase): void {
+  const alvo = new URL(sb.alvo);
+  const pedido = (alvo.protocol === 'https:' ? httpsRequest : httpRequest)({
+    protocol: alvo.protocol,
+    hostname: alvo.hostname,
+    port: alvo.port || undefined,
+    method: req.method,
+    path: req.url,
+    headers: cabecalhosParaDentro(req, alvo, sb.host, true),
+  });
+  pedido.on('upgrade', (resposta, dentro, cabecaDentro) => {
+    const linhas = [`HTTP/1.1 ${resposta.statusCode ?? 101} ${resposta.statusMessage ?? 'Switching Protocols'}`];
+    for (let i = 0; i < resposta.rawHeaders.length; i += 2) linhas.push(`${resposta.rawHeaders[i]}: ${resposta.rawHeaders[i + 1]}`);
+    socket.write(linhas.join('\r\n') + '\r\n\r\n');
+    if (cabecaDentro.length) socket.write(cabecaDentro);
+    if (cabeca.length) dentro.write(cabeca);
+    dentro.pipe(socket);
+    socket.pipe(dentro);
+    const fechar = () => { dentro.destroy(); socket.destroy(); };
+    dentro.on('error', fechar);
+    socket.on('error', fechar);
+    dentro.on('close', fechar);
+    socket.on('close', fechar);
+  });
+  pedido.on('response', resposta => {
+    // O alvo recusou o upgrade: devolve a resposta como veio e fecha.
+    socket.write(`HTTP/1.1 ${resposta.statusCode ?? 502} ${resposta.statusMessage ?? ''}\r\nConnection: close\r\n\r\n`);
+    resposta.resume();
+    socket.destroy();
+  });
+  pedido.on('error', () => socket.destroy());
+  pedido.end();
+}
+
+export function criarServidor(opcoes: {
+  dist: string;
+  rotas: Readonly<Record<string, FuncaoDaApi>>;
+  supabase?: OpcoesSupabase | null;
+}): Server {
   const dist = path.resolve(opcoes.dist);
-  return createServer((req, res) => {
+  const sb = opcoes.supabase ?? null;
+  const servidor = createServer((req, res) => {
     void (async () => {
-      aplicarSeguranca(res);
       const url = new URL(req.url ?? '/', 'http://localhost');
+      if (sb && ehRotaSupabase(url.pathname)) return repassarHttp(req, res, sb);
+      aplicarSeguranca(res);
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
         const nome = url.pathname.slice('/api/'.length).replace(/\/+$/, '');
         const funcao = Object.prototype.hasOwnProperty.call(opcoes.rotas, nome) ? opcoes.rotas[nome] : undefined;
@@ -212,4 +332,10 @@ export function criarServidor(opcoes: { dist: string; rotas: Readonly<Record<str
       responderJson(res, 500, { error: 'Erro interno.' });
     });
   });
+  servidor.on('upgrade', (req: IncomingMessage, socket: Duplex, cabeca: Buffer) => {
+    const caminho = new URL(req.url ?? '/', 'http://localhost').pathname;
+    if (sb && ehRotaSupabase(caminho)) return repassarUpgrade(req, socket, cabeca, sb);
+    socket.destroy();
+  });
+  return servidor;
 }
