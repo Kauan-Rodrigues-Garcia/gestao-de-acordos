@@ -5,7 +5,7 @@
 // Por que separada?
 //   • vite.config.ts tem um proxy custom de `react-router-dom` que interfere
 //     em testes de componente que renderizam rotas.
-//   • vite.config.ts inclui plugins (lovable-tagger, cdn-prefix-images,
+//   • vite.config.ts inclui plugins (cdn-prefix-images,
 //     tailwindcss) desnecessários e possivelmente pesados para testes.
 //   • Configuração dedicada facilita CI futura.
 //

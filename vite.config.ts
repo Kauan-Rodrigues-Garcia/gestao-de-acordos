@@ -2,7 +2,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import tailwindcss from '@tailwindcss/vite';
-import { componentTagger } from 'lovable-tagger';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import path from 'path';
@@ -50,7 +49,6 @@ export default defineConfig(({ mode }) => {
     plugins: [
       tailwindcss(),
       react(),
-      mode === 'development' && componentTagger(),
       cdnPrefixImages(),
       // DEV: serve as funções /api dentro do `vite dev` (só em `serve`, não no build).
       devApi(),

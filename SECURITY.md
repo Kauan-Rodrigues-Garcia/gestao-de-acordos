@@ -23,9 +23,8 @@ periodicamente via `npm audit --omit=dev` no bloco de manutenção.
 |---|---|---|---|---|
 | `esbuild` (via `vite`) | moderate | **devDep** | Aceito | Upgrade para `vite@8` quando o ecossistema estabilizar (semver major — requer validação do build pipeline) |
 | `vite` | moderate | **devDep** | Aceito | Idem acima |
-| `lovable-tagger` | moderate | **devDep** | Aceito | Plugin exclusivamente de desenvolvimento (lovable.dev) — não chega ao bundle de produção |
 
-Todas as 3 vulnerabilidades listadas estão em **devDependencies** e NÃO são distribuídas no bundle final servido aos usuários.
+Todas as vulnerabilidades listadas estão em **devDependencies** e NÃO são distribuídas no bundle final servido aos usuários.
 
 ### Histórico de remediações
 
