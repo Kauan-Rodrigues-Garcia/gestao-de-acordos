@@ -67,6 +67,11 @@ const BRANDING_POR_PRODUTO: Partial<Record<Produto, Partial<TenantBranding>>> = 
     loginTitle: 'Gestão Comercial',
     loginSubtitle: 'Operação Comercial',
   },
+  // A empresa Cantina (14/12/2026): quem atende o balcão não faz acordo.
+  cantina: {
+    appName: 'Cantina',
+    tagline: 'Pedidos da cantina',
+  },
 };
 
 function normalizeSlug(value: string | undefined | null): string {

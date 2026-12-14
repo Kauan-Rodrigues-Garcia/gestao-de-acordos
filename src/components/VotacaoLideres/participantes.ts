@@ -52,6 +52,7 @@ export const NOME_DO_PRODUTO: Record<Produto, string> = {
   cobranca: 'BookPlay e PaguePlay',
   comercial: 'Vendas',
   rh: 'RH',
+  cantina: 'Cantina',
 };
 
 export interface LinhaPerfil {

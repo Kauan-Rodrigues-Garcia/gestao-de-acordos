@@ -221,6 +221,8 @@ export const GRUPOS_PERMISSAO = [
   'Calendário',
   // Banco de Horas, 18/11/2026. O relatório do DP, por pessoa e por setor.
   'Banco de Horas',
+  // Cantina, 22/10/2026. Pedir (toda operação) e atender (empresa Cantina).
+  'Cantina',
 ] as const;
 export type GrupoPermissao = typeof GRUPOS_PERMISSAO[number];
 
@@ -310,6 +312,8 @@ const COBRANCA_E_COMERCIAL: readonly Produto[] = ['cobranca', 'comercial'];
  * chave — e salvar o cargo a apagaria (ver o comentário acima).
  */
 const COBRANCA_E_RH: readonly Produto[] = ['cobranca', 'rh'];
+/** Só a empresa Cantina, que atende os pedidos de lanche (22/10/2026). */
+const SO_CANTINA: readonly Produto[] = ['cantina'];
 
 /** Atalhos para os padrões que se repetem. */
 const LIDERANCA: Partial<Record<CargoConfiguravel, boolean>> = {
@@ -2759,6 +2763,21 @@ export const PERMISSOES: PermissaoMeta[] = [
       chaves: ['ver_calendario'],
       motivo: 'O alcance vale dentro da aba.',
     },
+  },
+
+  // ── Cantina (22/10/2026) ────────────────────────────────────────────────
+  // Pedir lanche é de quem trabalha em qualquer operação, inclusive RH e o
+  // Núcleo. A fila é só da empresa Cantina: a chave nasce desligada para todo
+  // cargo e a migration 20261022153000 a liga no cargo `cantina`, lá.
+  {
+    key: 'ver_cantina', label: 'Aba Cantina',
+    descricao: 'Fazer pedidos na cantina e acompanhar os próprios pedidos',
+    grupo: 'Cantina', produtos: TODA_OPERACAO, padrao: { ...CHAT_TODOS },
+  },
+  {
+    key: 'cantina_painel', label: 'Painel da Cantina',
+    descricao: 'Atender a fila de pedidos da cantina: preparar, entregar, conversar e exportar o mês',
+    grupo: 'Cantina', produtos: SO_CANTINA, padrao: {},
   },
 ];
 

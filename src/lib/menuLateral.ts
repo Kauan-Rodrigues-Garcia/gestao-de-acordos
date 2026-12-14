@@ -34,9 +34,11 @@ import {
   BarChart3, Upload, BarChart2, Megaphone, MessageSquarePlus,
   Ticket, ClipboardList, ClipboardCheck, Smartphone, MessageCircle, Gauge,
   ShoppingBag, Handshake, Send, Zap, Network, Tv, KeyRound, ShieldCheck, Headset, Clock,
+  UtensilsCrossed, ChefHat, SlidersHorizontal,
 } from 'lucide-react';
 import { CARGOS_MODO_TV, ROUTE_PATHS } from '@/lib/index';
 import { passaTravaBancoHoras } from '@/lib/bancoHoras/liberacao';
+import { passaTravaCantina } from '@/lib/cantinaLiberacao';
 import { produtoPermite, type Produto } from '@/lib/produto';
 
 export interface NavItem {
@@ -125,6 +127,12 @@ const COBRANCA_E_RH: readonly Produto[] = ['cobranca', 'rh'];
 
 /** Só o sistema do RH (a empresa Recursos Humanos). Nasceu com os Usuários do RH, 13/11/2026. */
 const SO_RH: readonly Produto[] = ['rh'];
+
+/**
+ * Só a Cantina (22/10/2026): a empresa de quem atende os pedidos de lanche.
+ * Ela vê o painel e mais nada — nem Dashboard, nem Usuários, nem o chat.
+ */
+const SO_CANTINA: readonly Produto[] = ['cantina'];
 
 export const NAV_ITEMS: NavItem[] = [
   // A única aba que existe em todo produto por necessidade: é a rota `/`, a
@@ -287,6 +295,13 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Campanha Fácil',   icon: Megaphone,       to: ROUTE_PATHS.CAMPANHA_FACIL,      produtos: SO_COBRANCA, hiddenForPaguePay: true, permissaoKey: 'ver_campanha_facil' },
   { label: 'Campanha', icon: Send, to: ROUTE_PATHS.CAMPANHAS_WHATSAPP, produtos: SO_COBRANCA, hiddenForPaguePay: true, permissaoKey: 'ver_campanhas_whatsapp' },
   { label: 'Importar Excel',   icon: Upload,          to: '/acordos/importar',             produtos: SO_COBRANCA, permissaoKey: 'importar_excel' },
+  // Cantina (22/10/2026). Pedir lanche é da cobrança e do Comercial (o sistema
+  // do RH fica só com as duas abas dele, decisão de 13/11/2026); a fila e a
+  // configuração são só da empresa Cantina. Pedir passa pela trava de
+  // liberação (`lib/cantinaLiberacao.ts`). Ver 20261022153000 e 20261214190000.
+  { label: 'Cantina',          icon: UtensilsCrossed, to: ROUTE_PATHS.CANTINA,             produtos: COBRANCA_E_COMERCIAL, permissaoKey: 'ver_cantina' },
+  { label: 'Painel da Cantina', icon: ChefHat,        to: ROUTE_PATHS.CANTINA_PAINEL,      produtos: SO_CANTINA, permissaoKey: 'cantina_painel' },
+  { label: 'Configurar Cantina', icon: SlidersHorizontal, to: ROUTE_PATHS.CANTINA_CONFIGURAR, produtos: SO_CANTINA, permissaoKey: 'cantina_painel' },
 ];
 
 /**
@@ -404,6 +419,12 @@ export function abasDoMenu(ctx: ContextoMenu): NavItem[] {
     // chave ligada em outro cargo. Ver `lib/bancoHoras/liberacao.ts`.
     if (item.to === ROUTE_PATHS.BANCO_HORAS) {
       return passaTravaBancoHoras(ctx.cargo);
+    }
+
+    // Cantina (pedir): até o Cleber liberar, só o super_admin. Ver
+    // `lib/cantinaLiberacao.ts`.
+    if (item.to === ROUTE_PATHS.CANTINA) {
+      return passaTravaCantina(ctx.cargo);
     }
 
     // Quadro de Pessoal: chave própria e explícita (só RH e super_admin de

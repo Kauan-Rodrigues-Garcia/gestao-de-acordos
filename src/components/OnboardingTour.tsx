@@ -284,6 +284,9 @@ export function OnboardingTour({ precisaAceitar, termoLoading, onFinished }: Onb
     if (empresaLoading || permLoading) return;
     // Quem entra como outra pessoa não gasta o tutorial dela.
     if (getImpersonacaoAtiva()) return;
+    // A Cantina (14/12/2026) não tem tutorial: o tour é de acordos e de vendas,
+    // abas que ela não tem. A tela dela se explica sozinha (Configurar Cantina).
+    if (produto === 'cantina') { onFinished?.(); return; }
     const chave = chaveDoTour(user.id);
     // Tutorial já visto: avisa que não vai abrir, para quem espera por ele
     // (o crachá pendente) seguir sem precisar recarregar a página.
@@ -299,7 +302,7 @@ export function OnboardingTour({ precisaAceitar, termoLoading, onFinished }: Onb
       void registrarTourVisto(perfilId);
     }, 1000);
     return () => clearTimeout(t);
-  }, [user?.id, perfilId, tourVistoEm, precisaAceitar, termoLoading, empresaLoading, permLoading, chaveDoTour, onFinished]);
+  }, [user?.id, perfilId, tourVistoEm, precisaAceitar, termoLoading, empresaLoading, permLoading, chaveDoTour, onFinished, produto]);
 
   // ── Finalizar tour ─────────────────────────────────────────────────────────
   const finish = useCallback(() => {

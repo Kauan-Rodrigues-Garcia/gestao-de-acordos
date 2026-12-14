@@ -67,6 +67,15 @@ export const ROUTE_PATHS = {
   /** Usuários do sistema do RH: todas as operações, online por cidade (13/11/2026). */
   RH_USUARIOS: '/rh/usuarios',
   /**
+   * A cantina (22/10/2026). `/cantina` é onde o colaborador pede, em qualquer
+   * operação; `/cantina/painel` é a fila de quem atende — a tela inicial da
+   * empresa Cantina. Ver a migration 20261022153000.
+   */
+  CANTINA: '/cantina',
+  CANTINA_PAINEL: '/cantina/painel',
+  /** A cantina se configura sozinha: funcionamento, aviso e cardápio (14/12/2026). */
+  CANTINA_CONFIGURAR: '/cantina/configurar',
+  /**
    * O fechamento mensal por operador — a planilha de fechamento da gerência.
    * Não confundir com o relatório de fechamento (`BotaoFechamento`), que é um
    * arquivo baixado e não tem rota.
