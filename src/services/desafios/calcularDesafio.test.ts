@@ -1595,6 +1595,27 @@ describe('desafio entre empresas', () => {
     expect(r.individual.find(i => i.pessoa.id === 'lidA')?.meta).toBe(25_000); // régua de empA
     expect(r.individual.find(i => i.pessoa.id === 'lidB')?.meta).toBe(50_000); // reserva do topo
   });
+
+  it('empresa VAZIA no mapa também cai no par do topo (não some com a meta)', () => {
+    /*
+     * `(empresa && mapa[empresa]) ?? padrão` devolvia '' quando a empresa era
+     * texto vazio — o `??` só troca null/undefined — e a projeção saía sem
+     * dias úteis. Achado ao ligar o `strict` (14/12/2026).
+     */
+    const r = calcularDesafio({
+      desafio: campanhaEntreEmpresas(),
+      dados: { participantes, linhas },
+      contextoEquipe: {
+        metaPorEquipe: { eqA: 100_000, eqB: 100_000 },
+        empresaPorEquipe: { eqA: 'empA', eqB: '' },
+        uteisPorEmpresa: { empA: { totalUteis: 20, decorridos: 5 } },
+        totalUteis: 20, decorridos: 10, mes: 9, ano: 2026,
+      },
+    });
+
+    expect(r.individual.find(i => i.pessoa.id === 'lidA')?.meta).toBe(25_000);
+    expect(r.individual.find(i => i.pessoa.id === 'lidB')?.meta).toBe(50_000);
+  });
 });
 
 /**

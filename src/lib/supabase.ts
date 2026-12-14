@@ -5,6 +5,31 @@ import { criarFetchAuth } from './fetchAuth';
 
 export type { Database };
 
+/**
+ * O `Database` gerado, com uma correção: parâmetro OPCIONAL de função do banco
+ * também aceita `null`.
+ *
+ * O gerador do Supabase escreve `p_x?: string` para todo parâmetro com
+ * DEFAULT, sem `null`. Só que mandar `null` e não mandar são coisas
+ * diferentes no PostgREST — sem o parâmetro vale o DEFAULT da função; com
+ * `null`, vale `null` — e o app manda `null` de propósito em muitos lugares
+ * (`p_empresa_id: empresaId ?? null`). Trocar por `undefined` só para agradar o
+ * tipo mudaria o que chega ao banco.
+ *
+ * Com o `strict` desligado o `null` passava em qualquer tipo e isso não
+ * aparecia. O tipo aqui diz a verdade sem mexer no arquivo gerado, que é
+ * sobrescrito a cada `supabase gen types`.
+ */
+type ArgsComNulo<A> = { [P in keyof A]: undefined extends A[P] ? A[P] | null : A[P] };
+type FuncoesComNulo<F> = {
+  [K in keyof F]: F[K] extends { Args: infer A } ? Omit<F[K], 'Args'> & { Args: ArgsComNulo<A> } : F[K];
+};
+type DatabaseDoApp = Omit<Database, 'public'> & {
+  public: Omit<Database['public'], 'Functions'> & {
+    Functions: FuncoesComNulo<Database['public']['Functions']>;
+  };
+};
+
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 
@@ -13,11 +38,11 @@ function cabecalhosDoDispositivo(): Record<string, string> {
   return dispositivoId ? { 'x-device-id': dispositivoId } : {};
 }
 
-let _instance: SupabaseClient<Database> | null = null;
+let _instance: SupabaseClient<DatabaseDoApp> | null = null;
 
-function getSupabase(): SupabaseClient<Database> {
+function getSupabase(): SupabaseClient<DatabaseDoApp> {
   if (_instance) return _instance;
-  _instance = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  _instance = createClient<DatabaseDoApp>(supabaseUrl, supabaseAnonKey, {
     // `fetch` próprio: relógio adiantado e 429 na renovação do token não
     // desconectam mais ninguém. Ver `lib/fetchAuth.ts`.
     global: { headers: cabecalhosDoDispositivo(), fetch: criarFetchAuth() },
@@ -55,8 +80,8 @@ export const supabase = getSupabase();
  * signUp administrativo. Criar um novo usuário com este client NÃO substitui
  * nem derruba a sessão do admin logado no client principal.
  */
-export function createIsolatedAuthClient(): SupabaseClient<Database> {
-  return createClient<Database>(supabaseUrl, supabaseAnonKey, {
+export function createIsolatedAuthClient(): SupabaseClient<DatabaseDoApp> {
+  return createClient<DatabaseDoApp>(supabaseUrl, supabaseAnonKey, {
     global: { headers: cabecalhosDoDispositivo() },
     auth: {
       persistSession: false,

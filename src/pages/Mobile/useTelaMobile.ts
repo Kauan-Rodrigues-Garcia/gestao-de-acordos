@@ -285,7 +285,8 @@ export function useTelaMobile(): TelaMobile {
       quartis: painel.quartis,
     }),
   } : null;
-  const alvo = proj && painel.metaDupla.recebidoTotal < painel.metaDupla.metaTotal
+  const alvo = proj && painel.metaDupla.metaTotal != null
+    && painel.metaDupla.recebidoTotal < painel.metaDupla.metaTotal
     ? alvoDoDia({
         recebido: painel.metaDupla.recebidoTotal, esperado: proj.esperado, metaDiaria: proj.metaDiaria,
         hojeISO: hoje, feriados: painel.feriados,

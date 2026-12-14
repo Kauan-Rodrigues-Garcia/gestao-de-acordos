@@ -112,6 +112,12 @@ function filtroDoEscopo(escopo: EscopoAnalitico): FiltroEscopo {
       return escopo.porRelatorio
         ? { coluna: 'setor_id', igual: escopo.setorId }
         : montarFiltroDeOperadores(escopo.operadores);
+    case 'uniao':
+      // O recorte de vários setores (Painel Líder) não cabe em UM filtro de
+      // coluna: um setor soma pelo carimbo, outro pelos operadores. Hoje ele não
+      // chega aqui; se chegar, falha alto — devolver nada viraria `!filtro` e
+      // somaria a EMPRESA inteira sem ninguém perceber.
+      throw new Error('Direto/Extra não soma recorte de vários setores (escopo uniao).');
   }
 }
 

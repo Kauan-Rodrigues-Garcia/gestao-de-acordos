@@ -210,12 +210,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               return rejectDesligado();
             }
             // Impersonação atravessa tenant — super_admin pode entrar como usuário de outra empresa.
-            if (!isSuperAdmin && !getImpersonacaoAtiva() && tenantSlug && (data2 as Perfil).empresa_id) {
+            const empresaDoPerfil = (data2 as Perfil).empresa_id;
+            if (!isSuperAdmin && !getImpersonacaoAtiva() && tenantSlug && empresaDoPerfil) {
               // Buscar slug da empresa do usuário
               const { data: empData } = await supabase
                 .from('empresas')
                 .select('id, nome, slug, ativo, config, criado_em, atualizado_em')
-                .eq('id', (data2 as Perfil).empresa_id)
+                .eq('id', empresaDoPerfil)
                 .maybeSingle();
               if (empData && !siteAceitaEmpresa(tenantSlug, empData as Empresa)) {
                 return rejectTenantMismatch(empData as Empresa);

@@ -41,7 +41,7 @@ export interface BarraFiltrosProps {
   criterios: CriteriosFila;
   mudar: <K extends keyof CriteriosFila>(campo: K, valor: CriteriosFila[K]) => void;
   limpar: () => void;
-  buscaRef: RefObject<HTMLInputElement | null>;
+  buscaRef: RefObject<HTMLInputElement>;
   /** Quem já pegou algum ticket — o filtro de responsável sai da própria lista. */
   responsaveis: { id: string; nome: string }[];
   /** Só para quem enxerga as duas empresas. Vazia = sem filtro de empresa. */

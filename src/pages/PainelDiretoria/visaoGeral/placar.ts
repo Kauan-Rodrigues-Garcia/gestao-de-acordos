@@ -238,10 +238,10 @@ export function setoresDoPlacar(params: {
   visao: VisaoMontada; setores: readonly InfoDoSetor[]; metas: Record<string, number>;
   cofen: CofenDoMes | null; modo: ModoCofen; cal: Calendario;
   /** O calendário de um setor que tem dias úteis próprios. Ausente = `cal`. */
-  calDoSetor?: (setorId: string) => Calendario;
+  calDoSetor?: (setorId: string | null) => Calendario;
 }): SetorDoPlacar[] {
   const { visao, setores, metas, cofen, modo } = params;
-  const cal = (setorId: string) => params.calDoSetor?.(setorId) ?? params.cal;
+  const cal = (setorId: string | null) => params.calDoSetor?.(setorId) ?? params.cal;
   const out: SetorDoPlacar[] = [];
   for (const c of visao.cidades) {
     const presentes = new Set(c.setores.map(s => s.setorId));

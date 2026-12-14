@@ -852,7 +852,7 @@ export function usePixAutomatico() {
       setPedidosNr(atual => reconciliarLista(atual, pedidos, { chave: x => x.id }));
       setMeusSetores(meus);
       setPagamentosPremiacao(atual => reconciliarLista(
-        atual, pagamentos, { chave: x => x.id },
+        atual, pagamentos, { chave: x => String(x.id) },
       ));
       const mapa: Record<string, PixAutoConfig> = {};
       cfgs.forEach(c => { mapa[c.setor_id] = { ...c, permite_registro_operador: c.permite_registro_operador ?? true }; });

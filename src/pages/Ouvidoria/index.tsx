@@ -336,7 +336,7 @@ export function Painel({ setor, meuId, abrirId = null, aoAbrirConsumido }: {
                   {v.rotulo}
                   {contagem[v.id] !== null && <span className={cn(
                     'rounded-full px-1.5 text-[10px] tabular-nums',
-                    v.id === 'tickets' && contagem.tickets > 0 ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300 font-semibold'
+                    v.id === 'tickets' && (contagem.tickets ?? 0) > 0 ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300 font-semibold'
                       : filtros.visao === v.id ? 'bg-primary/10 text-primary' : 'bg-muted',
                   )}>
                     {contagem[v.id]}

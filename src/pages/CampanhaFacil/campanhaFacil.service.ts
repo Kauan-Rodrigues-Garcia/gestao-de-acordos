@@ -172,6 +172,7 @@ export async function salvarDesconto(params: {
   let { data, error } = await inserir(valores);
   if (faltaColunaNova(error)) ({ data, error } = await inserir(semColunaNova()));
   if (error) throw error;
+  if (!data) throw new Error('O banco não devolveu o desconto criado.');
   return { id: data.id as string, atualizado: false };
 }
 

@@ -1801,12 +1801,13 @@ async function removerLinhasSemOperadorNoBanco(
 ): Promise<{ removidos: number; error: string | null }> {
   let q = supabase
     .from('analitico_recebimentos')
-    .delete()
+    // Sem `count: 'exact'` o banco não conta o que apagou e `removidos` saía 0.
+    .delete({ count: 'exact' })
     .eq('empresa_id', empresaId)
     .is('operador_id', null)
     .filter('procedencia', 'neq', PROCEDENCIA_CONTRIBUICAO);
   if (loteId) q = q.eq('lote_id', loteId);
-  const { count, error } = await (q as ReturnType<typeof q.select>);
+  const { count, error } = await q;
   return { removidos: count ?? 0, error: error?.message ?? null };
 }
 

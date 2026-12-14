@@ -83,7 +83,7 @@ export async function coletarPix(p: ParametrosPix): Promise<BlocoPixFechamento |
         setorId: p.nivel === 'setor' ? p.setorId : null,
       }),
       // Mês fechado: o percentual e a dobra DAQUELE mês (retrato, 31/10/2026).
-      buscarConfigDoMes(p.empresaId, p.mes).then(cfg => (cfg
+      buscarConfigDoMes(p.empresaId, p.mes).then<{ data: PixAutoConfig[] | null; error: { message: string } | null }>(cfg => (cfg
         ? { data: cfg.pixConfig as unknown as PixAutoConfig[], error: null as { message: string } | null }
         : supabase.from('pix_automatico_config').select('*').eq('empresa_id', p.empresaId)
             .then(r => ({ data: r.data as unknown as PixAutoConfig[] | null, error: r.error })))),

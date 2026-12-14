@@ -26,7 +26,7 @@ export interface MesAnteriorData {
   totalAcordos: number;
 }
 
-export const TIPO_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+export const TIPO_ICONS: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
   boleto:            Landmark,
   pix:               QrCode,
   pix_automatico:    QrCode,
