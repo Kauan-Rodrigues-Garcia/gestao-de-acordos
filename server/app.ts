@@ -313,6 +313,9 @@ function repassarUpgrade(req: IncomingMessage, socket: Duplex, cabeca: Buffer, s
   pedido.end();
 }
 
+/** Teto da linha do pedido + cabeçalhos, em bytes. Ver `criarServidor`. */
+export const TAMANHO_MAXIMO_CABECALHOS = 64 * 1024;
+
 export function criarServidor(opcoes: {
   dist: string;
   rotas: Readonly<Record<string, FuncaoDaApi>>;
@@ -320,7 +323,13 @@ export function criarServidor(opcoes: {
 }): Server {
   const dist = path.resolve(opcoes.dist);
   const sb = opcoes.supabase ?? null;
-  const servidor = createServer((req, res) => {
+  /*
+   * Cabeçalhos até 64 KiB (o padrão do Node é 16 KiB, e conta a URL). O app
+   * manda `id=in.(…)` com centenas de ids na URL do PostgREST; na nuvem isso
+   * passava, aqui dava 431 (14/12/2026). O limite de verdade fica no
+   * Cloudflare e no Kong (KONG_NGINX_HTTP_LARGE_CLIENT_HEADER_BUFFERS).
+   */
+  const servidor = createServer({ maxHeaderSize: TAMANHO_MAXIMO_CABECALHOS }, (req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://localhost');
       if (sb && ehRotaSupabase(url.pathname)) return repassarHttp(req, res, sb);

@@ -148,6 +148,7 @@ import { celulasDoMapa } from './fonteDoMapa';
 import { useFechamentoMes } from '@/hooks/useFechamentoMes';
 import { useDivisaoTravada } from '@/hooks/useDivisaoTravada';
 import { estaNaDivisao } from '@/services/setores/divisaoTravada';
+import { buscarFotosDosPerfis } from '@/services/fotosDosPerfis';
 
 /*
  * Sob demanda, como em `AnaliticoOperador` — e é o MESMO `import()`.
@@ -594,25 +595,14 @@ export function AnaliticoLider({
 
   /*
    * Fotos dos operadores visíveis. A RPC do resumo não devolve `foto_url` e a
-   * regra do projeto proíbe mexer no banco, então vem numa consulta só, com
-   * `.in()` — não uma por linha.
+   * regra do projeto proíbe mexer no banco, então vem com `.in()` em lotes de
+   * 100 — numa URL só, o Kong do Coolify recusava com 414 (14/12/2026).
    */
   useEffect(() => {
     const ids = resumos.map(r => r.operador_id).filter(Boolean);
     if (ids.length === 0) { setFotos({}); return; }
     let vivo = true;
-    void supabase
-      .from('perfis')
-      .select('id, foto_url')
-      .in('id', ids)
-      .then(({ data }) => {
-        if (!vivo) return;
-        const m: Record<string, string | null> = {};
-        for (const p of ((data ?? []) as { id: string; foto_url: string | null }[])) {
-          m[p.id] = p.foto_url;
-        }
-        setFotos(m);
-      });
+    void buscarFotosDosPerfis(ids).then(m => { if (vivo) setFotos(m); });
     return () => { vivo = false; };
   }, [resumos]);
 
@@ -1494,18 +1484,9 @@ export function AnaliticoLider({
   useEffect(() => {
     if (!idsSemFoto || visaoOperadores !== 'mapa') return;
     let vivo = true;
-    void supabase
-      .from('perfis')
-      .select('id, foto_url')
-      .in('id', idsSemFoto.split(','))
-      .then(({ data }) => {
-        if (!vivo) return;
-        setFotosDoMapa(atual => {
-          const m = { ...atual };
-          for (const p of ((data ?? []) as { id: string; foto_url: string | null }[])) m[p.id] = p.foto_url;
-          return m;
-        });
-      });
+    void buscarFotosDosPerfis(idsSemFoto.split(',')).then(novas => {
+      if (vivo) setFotosDoMapa(atual => ({ ...atual, ...novas }));
+    });
     return () => { vivo = false; };
   }, [idsSemFoto, visaoOperadores]);
   const fotosNoMapa = useMemo(() => ({ ...fotosDoMapa, ...fotos }), [fotosDoMapa, fotos]);
@@ -1524,18 +1505,9 @@ export function AnaliticoLider({
   useEffect(() => {
     if (!idsDestaqueSemFoto || abaVisivel !== 'destaques') return;
     let vivo = true;
-    void supabase
-      .from('perfis')
-      .select('id, foto_url')
-      .in('id', idsDestaqueSemFoto.split(','))
-      .then(({ data }) => {
-        if (!vivo) return;
-        setFotosDosDestaques(atual => {
-          const m = { ...atual };
-          for (const p of ((data ?? []) as { id: string; foto_url: string | null }[])) m[p.id] = p.foto_url;
-          return m;
-        });
-      });
+    void buscarFotosDosPerfis(idsDestaqueSemFoto.split(',')).then(novas => {
+      if (vivo) setFotosDosDestaques(atual => ({ ...atual, ...novas }));
+    });
     return () => { vivo = false; };
   }, [idsDestaqueSemFoto, abaVisivel]);
   const fotosDestaques = useMemo(() => ({ ...fotosDosDestaques, ...fotos }), [fotosDosDestaques, fotos]);

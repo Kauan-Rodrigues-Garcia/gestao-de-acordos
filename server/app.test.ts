@@ -62,6 +62,14 @@ describe('estático', () => {
     expect(await r.text()).toContain('<title>app</title>');
   });
 
+  it('URL de 20 KB passa (o .in() com 500 ids do PostgREST dava 431)', async () => {
+    const ids = Array.from({ length: 500 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const query = `id=in.(${ids.join(',')})`;
+    expect(query.length).toBeGreaterThan(18_000);
+    const r = await fetch(`${base}/qualquer?${query}`);
+    expect(r.status).toBe(200);
+  });
+
   it('assets com hash: cache longo; asset que não existe: 404', async () => {
     const r = await fetch(`${base}/assets/app-abc123.js`);
     expect(r.status).toBe(200);
