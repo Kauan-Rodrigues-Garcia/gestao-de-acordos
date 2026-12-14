@@ -2,6 +2,41 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      Pedaço do app que não carregou (14/12/2026). Num deploy, um arquivo novo
+      pode cair no servidor velho e voltar 404; o navegador guardava esse 404
+      e a tela ficava preta até em F5 (a aba anônima abria). Aqui, antes de
+      qualquer arquivo do app: se um script ou CSS de /assets/ falhar, pede de
+      novo todos eles por cima do cache e recarrega, no máximo uma vez a cada
+      30 s. Fica no index.html porque, se o arquivo principal é o que falhou,
+      nenhum código do app chega a rodar. O resto (pedaço sob demanda) é o
+      `vite:preloadError` em src/lib/versaoNova.ts.
+    -->
+    <script>
+      (function () {
+        var CHAVE = 'versao:limpou-cache-de-pedaco';
+        function doApp(u) { return typeof u === 'string' && u.indexOf('/assets/') !== -1; }
+        window.addEventListener('error', function (e) {
+          var el = e.target;
+          if (!el || el === window || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
+          var url = el.src || el.href;
+          if (!doApp(url)) return;
+          var agora = Date.now(), antes = 0;
+          try { antes = Number(sessionStorage.getItem(CHAVE)) || 0; } catch (x) { /* sem armazenamento */ }
+          if (agora - antes < 30000) return;
+          try { sessionStorage.setItem(CHAVE, String(agora)); } catch (x) { /* segue */ }
+          var urls = [url];
+          document.querySelectorAll('script[src], link[href]').forEach(function (n) {
+            var u = n.src || n.href;
+            if (doApp(u) && urls.indexOf(u) === -1) urls.push(u);
+          });
+          if (!window.fetch || !window.Promise) { location.reload(); return; }
+          Promise.all(urls.map(function (u) {
+            return fetch(u, { cache: 'reload', credentials: 'same-origin' }).catch(function () {});
+          })).then(function () { location.reload(); });
+        }, true);
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gestão de Acordos</title>
     <meta name="description" content="Sistema profissional de Gestão de Acordos Financeiros" />

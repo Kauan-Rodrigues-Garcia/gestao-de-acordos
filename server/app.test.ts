@@ -67,7 +67,10 @@ describe('estático', () => {
     expect(r.status).toBe(200);
     expect(r.headers.get('content-type')).toContain('text/javascript');
     expect(r.headers.get('cache-control')).toContain('immutable');
-    expect((await fetch(`${base}/assets/nao-existe.js`)).status).toBe(404);
+    const falta = await fetch(`${base}/assets/nao-existe.js`);
+    expect(falta.status).toBe(404);
+    // Sem isto o Cloudflare põe 12 h e o navegador guarda o 404 (tela preta, 14/12).
+    expect(falta.headers.get('cache-control')).toBe('no-store');
   });
 
   it('arquivo da raiz com o tipo certo', async () => {

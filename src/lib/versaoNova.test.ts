@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   JANELA_PEDACO_MS, __resetVersaoParaTestes, ehTelaDeTv, perguntarVersao, podeRecarregarPara,
-  podeRecarregarPorPedaco, trocarDeVersaoSePuder, versaoNovaDetectada,
+  podeRecarregarPorPedaco, trocarDeVersaoSePuder, urlDoPedaco, versaoNovaDetectada,
 } from './versaoNova';
 
 afterEach(() => {
@@ -50,5 +50,18 @@ describe('ehTelaDeTv', () => {
     expect(ehTelaDeTv('/modo-tv')).toBe(false);
     expect(ehTelaDeTv('/tvs')).toBe(false);
     expect(ehTelaDeTv('/')).toBe(false);
+  });
+});
+
+describe('urlDoPedaco', () => {
+  it('acha o arquivo de /assets/ no erro do Vite, para pedir de novo por cima do cache', () => {
+    expect(urlDoPedaco(new Error('Failed to fetch dynamically imported module: https://gestaodeacordos.bookplay.com.br/assets/Painel-a1B2c3D4.js')))
+      .toBe('https://gestaodeacordos.bookplay.com.br/assets/Painel-a1B2c3D4.js');
+    expect(urlDoPedaco(new Error('Unable to preload CSS for /assets/index-xyz12345.css'))).toBe('/assets/index-xyz12345.css');
+  });
+
+  it('sem arquivo no erro: null (recarrega sem limpar)', () => {
+    expect(urlDoPedaco(new Error('outra coisa'))).toBeNull();
+    expect(urlDoPedaco(undefined)).toBeNull();
   });
 });

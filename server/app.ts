@@ -191,8 +191,13 @@ async function atenderEstatico(req: IncomingMessage, res: ServerResponse, dist: 
     return enviarArquivo(req, res, arquivo, imutavel ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate');
   }
   if (url.pathname.startsWith('/assets/')) {
+    // `no-store` é obrigatório: sem cabeçalho, o Cloudflare põe 12 h de cache e
+    // o navegador guarda o 404. Num deploy (o Coolify troca o contêiner com os
+    // dois no ar por uns segundos) um pedaço novo pode cair no contêiner velho;
+    // com o 404 guardado, a pessoa via tela preta até em F5 (14/12/2026).
     res.statusCode = 404;
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
     res.end('Não encontrado');
     return;
   }

@@ -130,8 +130,24 @@ export function instalarRecargaPorPedacoPerdido(): void {
     if (!podeRecarregarPorPedaco(agora)) return;
     gravarSessao(CHAVE_PEDACO, String(agora));
     evento.preventDefault();
-    window.location.reload();
+    // O 404 pode estar guardado no navegador (14/12/2026): recarregar só
+    // devolveria o mesmo 404. Pede o arquivo de novo por cima do cache antes.
+    const url = urlDoPedaco((evento as Event & { payload?: unknown }).payload);
+    const limpar: Promise<unknown> = url
+      ? fetch(url, { cache: 'reload', credentials: 'same-origin' }).catch((): void => undefined)
+      : Promise.resolve();
+    void limpar.then(() => window.location.reload());
   });
+}
+
+/**
+ * O arquivo de `/assets/` citado no erro do Vite («Failed to fetch dynamically
+ * imported module: https://…/assets/x.js», «Unable to preload CSS for /assets/x.css»).
+ */
+export function urlDoPedaco(erro: unknown): string | null {
+  const texto = erro instanceof Error ? erro.message : typeof erro === 'string' ? erro : '';
+  const achado = /(?:https?:\/\/[^\s'"]+)?\/assets\/[^\s'"]+/.exec(texto);
+  return achado ? achado[0] : null;
 }
 
 /** Só para os testes. */
