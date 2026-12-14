@@ -4,9 +4,16 @@ Instruções de projeto para agentes de IA (Claude Code e afins). Leia antes de 
 
 ## Regra do banco de dados — obrigatória, sem exceção
 
-O banco Supabase deste projeto (`vfrvvoetidtsqbbhdkmj`) é **produção**. É o mesmo
-banco que o app usa. Não existe staging, não existe cópia de segurança automática
-que você possa acionar, e não existe desfazer.
+Desde 14/12/2026 a **produção** é o Supabase próprio, rodando no Coolify da
+empresa. O app fala com ele pelo mesmo endereço do site: o servidor Node repassa
+`/auth/v1`, `/rest/v1`, `/storage/v1`, `/realtime/v1` e `/functions/v1` para o
+Kong interno (`server/app.ts`). É o mesmo banco que o app usa. Não existe
+staging, não existe cópia de segurança que você possa acionar (o backup é da TI,
+por máquina), e não existe desfazer.
+
+O projeto antigo da nuvem (`vfrvvoetidtsqbbhdkmj`) ficou congelado na virada. Não
+é mais produção, mas continua com dados de pessoas reais. **A regra abaixo vale
+para os dois bancos.**
 
 **Não execute nada contra o banco — nem escrita, nem leitura — sem que a pessoa
 no comando tenha pedido e autorizado explicitamente aquela operação.**
@@ -40,8 +47,19 @@ atingir, e espere o "pode". Não rode primeiro para depois relatar.
 ### Escrita está aberta no MCP
 
 O `.mcp.json` está com `read_only=false`. Isso significa que `execute_sql`
-executa `DROP`, `DELETE`, `UPDATE` e `ALTER` de verdade, direto em produção. A
-trava técnica foi retirada de propósito — a trava que sobrou é esta regra aqui.
+executa `DROP`, `DELETE`, `UPDATE` e `ALTER` de verdade. A trava técnica foi
+retirada de propósito — a trava que sobrou é esta regra aqui.
+
+Atenção: o MCP do Supabase aponta para o projeto **antigo** da nuvem, não para a
+produção atual. O que ele lê está congelado em 14/12/2026, e o que ele escreve
+não chega ao app. Não use o MCP para conferir ou corrigir a produção.
+
+## Deploy
+
+O deploy é só no Coolify (a Vercel foi aposentada em 14/12/2026). Push na `main`
+não deploya sozinho: o deploy é disparado no Coolify, a pedido de quem manda.
+O caminho para o deploy automático, com a imagem montada no GitHub, está em
+`docs/DEPLOY-POR-IMAGEM.md`.
 
 ## Regra de negócio: Cofen não é PaguePlay
 
@@ -98,3 +116,6 @@ Não conclua que uma migration está pendente só porque não aparece ali — co
 objeto no schema (`to_regclass`, `pg_proc`). E não rode `supabase db push` sem
 reconciliar o registro antes (`supabase migration repair --status applied`), ou
 ele vai reaplicar dezenas de arquivos.
+
+O banco do Coolify nasceu de uma cópia do antigo e herdou o mesmo histórico
+defasado. Migration nova vai para o banco do Coolify, que é o que o app usa.
