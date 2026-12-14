@@ -51,8 +51,7 @@ import { useTemaBingo } from './ModoTV/bingo/temas';
 import { useBingoNaTv } from './ModoTV/bingo/useBingoNaTv';
 import { useBingoDemo } from './ModoTV/bingo/demo';
 import type { EstadoBingo, TemaBingoId } from './ModoTV/bingo/tipos';
-
-const CHAVE_TOKEN = 'tv2:token';
+import { CHAVE_TOKEN_TV as CHAVE_TOKEN, PARAM_TOKEN_TV, tokenDaTvValido } from '@/lib/despedida/tv';
 /**
  * «O painel mudou?» — rede de segurança do aviso do banco, que é o que chega na
  * hora. Era 3 s (43 mil perguntas por dia na auditoria de RAM de 09/11/2026);
@@ -80,7 +79,18 @@ type Estado =
   | { tipo: 'painel'; painel: Painel; numeros: NumerosTv | null };
 
 export default function TvPalco() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // Virada (dez/2026): a TV que abriu no link antigo chega com o token no
+  // endereço (`lib/despedida/tv.ts`). Adota antes da primeira leitura, só se
+  // esta TV ainda não foi pareada aqui, e tira o token do endereço.
+  const entrar = params.get(PARAM_TOKEN_TV);
+  useState(() => { if (tokenDaTvValido(entrar) && !lerToken()) gravarToken(entrar); });
+  useEffect(() => {
+    if (entrar === null) return;
+    const p = new URLSearchParams(params);
+    p.delete(PARAM_TOKEN_TV);
+    setParams(p, { replace: true });
+  }, [entrar]); // eslint-disable-line react-hooks/exhaustive-deps
   if (params.get('demo') === '1' && params.get('bingo') === '1') {
     return <BingoDemo tema={(params.get('tema') as TemaBingoId | null) ?? 'chiclete'} inicio={Number(params.get('pedras')) || 0} />;
   }

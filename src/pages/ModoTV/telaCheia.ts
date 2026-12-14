@@ -14,6 +14,7 @@
  * do canto é `AvisoTelaCheia.tsx`.
  */
 import { useEffect, useState } from 'react';
+import { origemParaTv } from '@/lib/despedida/tv';
 
 /** Já está ocupando a tela: pela API, pelo F11 ou pelo modo quiosque. */
 export function estaEmTelaCheia(): boolean {
@@ -89,7 +90,7 @@ export function atalhoDaTv(origem: string): string {
 }
 
 export function baixarAtalhoDaTv(): void {
-  const blob = new Blob([atalhoDaTv(window.location.origin)], { type: 'application/x-bat' });
+  const blob = new Blob([atalhoDaTv(origemParaTv(window.location.hostname, window.location.origin))], { type: 'application/x-bat' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'TV do Gestao.bat';

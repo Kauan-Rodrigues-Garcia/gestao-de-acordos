@@ -51,6 +51,7 @@ import { AMOSTRA_REGRESSIVA, type MudancaRegressiva } from './regressiva';
 import { estadoDaTv, horaCurta, rotuloAlvo, situacaoDoPainel, type EstadoTv } from './apoio';
 import { diferencaDoServidor, telaNoInstante } from './relogio';
 import { baixarAtalhoDaTv } from './telaCheia';
+import { origemParaTv } from '@/lib/despedida/tv';
 
 interface Rascunho {
   nome: string; tema: TemaId; unidade: Unidade; segundos_por_tela: number; telas: TelaDoPainel[];
@@ -505,7 +506,7 @@ export function Editor({ painel, alvo, conexoes, aoMudar, aoMudarConexoes }: {
         </div>
         {!conexoes.length && (
           <p className="text-sm text-muted-foreground">
-            No PC da TV, abra <code className="px-1 rounded bg-muted">{window.location.origin}/#/tv</code>.
+            No PC da TV, abra <code className="px-1 rounded bg-muted">{origemParaTv(window.location.hostname, window.location.origin)}/#/tv</code>.
             Ela mostra um código; clique em «Conectar TV» e digite o código.
           </p>
         )}
@@ -1130,7 +1131,7 @@ function DialogConectar({ aberto, painelId, aoFechar, aoConectar }: {
         <DialogHeader>
           <DialogTitle>Conectar TV</DialogTitle>
           <DialogDescription>
-            No PC da TV, abra <b>{window.location.origin}/#/tv</b>. Digite aqui o código de 6 dígitos que aparecer.
+            No PC da TV, abra <b>{origemParaTv(window.location.hostname, window.location.origin)}/#/tv</b>. Digite aqui o código de 6 dígitos que aparecer.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">

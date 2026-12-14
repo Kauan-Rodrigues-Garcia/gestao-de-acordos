@@ -3,6 +3,7 @@ import { lerConfig, type ConfigDespedida } from '@/lib/despedida/api';
 import {
   despedidaNesteEndereco, encerrada, LINK_NOVO_PADRAO, modoTeste, normalizarEstado, zerar,
 } from '@/lib/despedida/regras';
+import { CHAVE_TOKEN_TV, ehTvDePareamento, enderecoNovoDaTv } from '@/lib/despedida/tv';
 import { DespedidaFeed } from './DespedidaFeed';
 import './despedida.css';
 
@@ -68,16 +69,28 @@ export function Despedida({ children }: { children: ReactNode }) {
     return { estado: normalizarEstado(p.get('estado') ?? 'ativa'), novoLink: LINK_NOVO_PADRAO };
   });
   const [feedAberto, setFeedAberto] = useState(false);
+  // A TV da parede não lê comunicado: vai direto para o `/tv` do link novo,
+  // com o pareamento junto (`lib/despedida/tv.ts`). Não espera o estado do
+  // banco antigo: depois da virada ele está congelado e a TV mostraria
+  // números parados.
+  const [tvIndo] = useState(() => aqui && !teste && ehTvDePareamento(window.location.hash));
 
   useEffect(() => {
-    if (!aqui || teste) return;
+    if (!tvIndo) return;
+    let token: string | null = null;
+    try { token = window.localStorage.getItem(CHAVE_TOKEN_TV); } catch { /* sem armazenamento */ }
+    window.location.replace(enderecoNovoDaTv(token, config?.novoLink));
+  }, [tvIndo]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!aqui || teste || tvIndo) return;
     let vivo = true;
     const ler = () => { void lerConfig().then((c) => { if (vivo) setConfig(c); }); };
     ler();
     const t = window.setInterval(ler, 60_000);
     window.addEventListener('focus', ler);
     return () => { vivo = false; window.clearInterval(t); window.removeEventListener('focus', ler); };
-  }, [aqui, teste]);
+  }, [aqui, teste, tvIndo]);
 
   const estado = aqui ? config?.estado ?? 'desligada' : 'desligada';
   const jaEncerrou = estado === 'ativa' && !teste && encerrada(window.localStorage);
@@ -86,6 +99,7 @@ export function Despedida({ children }: { children: ReactNode }) {
     if (jaEncerrou && config) window.location.replace(config.novoLink);
   }, [jaEncerrou, config]);
 
+  if (tvIndo) return <div style={{ position: 'fixed', inset: 0, background: '#000' }} />;
   if (estado === 'mudando') return <Mudando />;
   if (jaEncerrou) return <div className="fixed inset-0 bg-white" />;
   if (feedAberto && config) {
