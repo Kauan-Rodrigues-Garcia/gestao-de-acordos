@@ -75,6 +75,11 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: npm run build
 
+      # Teto do que o navegador baixa ao abrir o gestão (gzip). Passou: tire o
+      # peso da abertura ou suba o teto em scripts/tamanho-do-pacote.json na PR.
+      - name: Tamanho do pacote inicial
+        run: node scripts/tamanho-do-pacote.mjs
+
       - name: Upload build artifact
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v6
