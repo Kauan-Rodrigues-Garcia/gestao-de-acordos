@@ -19,7 +19,10 @@ const db = supabase as unknown as SupabaseClient;
 type ChamadaRpc = (nome: string, args: Record<string, unknown>) =>
   Promise<{ data: unknown; error: unknown }>;
 
-const rpc = supabase.rpc.bind(supabase) as unknown as ChamadaRpc;
+// `call`, não `.bind`: sobre o `rpc` tipado o `.bind` estoura o TypeScript
+// (TS2589); o `this` fica o mesmo.
+const rpcTipado = supabase.rpc as unknown as ChamadaRpc;
+const rpc: ChamadaRpc = (nome, args) => rpcTipado.call(supabase, nome, args);
 
 export interface ChipFisicoRow {
   id: string;
