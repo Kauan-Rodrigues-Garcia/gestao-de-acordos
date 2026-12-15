@@ -12,9 +12,13 @@
  * servidor (http://127.0.0.1:PORT) para chegar no Supabase.
  * As funções de `api/` leem as próprias variáveis (SUPABASE_URL,
  * SUPABASE_SERVICE_ROLE_KEY, SUPABASE_PUBLISHABLE_KEY, GIPHY_API_KEY…).
+ *
+ * Avisos por e-mail (reset de senha e ticket novo): `server/avisosEmail.ts`.
+ * Só ligam com AVISOS_EMAIL_PARA e SMTP_HOST; as outras variáveis estão lá.
  */
 import path from 'node:path';
 import { criarServidor, type FuncaoDaApi } from './app';
+import { iniciarAvisosEmail } from './avisosEmail';
 import alterarSenha from '../api/alterar-senha';
 import aprovarPedidoSenha from '../api/aprovar-pedido-senha';
 import clima from '../api/clima';
@@ -48,8 +52,11 @@ servidor.listen(porta, '0.0.0.0', () => {
   console.info(`[servidor] no ar na porta ${porta}, site em ${dist}${supabase ? `, Supabase repassado para ${supabase.alvo}` : ''}`);
 });
 
+const pararAvisos = iniciarAvisosEmail(process.env);
+
 for (const sinal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sinal, () => {
+    pararAvisos();
     servidor.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   });
