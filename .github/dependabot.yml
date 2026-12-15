@@ -1,0 +1,48 @@
+# Atualizações de dependências agrupadas.
+#
+# Sem agrupamento, cada correção pequena vira uma PR própria, elas se acumulam e
+# os alertas de segurança ficam abertos (15 críticos e altos em 15/12/2026, todos
+# resolvidos por versão de correção). Aqui as correções e versões menores saem
+# numa PR só por semana, separadas entre produção e desenvolvimento, para a
+# revisão saber o que vai ao ar.
+#
+# Versão MAIOR (ex.: React 18 → 19) continua saindo em PR separada: ela muda
+# comportamento e pede leitura do changelog.
+#
+# A pasta `videos/` (Remotion) não entra: é ferramenta local, não vai ao ar.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    labels: [dependencias]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      producao:
+        dependency-type: production
+        update-types: [minor, patch]
+      desenvolvimento:
+        dependency-type: development
+        update-types: [minor, patch]
+      # Alerta de segurança: sai na hora, também agrupado (sem esperar segunda).
+      seguranca:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: America/Sao_Paulo
+    labels: [dependencias]
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      acoes:
+        patterns: ["*"]

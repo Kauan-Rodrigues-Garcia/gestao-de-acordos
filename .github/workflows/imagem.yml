@@ -94,11 +94,22 @@ jobs:
     # faz uma chamada HTTP; o peso do build ficou no trabalho de cima.
     runs-on: [self-hosted, gestao-deploy]
     timeout-minutes: 20
+    outputs:
+      versao_antes: ${{ steps.antes.outputs.v }}
     # Um deploy por vez, e nunca cancelar um que já começou no meio.
     concurrency:
       group: deploy-coolify
       cancel-in-progress: false
     steps:
+      # A fumaça (abaixo) espera esta versão MUDAR para saber que o deploy terminou.
+      - name: Versão no ar antes do deploy
+        id: antes
+        shell: bash
+        run: |
+          v=$(curl -sS -m 15 "https://gestaodeacordos.bookplay.com.br/version.json?_t=$(date +%s)" | grep -oE '[0-9]{10,}' || true)
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          echo "Versão antes: ${v:-(não lida)}"
+
       - name: Deploy da imagem ${{ needs.imagem.outputs.commit }}
         shell: bash
         env:
@@ -111,3 +122,12 @@ jobs:
             -H "Authorization: Bearer ${COOLIFY_DEPLOY_TOKEN}" \
             "${COOLIFY_URL%/}/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=false")
           echo "$resposta"
+
+  fumaca:
+    name: Fumaça depois do deploy
+    needs: deploy
+    # Sem a versão de antes não dá para saber quando o deploy terminou.
+    if: needs.deploy.outputs.versao_antes != ''
+    uses: ./.github/workflows/fumaca.yml
+    with:
+      versao_antes: ${{ needs.deploy.outputs.versao_antes }}
