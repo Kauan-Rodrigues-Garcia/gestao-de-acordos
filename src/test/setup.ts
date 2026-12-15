@@ -46,7 +46,10 @@ vi.mock('tesseract.js', () => ({
 // Sem `animate`, o framer-motion volta ao caminho de JS que sempre usou nos
 // testes: o ambiente fica igual ao do happy-dom 20, com o qual a suíte inteira
 // já passava.
-delete (Element.prototype as { animate?: unknown }).animate;
+// Os testes de banco (PGlite) e do servidor rodam em ambiente `node`, sem DOM.
+if (typeof Element !== 'undefined') {
+  delete (Element.prototype as { animate?: unknown }).animate;
+}
 
 // Limpeza automática do DOM entre testes (evita vazamento de renderizações).
 //
