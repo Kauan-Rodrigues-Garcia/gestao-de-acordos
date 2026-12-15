@@ -227,9 +227,12 @@ export async function buscarConfig(empresaId: string): Promise<NumerosConfigRow 
  * qual setor é o Núcleo, a tela não barra ninguém, como antes do cargo existir.
  */
 export async function buscarSetorNucleo(empresaId: string): Promise<string | null> {
-  const chamar = supabase.rpc.bind(supabase) as unknown as (
+  // `call` em vez de `.bind`: sobre o `rpc` tipado o `.bind` estoura o
+  // TypeScript (TS2589); o `this` fica o mesmo.
+  const rpcTipado = supabase.rpc as unknown as (
     nome: string, args: Record<string, unknown>,
   ) => Promise<{ data: unknown; error: unknown }>;
+  const chamar = (nome: string, args: Record<string, unknown>) => rpcTipado.call(supabase, nome, args);
   try {
     const { data, error } = await chamar('fn_numeros_setor_nucleo', { p_empresa_id: empresaId });
     return !error && typeof data === 'string' ? data : null;
@@ -778,8 +781,9 @@ export function esvaziarLixeira(empresaId: string): Promise<Resultado> {
 type ChamadaRpc = (nome: string, args: Record<string, unknown>) =>
   Promise<{ error: unknown }>;
 
-/** `supabase.rpc` sem os tipos gerados, que ainda não conhecem estas funções. */
-const rpc = supabase.rpc.bind(supabase) as unknown as ChamadaRpc;
+/** `supabase.rpc` sem os tipos gerados. `call`, não `.bind` (TS2589). */
+const rpcTipado = supabase.rpc as unknown as ChamadaRpc;
+const rpc: ChamadaRpc = (nome, args) => rpcTipado.call(supabase, nome, args);
 
 async function chamar(nome: string, args: Record<string, unknown>): Promise<Resultado> {
   const { error } = await rpc(nome, args);

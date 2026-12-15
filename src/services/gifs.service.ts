@@ -171,7 +171,8 @@ async function salvarBusca(empresaId: string, usuarioId: string, busca: BuscaSal
       .upsert({
         empresa_id: empresaId,
         termo: busca.termo,
-        resultados: busca.gifs as unknown as Json,
+        // jsonb NOT NULL: a lista de gifs, nunca null.
+        resultados: busca.gifs as unknown as Json[],
         criado_por: usuarioId,
         atualizado_em: busca.atualizado_em,
       }, { onConflict: 'empresa_id,termo' });

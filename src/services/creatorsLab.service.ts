@@ -86,9 +86,9 @@ export async function salvarProgressoLab(progresso: object): Promise<boolean> {
     .upsert(
       {
         usuario_id: id,
-        // O tipo gerado espera `Json`; o objeto de progresso é feito só de
+        // A coluna é jsonb NOT NULL; o objeto de progresso é feito só de
         // booleanos, números e listas de string, então a conversão é honesta.
-        progresso: progresso as Json,
+        progresso: progresso as { [chave: string]: Json | undefined },
         atualizado_em: new Date().toISOString(),
       },
       { onConflict: 'usuario_id' },

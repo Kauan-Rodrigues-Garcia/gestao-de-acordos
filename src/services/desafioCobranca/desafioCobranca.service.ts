@@ -138,8 +138,10 @@ function lerPlacar<T extends PlacarCobranca>(cru: unknown): T | null {
 }
 
 type Rpc = (nome: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
-// `bind`: solto do cliente, o `rpc` perde o `this` («reading 'rest'»).
-const rpc = supabase.rpc.bind(supabase) as unknown as Rpc;
+// `call`: solto do cliente, o `rpc` perde o `this` («reading 'rest'»). Não
+// `.bind`: sobre o `rpc` tipado ele estoura o TypeScript (TS2589).
+const rpcTipado = supabase.rpc as unknown as Rpc;
+const rpc: Rpc = (nome, args) => rpcTipado.call(supabase, nome, args);
 
 /** Sem a migration aplicada, a função não existe: o desafio só não aparece. */
 const semMigration = (e: { message: string; code?: string } | null) =>

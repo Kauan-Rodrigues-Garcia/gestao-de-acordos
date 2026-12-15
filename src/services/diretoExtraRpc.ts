@@ -48,7 +48,11 @@ async function executarComCompatibilidade(
   argumentosProtegidos: Record<string, unknown>,
   argumentosLegados: Record<string, unknown>,
 ): Promise<RpcError | null> {
-  const invocar = supabase.rpc.bind(supabase) as unknown as RpcInvoker;
+  // `.bind` sobre o `rpc` tipado faz o TypeScript comparar centenas de
+  // sobrecargas (TS2589 com os tipos completos do banco); o `call` mantém o
+  // mesmo `this` sem essa conta.
+  const rpc = supabase.rpc as unknown as RpcInvoker;
+  const invocar: RpcInvoker = (n, argumentos) => rpc.call(supabase, n, argumentos);
   const resposta = await invocar(nome, argumentosProtegidos);
 
   if (resposta.error?.code !== 'PGRST202') return resposta.error;
