@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  despedidaNesteEndereco, DURACAO_SEGUNDOS, encerrada, formatarRelogio, idDoAparelho, inicioDaContagem,
+  armazemDoNavegador, despedidaNesteEndereco, DURACAO_SEGUNDOS, encerrada, formatarRelogio, idDoAparelho, inicioDaContagem,
   marcarEncerrada, modoTeste, normalizarEstado, segundosRestantes, textoCurtidas, zerar,
 } from './regras';
 
@@ -97,5 +97,30 @@ describe('despedida — curtidas', () => {
     expect(textoCurtidas(0)).toBe('Seja o primeiro a curtir');
     expect(textoCurtidas(1)).toBe('1 curtida');
     expect(textoCurtidas(1234)).toBe('1.234 curtidas');
+  });
+});
+
+describe('despedida — armazenamento bloqueado', () => {
+  it('Safari com localStorage nulo não quebra (Sentry GESTAO-DE-ACORDOS-24)', () => {
+    const a = armazemDoNavegador({ localStorage: null });
+    expect(encerrada(a)).toBe(false);
+    marcarEncerrada(a);
+    expect(encerrada(a)).toBe(true);
+  });
+
+  it('localStorage que lança SecurityError cai na memória da aba', () => {
+    const bloqueado = {
+      getItem: () => { throw new Error('SecurityError'); },
+      setItem: () => { throw new Error('SecurityError'); },
+      removeItem: () => { throw new Error('SecurityError'); },
+    } as unknown as Storage;
+    const a = armazemDoNavegador({ localStorage: bloqueado });
+    expect(() => inicioDaContagem(a, 1_000)).not.toThrow();
+  });
+
+  it('com localStorage normal, grava nele', () => {
+    const disco = armazem() as unknown as Storage;
+    marcarEncerrada(armazemDoNavegador({ localStorage: disco }));
+    expect(encerrada(disco)).toBe(true);
   });
 });

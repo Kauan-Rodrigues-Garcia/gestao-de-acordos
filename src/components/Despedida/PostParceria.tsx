@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, type MouseEvent } from 'react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { contarCurtidas, curtir, type Curtidas } from '@/lib/despedida/api';
-import { idDoAparelho, POST_PARCERIA, textoCurtidas } from '@/lib/despedida/regras';
+import { armazemDoNavegador, idDoAparelho, POST_PARCERIA, textoCurtidas } from '@/lib/despedida/regras';
 
 /**
  * A cena: a mão azul do Gestão, a BookPlay e a PaguePlay começam separadas,
@@ -101,7 +101,7 @@ export function PostParceria({ novoLink, onIrAgora, semBanco = false }: Props) {
   const [toques, setToques] = useState<Toque[]>([]);
   const [pulo, setPulo] = useState(0);
   const [copiado, setCopiado] = useState(false);
-  const [aparelho] = useState(() => idDoAparelho(window.localStorage));
+  const [aparelho] = useState(() => idDoAparelho(armazemDoNavegador()));
   const endereco = novoLink.replace(/^https:\/\//, '');
 
   useEffect(() => {

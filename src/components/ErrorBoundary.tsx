@@ -26,6 +26,7 @@ import * as Sentry from '@sentry/react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { recarregandoPorPedacoPerdido } from '@/lib/versaoNova';
 
 interface Props {
   children: ReactNode;
@@ -54,6 +55,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    // Pedaço do app sumiu num deploy e a aba já vai recarregar: não é erro.
+    if (recarregandoPorPedacoPerdido()) return;
     const scope = this.props.scope ?? 'ErrorBoundary';
     console.error(`[${scope}] Erro capturado pelo ErrorBoundary:`, error, errorInfo);
     this.setState({ errorInfo });
@@ -79,6 +82,9 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.hasError) {
       return this.props.children;
     }
+
+    // A recarga já está a caminho: nada de «Algo deu errado» por um instante.
+    if (recarregandoPorPedacoPerdido()) return null;
 
     // UI alternativa customizada
     if (this.props.fallback) {

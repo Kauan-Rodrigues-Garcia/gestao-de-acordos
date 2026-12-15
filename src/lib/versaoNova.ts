@@ -81,6 +81,18 @@ export function podeRecarregarPorPedaco(agora: number, lido: string | null = ler
 // ── O estado da aba ──────────────────────────────────────────────────────────
 
 let novaVersao: string | null = null;
+let recarregandoPorPedaco = false;
+
+/**
+ * A aba já decidiu recarregar por um pedaço perdido? Com o `preventDefault`,
+ * o Vite não rejeita o `import()`: ele RESOLVE com `undefined`, e o `lazy`
+ * quebra lendo `.default` (ou `m.Componente`) antes da recarga acontecer
+ * (Sentry 15/12/2026: «reading 'default'», «reading 'TelaPlayerVolta'»).
+ * O `ErrorBoundary` olha isto para não mostrar erro nem mandar ao Sentry.
+ */
+export function recarregandoPorPedacoPerdido(): boolean {
+  return recarregandoPorPedaco;
+}
 
 export function versaoNovaDetectada(): string | null {
   return novaVersao;
@@ -129,6 +141,7 @@ export function instalarRecargaPorPedacoPerdido(): void {
     const agora = Date.now();
     if (!podeRecarregarPorPedaco(agora)) return;
     gravarSessao(CHAVE_PEDACO, String(agora));
+    recarregandoPorPedaco = true;
     evento.preventDefault();
     // O 404 pode estar guardado no navegador (14/12/2026): recarregar só
     // devolveria o mesmo 404. Pede o arquivo de novo por cima do cache antes.
@@ -153,4 +166,5 @@ export function urlDoPedaco(erro: unknown): string | null {
 /** Só para os testes. */
 export function __resetVersaoParaTestes(): void {
   novaVersao = null;
+  recarregandoPorPedaco = false;
 }

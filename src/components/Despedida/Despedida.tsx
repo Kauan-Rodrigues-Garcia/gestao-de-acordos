@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { lerConfig, type ConfigDespedida } from '@/lib/despedida/api';
 import {
-  despedidaNesteEndereco, encerrada, LINK_NOVO_PADRAO, modoTeste, normalizarEstado, zerar,
+  armazemDoNavegador, despedidaNesteEndereco, encerrada, LINK_NOVO_PADRAO, modoTeste, normalizarEstado, zerar,
 } from '@/lib/despedida/regras';
 import { CHAVE_TOKEN_TV, ehTvDePareamento, enderecoNovoDaTv } from '@/lib/despedida/tv';
 import { DespedidaFeed } from './DespedidaFeed';
@@ -65,7 +65,7 @@ export function Despedida({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<ConfigDespedida | null>(() => {
     if (!teste) return null;
     const p = new URLSearchParams(window.location.search);
-    zerar(window.localStorage);
+    zerar(armazemDoNavegador());
     return { estado: normalizarEstado(p.get('estado') ?? 'ativa'), novoLink: LINK_NOVO_PADRAO };
   });
   const [feedAberto, setFeedAberto] = useState(false);
@@ -93,7 +93,7 @@ export function Despedida({ children }: { children: ReactNode }) {
   }, [aqui, teste, tvIndo]);
 
   const estado = aqui ? config?.estado ?? 'desligada' : 'desligada';
-  const jaEncerrou = estado === 'ativa' && !teste && encerrada(window.localStorage);
+  const jaEncerrou = estado === 'ativa' && !teste && encerrada(armazemDoNavegador());
 
   useEffect(() => {
     if (jaEncerrou && config) window.location.replace(config.novoLink);
