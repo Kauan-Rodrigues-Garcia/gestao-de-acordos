@@ -3,13 +3,15 @@
  *
  *   lideranca  os líderes votam uns nos outros (desde 04/11/2026)
  *   gerentes   a operação (setores e equipes escolhidos) vota nos gerentes
+ *   destaques  um setor vota entre si, operação e liderança juntas (15/12/2026,
+ *              «Destaques do Ano» do Play 5; migration 20261215160000)
  *
  * A mecânica é a mesma; mudam as palavras e quem vota. O banco guarda o tipo
  * em `votacao_lideranca.tipo` (migration 20261112160000).
  */
-export type TipoDaVotacao = 'lideranca' | 'gerentes';
+export type TipoDaVotacao = 'lideranca' | 'gerentes' | 'destaques';
 
-export const ehTipoDaVotacao = (v: unknown): v is TipoDaVotacao => v === 'lideranca' || v === 'gerentes';
+export const ehTipoDaVotacao = (v: unknown): v is TipoDaVotacao => v === 'lideranca' || v === 'gerentes' || v === 'destaques';
 
 export interface TextosDaVotacao {
   /** «Votação da Liderança» / «Votação dos Gerentes». */
@@ -33,6 +35,10 @@ export const TEXTOS_DO_TIPO: Record<TipoDaVotacao, TextosDaVotacao> = {
   gerentes: {
     nome: 'Votação dos Gerentes', pessoa: 'gerente', pessoas: 'gerentes', Pessoa: 'Gerente',
     chamada: 'Quem é quem na gerência?', quemVota: 'a operação',
+  },
+  destaques: {
+    nome: 'Destaques do Ano', pessoa: 'colega', pessoas: 'colegas', Pessoa: 'Colega',
+    chamada: 'Quem brilhou este ano?', quemVota: 'o setor',
   },
 };
 

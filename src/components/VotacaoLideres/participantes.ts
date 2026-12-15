@@ -24,6 +24,12 @@ export interface Participante extends Candidato {
   setorId: string | null;
   /** A equipe do cadastro (`perfis.equipe_id`; para operador é a equipe dele). 12/11/2026. */
   equipeId?: string | null;
+  /**
+   * Os setores onde a pessoa trabalha como CLONE (`equipe_operadores_clones`),
+   * fora o do cadastro (15/12/2026, Destaques do Ano): quem é do setor X é
+   * cadastro + clones. Só a votação de destaques usa.
+   */
+  setoresClone?: string[];
   /** Chave do grupo do setor: `marca:bookplay`, `marca:pagueplay` ou `empresa:<id>`. */
   grupo: string;
   produto: Produto | null;
@@ -40,6 +46,7 @@ export interface SetorDaVotacao {
 /** Uma equipe, para escolher quem vota na votação dos gerentes (12/11/2026). */
 export interface EquipeDaVotacao { id: string; nome: string; setorId: string | null }
 export interface LinhaEquipe { id: string; nome: string | null; setor_id: string | null }
+export interface LinhaClone { operador_id: string; equipe_id: string }
 
 export interface GrupoDaVotacao {
   chave: string;
@@ -104,8 +111,19 @@ export function montarParticipantes(
   perfis: readonly LinhaPerfil[], setores: readonly LinhaSetor[],
   empresas: readonly LinhaEmpresa[], cidades: readonly LinhaCidade[],
   equipesDoBanco: readonly LinhaEquipe[] = [],
+  clones: readonly LinhaClone[] = [],
 ): { pessoas: Participante[]; grupos: GrupoDaVotacao[]; equipes: EquipeDaVotacao[] } {
   const empresaPorId = new Map(empresas.map(e => [e.id, e]));
+  // Os setores de clone de cada pessoa, pela equipe do clone.
+  const setorDaEquipe = new Map(equipesDoBanco.map(e => [e.id, e.setor_id]));
+  const setoresClone = new Map<string, Set<string>>();
+  for (const c of clones) {
+    const setor = setorDaEquipe.get(c.equipe_id);
+    if (!setor) continue;
+    const ja = setoresClone.get(c.operador_id) ?? new Set<string>();
+    ja.add(setor);
+    setoresClone.set(c.operador_id, ja);
+  }
   const cidadePorId = new Map(cidades.map(c => [c.id, c.nome ?? '']));
 
   const setorPorId = new Map<string, SetorDaVotacao & { empresa: string }>();
@@ -129,7 +147,11 @@ export function montarParticipantes(
     const nome = (l.nome ?? '').trim();
     if (!l.ativo || l.arquivado || l.situacao === 'desligado' || l.robo || !nome) continue;
     const setor = l.setor_id ? setorPorId.get(l.setor_id) : undefined;
-    const base = { id: l.id, nome, foto: l.foto_url || null, perfil: l.perfil ?? 'operador', equipeId: l.equipe_id ?? null };
+    const clonado = [...(setoresClone.get(l.id) ?? [])].filter(s => s !== l.setor_id);
+    const base = {
+      id: l.id, nome, foto: l.foto_url || null, perfil: l.perfil ?? 'operador', equipeId: l.equipe_id ?? null,
+      ...(clonado.length ? { setoresClone: clonado } : {}),
+    };
     if (setor) {
       pessoas.push({ ...base, setor: setor.nome, setorId: setor.id, grupo: setor.grupo, produto: setor.produto, empresa: setor.empresa });
     } else {
@@ -164,7 +186,7 @@ export function montarParticipantes(
  * avisar, e quem ficasse no fim do alfabeto sumiria da votação.
  */
 export async function lerParticipantes(): Promise<{ pessoas: Participante[]; grupos: GrupoDaVotacao[]; equipes: EquipeDaVotacao[] }> {
-  const [perfis, setores, empresas, cidades, equipes] = await Promise.all([
+  const [perfis, setores, empresas, cidades, equipes, clones] = await Promise.all([
     lerTodasAsPaginas<LinhaPerfil>((de, ate) => supabase.from('perfis')
       .select('id, nome, foto_url, perfil, ativo, arquivado, situacao, robo, setor_id, empresa_id, equipe_id')
       .eq('ativo', true).order('nome').order('id').range(de, ate)),
@@ -174,6 +196,10 @@ export async function lerParticipantes(): Promise<{ pessoas: Participante[]; gru
     // As equipes (12/11/2026): para a votação dos gerentes escolher quem vota.
     lerTodasAsPaginas<LinhaEquipe>((de, ate) => supabase.from('equipes').select('id, nome, setor_id').order('id').range(de, ate))
       .catch((): LinhaEquipe[] => []),
+    // Os clones (15/12/2026): os Destaques do Ano contam cadastro + clones.
+    lerTodasAsPaginas<LinhaClone>((de, ate) => supabase.from('equipe_operadores_clones')
+      .select('id, operador_id, equipe_id').order('id').range(de, ate))
+      .catch((): LinhaClone[] => []),
   ]);
   for (const r of [setores, empresas]) if (r.error) throw new Error(r.error.message);
   return montarParticipantes(
@@ -183,5 +209,6 @@ export async function lerParticipantes(): Promise<{ pessoas: Participante[]; gru
     // Sem as cidades, os setores ficam no grupo da empresa: a tela abre mesmo assim.
     (cidades.error ? [] : cidades.data ?? []) as unknown as LinhaCidade[],
     equipes,
+    clones,
   );
 }

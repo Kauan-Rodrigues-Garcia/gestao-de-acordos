@@ -37,6 +37,7 @@ import { ResultadoVotacao } from './ResultadoVotacao';
 import { VisaoDiretoria } from './VisaoDiretoria';
 import { SeloDemonstracao } from './SeloDemonstracao';
 import { VotoNoGerente } from './VotoNoGerente';
+import { TelaDestaques } from './TelaDestaques';
 
 interface Props {
   cedula: ItemDaCedula[];
@@ -65,6 +66,8 @@ interface Props {
   nomeEleitor?: string;
   /** Demonstração dos gerentes: quem vota de verdade, para sortear os votos dos outros. */
   eleitoresSimulados?: readonly string[];
+  /** O título da votação (os Destaques do Ano mostram na abertura). */
+  titulo?: string;
   onFechar: () => void;
 }
 
@@ -92,6 +95,11 @@ export function TelaVotacao(props: Props) {
   if (props.tipo === 'gerentes') {
     const { cedula, pessoas, eleitorId, nomeEleitor, semente, modo, onEnviar, rascunhoChave, eleitoresSimulados, onFechar } = props;
     return <VotoNoGerente {...{ cedula, pessoas, eleitorId, nomeEleitor, semente, modo, onEnviar, rascunhoChave, eleitoresSimulados, onFechar }} />;
+  }
+  // Destaques do Ano (15/12/2026): tela própria, festiva, uma categoria por vez.
+  if (props.tipo === 'destaques') {
+    const { cedula, pessoas, eleitorId, semente, modo, onEnviar, rascunhoChave, umTitulo, titulo, onFechar } = props;
+    return <TelaDestaques {...{ cedula, pessoas, eleitorId, semente, modo, onEnviar, rascunhoChave, umTitulo, titulo, onFechar }} />;
   }
   return <TelaVotacaoLideranca {...props} />;
 }

@@ -151,7 +151,8 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
       )}
       {votando && votacao && (
         <TelaVotacao modo="real" cedula={votacao.cedula} pessoas={votacao.pessoas} eleitorId={eu} semente={0}
-          tipo={votacao.tipo} umPorCandidato={votacao.umPorCandidato} nomeEleitor={perfil?.nome ?? undefined}
+          tipo={votacao.tipo} umPorCandidato={votacao.umPorCandidato} umTitulo={votacao.umTitulo} nomeEleitor={perfil?.nome ?? undefined}
+          titulo={votando.votacao.titulo}
           rascunhoChave={`votacao-lideres:rascunho-voto:${votando.votacao.id}:${eu}`}
           onEnviar={async (meus, comecouEm) => {
             try { await enviarVotos(votando.votacao.id, meus, comecouEm); }

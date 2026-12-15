@@ -52,6 +52,7 @@ import { SeloDemonstracao, TelaVotacao, type FormatoDaVotacao } from '@/componen
 import { CardDaVotacao, type TipoDoCard } from '@/components/VotacaoLideres/CardDaVotacao';
 import { TelaResultado } from '@/components/VotacaoLideres/TelaResultado';
 import { MontarVotacaoGerentes } from '@/components/VotacaoLideres/MontarVotacaoGerentes';
+import { MontarVotacaoDestaques } from '@/components/VotacaoLideres/MontarVotacaoDestaques';
 import type { TipoDaVotacao } from '@/components/VotacaoLideres/textos';
 
 /** Cargos que podem entrar na votação; «Líder» já vem marcado. */
@@ -267,8 +268,9 @@ export default function VotacaoLideresConfig() {
           <SeloDemonstracao />
         </div>
         <p className="text-sm text-muted-foreground">
-          Duas votações com a mesma mecânica: na da <strong className="text-foreground">Liderança</strong> os líderes votam uns nos outros;
-          na dos <strong className="text-foreground">Gerentes</strong> a operação (os setores e equipes que você escolher) vota nos gerentes.
+          Três votações com a mesma mecânica: na da <strong className="text-foreground">Liderança</strong> os líderes votam uns nos outros;
+          na dos <strong className="text-foreground">Gerentes</strong> a operação (os setores e equipes que você escolher) vota nos gerentes;
+          nos <strong className="text-foreground">Destaques do Ano</strong> um setor inteiro, operação e liderança, vota entre si.
           Monte abaixo, veja como fica na demonstração e libere para valer.
         </p>
       </CardHeader>
@@ -283,7 +285,7 @@ export default function VotacaoLideresConfig() {
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             <span className="text-sm font-semibold">Montar uma votação nova:</span>
             <div role="radiogroup" aria-label="Tipo de votação" className="flex overflow-hidden rounded-md border text-xs">
-              {([['lideranca', 'Liderança · líderes votam entre si'], ['gerentes', 'Gerentes · a operação vota']] as const).map(([v, t]) => (
+              {([['lideranca', 'Liderança · líderes votam entre si'], ['gerentes', 'Gerentes · a operação vota'], ['destaques', 'Destaques do Ano · o setor vota entre si']] as const).map(([v, t]) => (
                 <button key={v} type="button" role="radio" aria-checked={montando === v} onClick={() => setMontando(v)}
                   className={cn('px-3 py-1.5', montando === v ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>{t}</button>
               ))}
@@ -298,6 +300,10 @@ export default function VotacaoLideresConfig() {
 
         {dados && montando === 'gerentes' && (
           <MontarVotacaoGerentes dados={dados} onLiberada={() => setVersaoPainel(v => v + 1)} />
+        )}
+
+        {dados && montando === 'destaques' && (
+          <MontarVotacaoDestaques dados={dados} onLiberada={() => setVersaoPainel(v => v + 1)} />
         )}
 
         {dados && montando === 'lideranca' && (

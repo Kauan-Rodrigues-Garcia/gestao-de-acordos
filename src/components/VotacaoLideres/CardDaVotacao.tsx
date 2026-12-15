@@ -53,8 +53,17 @@ export function CardDaVotacao({ tipo, titulo, minimizado, onAbrir, onMinimizar, 
   const votar = tipo === 'votar';
   const tv = textosDo(tipoDaVotacao);
   const base = TEXTOS[tipo];
-  // Os textos foram escritos para a liderança; na dos gerentes trocam as palavras.
-  const t = tipoDaVotacao === 'lideranca' ? base : {
+  // Os textos foram escritos para a liderança; nas outras trocam as palavras.
+  const destaques = tipoDaVotacao === 'destaques';
+  const t = tipoDaVotacao === 'lideranca' ? base : destaques ? {
+    ...base,
+    pilula: tipo === 'votar' ? tv.nome : base.pilula,
+    emoji: tipo === 'votar' ? '🌟' : base.emoji,
+    titulo: tipo === 'votar' ? 'Quem brilhou este ano?' : base.titulo,
+    texto: tipo === 'votar' ? ': escolha o colega que mais combina com cada categoria. Pode repetir a mesma pessoa e o voto é secreto.'
+      : tipo === 'apurar' ? ': a votação encerrou. Decida os empates (cada pessoa leva um título) e libere o resultado para o setor.'
+      : ': veja quem levou cada categoria. 🏆',
+  } : {
     ...base,
     pilula: tipo === 'votar' ? tv.nome : base.pilula,
     texto: tipo === 'votar' ? ': marque a opção que mais se encaixa com o seu gerente. Leva menos de um minuto e o voto é secreto.'
@@ -85,7 +94,7 @@ export function CardDaVotacao({ tipo, titulo, minimizado, onAbrir, onMinimizar, 
             transition={{ type: 'spring', stiffness: 260, damping: 22 }}
             // Tela estreita: sobra o canto direito para a bolha do chat (bottom-6 right-6, 56 px).
             className="w-[min(calc(100vw-7rem),390px)] overflow-hidden rounded-2xl border bg-card shadow-2xl md:w-[390px]">
-            <div className={cn('h-2', tipo === 'resultado' ? 'bg-warning' : 'bg-primary')} aria-hidden="true" />
+            <div className={cn('h-2', destaques ? 'bg-gradient-to-r from-amber-300 via-fuchsia-400 to-indigo-400' : tipo === 'resultado' ? 'bg-warning' : 'bg-primary')} aria-hidden="true" />
             <div className="relative p-5">
               <div className="absolute right-2.5 top-2.5 flex">
                 <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onMinimizar} aria-label="Minimizar"><ChevronDown className="h-5 w-5" /></Button>
@@ -97,7 +106,7 @@ export function CardDaVotacao({ tipo, titulo, minimizado, onAbrir, onMinimizar, 
                 {/* Pulsa três vezes e para: o card fica em todas as telas enquanto a
                     votação está aberta, e animação infinita pesa no PC fraco (09/11/2026). */}
                 <motion.span animate={{ scale: [1, 1.08, 1] }} transition={{ repeat: 2, duration: 2.4 }}
-                  className={cn('grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-3xl', tipo === 'resultado' ? 'bg-warning/15' : 'bg-primary/15')} aria-hidden="true">
+                  className={cn('grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-3xl', destaques || tipo === 'resultado' ? 'bg-warning/15' : 'bg-primary/15')} aria-hidden="true">
                   {t.emoji}
                 </motion.span>
                 <div className="min-w-0">
@@ -111,7 +120,8 @@ export function CardDaVotacao({ tipo, titulo, minimizado, onAbrir, onMinimizar, 
                 <strong className="text-foreground">{titulo}</strong>
                 {t.texto}
               </p>
-              <Button size="lg" className="mt-4 h-12 w-full gap-2 text-base" onClick={onAbrir}>
+              <Button size="lg" onClick={onAbrir}
+                className={cn('mt-4 h-12 w-full gap-2 text-base', destaques && 'bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 font-bold text-slate-900 hover:opacity-90')}>
                 <Icone className="h-5 w-5" /> {t.botao}
               </Button>
             </div>

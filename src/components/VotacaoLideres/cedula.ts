@@ -100,6 +100,35 @@ export const PERGUNTAS_PADRAO_GERENTES: readonly Pergunta[] = [
 ];
 
 /**
+ * Destaques do Ano (15/12/2026): um setor vota entre si, operação e liderança
+ * juntas. As categorias vêm da votação que o Fabio fez para a equipe dele, sem
+ * as negativas (o Robson pediu: «quem mais reclama», «quem mais fica no
+ * celular»…) e sem as duas que podiam soar mal («rei do café», «quem mais se
+ * arruma»): ficam 15, e a gerente do Play 5 confirmou 15 ganhadores.
+ * Mínimo menor que o da liderança: quem organiza tira ou troca à vontade.
+ */
+export const MIN_PERGUNTAS_DESTAQUES = 5;
+export const MIN_PARTICIPANTES_DESTAQUES = 3;
+export const VERSAO_PERGUNTAS_DESTAQUES = 1;
+export const PERGUNTAS_PADRAO_DESTAQUES: readonly Pergunta[] = [
+  { id: 'camisa', emoji: '🏆', texto: 'Quem mais veste a camisa?' },
+  { id: 'meta', emoji: '🎯', texto: 'Quem mais bate meta?' },
+  { id: 'legal', emoji: '😎', texto: 'Quem é a pessoa mais legal?' },
+  { id: 'feliz', emoji: '😄', texto: 'Quem é a pessoa mais feliz?' },
+  { id: 'estiloso', emoji: '👔', texto: 'Quem é a pessoa mais estilosa?' },
+  { id: 'carinhoso', emoji: '❤️', texto: 'Quem é a pessoa mais carinhosa?' },
+  { id: 'engracado', emoji: '😂', texto: 'Quem é a pessoa mais engraçada?' },
+  { id: 'voz', emoji: '🎤', texto: 'Quem tem a voz de ouro?' },
+  { id: 'prestativo', emoji: '🤝', texto: 'Quem é a pessoa mais prestativa?' },
+  { id: 'zen', emoji: '🧘', texto: 'Quem é a pessoa mais zen?' },
+  { id: 'parceiro', emoji: '💪', texto: 'Quem é o melhor parceiro de equipe?' },
+  { id: 'revelacao', emoji: '⭐', texto: 'Quem foi a revelação do ano?' },
+  { id: 'diverte', emoji: '🎉', texto: 'Quem mais se diverte?' },
+  { id: 'risada', emoji: '🤣', texto: 'Quem mais dá risada?' },
+  { id: 'ajuda', emoji: '🆘', texto: 'Quem mais ajuda os colegas?' },
+];
+
+/**
  * O voto da votação dos gerentes, no formato de sempre ({opção: gerente}): cada
  * gerente da cédula recebe UMA opção, e uma opção vale para um gerente só (com
  * 2 gerentes no setor, opções diferentes). Gerente → opção escolhida.

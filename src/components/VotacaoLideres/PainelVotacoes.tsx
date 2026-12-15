@@ -170,13 +170,13 @@ export function PainelVotacoes({ versao }: Props) {
             <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
               <span className="truncate">{v.titulo}</span>
               <span className={cn('shrink-0 rounded px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide',
-                gerentes ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
-                {gerentes ? 'Gerentes' : 'Liderança'}
+                gerentes ? 'bg-primary/10 text-primary' : v.tipo === 'destaques' ? 'bg-warning/15 text-warning' : 'bg-muted text-muted-foreground')}>
+                {gerentes ? 'Gerentes' : v.tipo === 'destaques' ? 'Destaques' : 'Liderança'}
               </span>
             </p>
             <p className="text-[11px] text-muted-foreground">
               {ehProduto(v.produto) ? NOME_DO_PRODUTO[v.produto] : v.produto} · {v.perguntas} perguntas
-              {gerentes ? ` · ${v.participantes} ${textosDo('gerentes').pessoas}` : ''}
+              {gerentes ? ` · ${v.participantes} ${textosDo('gerentes').pessoas}` : v.tipo === 'destaques' ? ` · ${v.participantes} ${textosDo('destaques').pessoas}` : ''}
               {v.aberta_em ? ` · aberta ${dataHora(v.aberta_em)}` : ''}
               {v.encerrada_em ? ` · encerrada ${dataHora(v.encerrada_em)}` : ''}
               {v.liberada_em ? ` · liberada ${dataHora(v.liberada_em)}` : ''}

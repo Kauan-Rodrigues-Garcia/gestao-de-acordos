@@ -8,7 +8,7 @@
  */
 import { supabase } from '@/lib/supabase';
 import { PERFIL_LABELS } from '@/lib/index';
-import { ehTipoDaVotacao, type TipoDaVotacao } from './textos';
+import { ehTipoDaVotacao, textosDo, type TipoDaVotacao } from './textos';
 import {
   aplicarDesempates, apurar, cedulaComTodos,
   type Candidato, type Desempates, type ItemDaCedula, type MeusVotos, type Pergunta, type ResultadoDaPergunta, type Votos,
@@ -152,7 +152,7 @@ export interface VotacaoCompleta extends NovaVotacao {
   tipo: TipoDaVotacao;
   equipeIds: string[];
   cargosEleitores: string[];
-  /** Quem vota; vazio na liderança (votam os próprios participantes). */
+  /** Quem vota; vazio na liderança e nos destaques (votam os próprios participantes). */
   eleitores: string[];
   umPorCandidato: boolean;
   umTitulo: boolean;
@@ -168,9 +168,10 @@ export async function liberarVotacao(v: VotacaoCompleta): Promise<string> {
       titulo: v.titulo, produto: v.produto, tipo: v.tipo, setor_ids: v.setorIds, equipe_ids: v.equipeIds,
       cargos: v.cargos, cargos_eleitores: v.cargosEleitores,
       perguntas: v.perguntas.map(p => ({ id: p.id, emoji: p.emoji, texto: p.texto })),
-      participantes: v.participantes, eleitores: v.tipo === 'lideranca' ? null : v.eleitores,
+      // Liderança e destaques (15/12/2026): quem concorre é quem vota.
+      participantes: v.participantes, eleitores: v.tipo === 'gerentes' ? v.eleitores : null,
       um_por_candidato: v.umPorCandidato, um_titulo: v.umTitulo,
-      cedula_por_eleitor: v.tipo === 'lideranca' ? null : v.cedulaPorEleitor ?? null,
+      cedula_por_eleitor: v.tipo === 'gerentes' ? v.cedulaPorEleitor ?? null : null,
     },
   });
   try {
@@ -218,7 +219,7 @@ export const liberarResultado = (id: string) => rpc<void>('fn_votacao_lideranca_
 export function montarDoRetrato(r: RetratoDaVotacao): { cedula: ItemDaCedula[]; pessoas: Map<string, Candidato> } {
   const candidatos: Candidato[] = r.participantes.map(p => ({
     id: p.id,
-    nome: (p.nome ?? '').trim() || (regrasDoRetrato(r).tipo === 'gerentes' ? 'Gerente' : 'Líder'),
+    nome: (p.nome ?? '').trim() || textosDo(regrasDoRetrato(r).tipo).Pessoa,
     foto: p.foto || null,
     perfil: p.perfil ?? 'lider',
     setor: p.setor?.trim() || PERFIL_LABELS[p.perfil ?? ''] || 'Sem setor',
