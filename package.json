@@ -28,6 +28,7 @@
     "analyze": "vite build --mode analyze",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "fumaca": "playwright test -c playwright.fumaca.config.ts",
     "prepare": "husky",
     "robo59:build": "node scripts/robo59/build.mjs"
   },

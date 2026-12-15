@@ -1,0 +1,82 @@
+# Fumaça em produção: o site no ar abre de verdade?
+#
+# Roda os testes de tests/fumaca contra o endereço do site (padrão: produção).
+# Só faz o que um visitante sem login faz — ver playwright.fumaca.config.ts.
+#
+# Dois jeitos de rodar:
+# - à mão, depois de um deploy pelo Coolify: Actions › «Fumaça em produção» ›
+#   Run workflow (ou `npm run fumaca` no PC);
+# - chamado pelo imagem.yml depois do deploy automático, com `versao_antes`:
+#   aí ele espera o /version.json mudar (o deploy terminou) antes de testar.
+name: Fumaça em produção
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Endereço do site
+        default: https://gestaodeacordos.bookplay.com.br
+        required: true
+  workflow_call:
+    inputs:
+      url:
+        type: string
+        default: https://gestaodeacordos.bookplay.com.br
+      versao_antes:
+        description: /version.json de antes do deploy; vazio = testar já
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  fumaca:
+    name: Fumaça em ${{ inputs.url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Esperar a versão nova entrar no ar
+        if: inputs.versao_antes != ''
+        shell: bash
+        env:
+          URL: ${{ inputs.url }}
+          ANTES: ${{ inputs.versao_antes }}
+        run: |
+          set -uo pipefail
+          # O deploy no Coolify leva alguns minutos; 25 min é folga.
+          for i in $(seq 1 100); do
+            agora=$(curl -sS -m 15 "${URL%/}/version.json?_t=$(date +%s)" | grep -oE '[0-9]{10,}' || true)
+            if [ -n "$agora" ] && [ "$agora" != "$ANTES" ]; then
+              echo "Versão nova no ar: $ANTES → $agora"; exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::A versão não mudou em 25 min ($ANTES). O deploy falhou ou ainda não terminou."
+          exit 1
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Testes de fumaça
+        env:
+          FUMACA_URL: ${{ inputs.url }}
+        run: npm run fumaca
+
+      - name: Relatório (só quando falha)
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: fumaca-relatorio
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
