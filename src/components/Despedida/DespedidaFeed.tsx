@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  DURACAO_SEGUNDOS, formatarRelogio, inicioDaContagem, marcarEncerrada, segundosRestantes,
+  armazemDoNavegador, DURACAO_SEGUNDOS, formatarRelogio, inicioDaContagem, marcarEncerrada, segundosRestantes,
 } from '@/lib/despedida/regras';
 import { PostParceria } from './PostParceria';
 
@@ -21,7 +21,7 @@ const PARCELAS = 5;
  * que passa quita uma.
  */
 export function DespedidaFeed({ novoLink, semBanco = false, duracao = DURACAO_SEGUNDOS }: Props) {
-  const [inicio] = useState(() => inicioDaContagem(window.localStorage, Date.now()));
+  const [inicio] = useState(() => inicioDaContagem(armazemDoNavegador(), Date.now()));
   const [restam, setRestam] = useState(() => segundosRestantes(inicio, Date.now(), duracao));
   const [abriuOutraAba, setAbriuOutraAba] = useState(false);
 
@@ -32,12 +32,12 @@ export function DespedidaFeed({ novoLink, semBanco = false, duracao = DURACAO_SE
 
   useEffect(() => {
     if (restam > 0) return;
-    marcarEncerrada(window.localStorage);
+    marcarEncerrada(armazemDoNavegador());
     window.location.replace(novoLink);
   }, [restam, novoLink]);
 
   const irAgora = () => {
-    marcarEncerrada(window.localStorage);
+    marcarEncerrada(armazemDoNavegador());
     const aba = window.open(novoLink, '_blank');
     // Bloqueador de pop-up: vai nesta mesma aba.
     if (!aba) { window.location.replace(novoLink); return; }

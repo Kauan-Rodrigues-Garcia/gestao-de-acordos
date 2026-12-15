@@ -43,6 +43,34 @@ export function normalizarEstado(valor: unknown): EstadoDespedida {
 
 type Armazem = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+const naMemoria = new Map<string, string>();
+const armazemNaMemoria: Armazem = {
+  getItem: (chave) => naMemoria.get(chave) ?? null,
+  setItem: (chave, valor) => { naMemoria.set(chave, valor); },
+  removeItem: (chave) => { naMemoria.delete(chave); },
+};
+
+/**
+ * O `localStorage`, ou a memória da aba quando o navegador não deixa usar.
+ *
+ * Safari com armazenamento bloqueado devolve `window.localStorage === null`
+ * (Sentry GESTAO-DE-ACORDOS-24, 14/12/2026: «null is not an object (evaluating
+ * 'e.getItem')» em `encerrada`); outros navegadores lançam SecurityError.
+ * A despedida não pode quebrar por isso: sem armazenamento, a contagem só não
+ * sobrevive ao F5.
+ */
+export function armazemDoNavegador(janela: { localStorage?: Storage | null } = window): Armazem {
+  let local: Storage | null | undefined = null;
+  try { local = janela.localStorage; } catch { /* bloqueado */ }
+  if (!local) return armazemNaMemoria;
+  const disco = local;
+  return {
+    getItem: (chave) => { try { return disco.getItem(chave); } catch { return armazemNaMemoria.getItem(chave); } },
+    setItem: (chave, valor) => { try { disco.setItem(chave, valor); } catch { armazemNaMemoria.setItem(chave, valor); } },
+    removeItem: (chave) => { try { disco.removeItem(chave); } catch { armazemNaMemoria.removeItem(chave); } },
+  };
+}
+
 /** Quando esta pessoa abriu o feed pela primeira vez (ms). Grava agora se ainda não abriu. */
 export function inicioDaContagem(armazem: Armazem, agora: number): number {
   const salvo = Number(armazem.getItem(CHAVE_INICIO));
