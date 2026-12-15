@@ -36,6 +36,18 @@ vi.mock('tesseract.js', () => ({
   PSM: { AUTO: '3', SINGLE_BLOCK: '6' },
 }));
 
+// ── Web Animations (Element.animate): fora, como no happy-dom 20 ─────────────
+// O happy-dom 21 passou a ter `Element.prototype.animate`. Ao achá-lo, o
+// framer-motion troca para animação «acelerada» e, ao desmontar, chama
+// `Animation.cancel()`, que no happy-dom rejeita a promessa `finished` com
+// AbortError sem ninguém ouvindo: 388 «Unhandled Rejection» no CI (todos os
+// testes passavam, mas o Vitest reprova a rodada).
+//
+// Sem `animate`, o framer-motion volta ao caminho de JS que sempre usou nos
+// testes: o ambiente fica igual ao do happy-dom 20, com o qual a suíte inteira
+// já passava.
+delete (Element.prototype as { animate?: unknown }).animate;
+
 // Limpeza automática do DOM entre testes (evita vazamento de renderizações).
 //
 // E o mesmo para o CACHE INSTANTÂNEO, pelo mesmo motivo: ele é um `Map` de
