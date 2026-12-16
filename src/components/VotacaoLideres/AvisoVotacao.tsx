@@ -12,7 +12,8 @@
  *     faz isso por Configurações e não recebe o card.
  *   - o gerente (cargo gerencia) que administra os Destaques do setor
  *     (16/12/2026, o banco só lista os dele): com a votação aberta, card
- *     «Acompanhar» (`AcompanhamentoVotacao` sem a parcial, com «Encerrar»);
+ *     «Acompanhar», que abre o painel ao vivo (`PainelAoVivoDestaques`: a
+ *     parcial, quem falta e «Encerrar»);
  *     encerrada, o mesmo «Abrir a apuração» da diretoria, com «Reabrir».
  *
  * Quem não participa de nada não vê nada. Banco sem a migration: o card não
@@ -37,7 +38,7 @@ import { CardDaVotacao } from './CardDaVotacao';
 const TelaVotacao = lazy(() => import('./TelaVotacao').then(m => ({ default: m.TelaVotacao })));
 const TelaResultado = lazy(() => import('./TelaResultado').then(m => ({ default: m.TelaResultado })));
 const ApuracaoDiretoria = lazy(() => import('./ApuracaoDiretoria').then(m => ({ default: m.ApuracaoDiretoria })));
-const AcompanhamentoVotacao = lazy(() => import('./AcompanhamentoVotacao').then(m => ({ default: m.AcompanhamentoVotacao })));
+const PainelAoVivoDestaques = lazy(() => import('./PainelAoVivoDestaques').then(m => ({ default: m.PainelAoVivoDestaques })));
 
 const INTERVALO_MS = 5 * 60_000;
 const FOLGA_MS = 60_000;
@@ -187,7 +188,7 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
           onReaberto={!ehDiretoria && apurando.tipo === 'destaques' ? () => { setApurando(null); void carregar(true); } : undefined} />
       )}
       {acompanhando && (
-        <AcompanhamentoVotacao votacaoId={acompanhando.id} titulo={acompanhando.titulo} estado="aberta" semParcial
+        <PainelAoVivoDestaques votacaoId={acompanhando.id} titulo={acompanhando.titulo}
           onFechar={() => { setAcompanhando(null); void carregar(true); }}
           onEncerrar={async () => {
             await encerrarVotacao(acompanhando.id);

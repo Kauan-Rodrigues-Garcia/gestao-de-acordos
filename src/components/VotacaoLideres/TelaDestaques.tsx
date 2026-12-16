@@ -76,7 +76,7 @@ function TituloComAno({ texto }: { texto: string }) {
 }
 
 /** Foto grande do cartão; sem foto, as iniciais num degradê. */
-function Rosto({ p, className }: { p: Candidato | undefined; className?: string }) {
+export function Rosto({ p, className }: { p: Candidato | undefined; className?: string }) {
   if (p?.foto) return <img src={p.foto} alt="" draggable={false} loading="lazy" decoding="async" className={cn('object-cover', className)} />;
   return (
     <span aria-hidden="true" className={cn('grid place-items-center bg-gradient-to-br from-indigo-400 to-fuchsia-500 font-black text-white', className)}>
@@ -86,7 +86,7 @@ function Rosto({ p, className }: { p: Candidato | undefined; className?: string 
 }
 
 /** As estrelinhas do fundo: fixas, sorteadas uma vez (a pulsação é CSS e pausa sem ninguém olhando). */
-function CeuEstrelado({ semente }: { semente: number }) {
+export function CeuEstrelado({ semente }: { semente: number }) {
   const estrelas = useMemo(() => {
     const r = aleatorio(semente + 7);
     return Array.from({ length: 28 }, () => ({ x: r() * 100, y: r() * 100, t: 1 + r() * 2.5, d: r() * 3 }));

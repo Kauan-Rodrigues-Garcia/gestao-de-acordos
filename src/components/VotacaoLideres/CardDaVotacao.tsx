@@ -27,8 +27,8 @@ const TEXTOS: Record<TipoDoCard, { pilula: string; titulo: string; texto: string
     texto: ': veja quem levou cada categoria.' },
   apurar: { pilula: 'Apuração pendente', titulo: 'Falta liberar o resultado', emoji: '⚖️', botao: 'Abrir a apuração',
     texto: ': a votação encerrou. Decida os empates e libere o resultado para os líderes.' },
-  acompanhar: { pilula: 'Acompanhar a votação', titulo: 'A votação está rolando', emoji: '📊', botao: 'Acompanhar',
-    texto: ': veja quem já votou e quem falta, e encerre quando for a hora. Os votos continuam secretos.' },
+  acompanhar: { pilula: 'Votação ao vivo', titulo: 'A votação está rolando', emoji: '📊', botao: 'Acompanhar ao vivo',
+    texto: ': veja quem está na frente em cada categoria, quem falta votar, e encerre quando for a hora. Em quem cada um votou continua secreto.' },
 };
 
 interface Props {

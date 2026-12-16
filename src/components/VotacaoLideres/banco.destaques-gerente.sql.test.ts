@@ -5,7 +5,7 @@
  * não é o banco de produção), por cima das migrations da votação.
  *
  * O que importa provar (pedido de 16/12/2026): o gerente do setor acompanha
- * sem ver a parcial, encerra, reabre, decide e TROCA qualquer categoria e
+ * com a parcial ao vivo (20261216150000) — nunca em quem cada um votou —, encerra, reabre, decide e TROCA qualquer categoria e
  * libera — só nos destaques do setor dele. Em quem cada um votou continua só
  * com o super_admin, e na liderança nada muda.
  */
@@ -99,9 +99,11 @@ beforeAll(async () => {
     '20261112180000_votacao_gerentes_perfil.sql', '20261112235500_votacao_gerentes_nao_votam.sql',
     '20261215160000_votacao_destaques.sql',
   ]) await db.exec(ler(m));
-  const nova = ler('20261216140000_votacao_destaques_gerente_administra.sql');
-  await db.exec(nova);
-  await db.exec(nova); // reexecutável
+  for (const m of ['20261216140000_votacao_destaques_gerente_administra.sql', '20261216150000_votacao_destaques_parcial_ao_vivo.sql']) {
+    const nova = ler(m);
+    await db.exec(nova);
+    await db.exec(nova); // reexecutável
+  }
 });
 
 beforeEach(async () => { await db.exec('delete from public.votacao_lideranca;'); });
@@ -120,12 +122,14 @@ describe('Destaques: o gerente do setor administra', () => {
     await expect(listar(GOFF)).rejects.toThrow(/NAO_AUTORIZADO/);
   });
 
-  it('aberta: acompanha quem votou, sem a parcial e sem saber em quem', async () => {
+  it('aberta: acompanha quem votou e a parcial ao vivo, sem saber em quem cada um votou', async () => {
     const id = await gravar();
     await mudar(id, 'abrir');
     await votar(O1, id, tudo(O2));
     const a = await apuracao(id, G);
-    expect(a.contagem).toBeNull();
+    // A parcial: só quantos votos cada pessoa tem, sem o eleitor.
+    expect(a.contagem).toEqual(expect.arrayContaining([{ pergunta_id: 'q1', candidato_id: O2, votos: 1 }]));
+    expect(JSON.stringify(a.contagem)).not.toContain(O1);
     expect(a.envios?.map(e => e.eleitor_id)).toEqual([O1]);
     await expect(apuracao(id, GFORA)).rejects.toThrow(/NAO_AUTORIZADO/);
     await expect(apuracao(id, GOFF)).rejects.toThrow(/NAO_AUTORIZADO/);
@@ -176,6 +180,7 @@ describe('Destaques: o gerente do setor administra', () => {
     const lid = await gravar({ tipo: 'lideranca', perguntas: P15, um_por_candidato: false, um_titulo: false });
     await mudar(lid, 'abrir');
     await expect(apuracao(lid, G)).rejects.toThrow(/NAO_AUTORIZADO/);
+    expect((await apuracao(lid, DIR)).contagem).toBeNull(); // aberta: a diretoria segue sem a parcial
     await expect(mudar(lid, 'encerrar', G)).rejects.toThrow(/NAO_AUTORIZADO/);
     await votar(O1, lid, tudo(O2, P15));
     await mudar(lid, 'encerrar', DIR);
