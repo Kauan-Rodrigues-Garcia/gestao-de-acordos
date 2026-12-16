@@ -48,6 +48,9 @@ senha, token, link de reset, motivo do pedido nem descrição do ticket.
 | `APP_URL` | `https://gestaodeacordos.bookplay.com.br` | não (sem ela, o e-mail não traz link) |
 | `AVISOS_EMAIL_INTERVALO_S` | `60` | não |
 
+Com `SMTP_USUARIO` e sem `SMTP_SENHA` os avisos ficam desligados (o log diz
+`falta SMTP_SENHA`): assim nenhum aviso gasta as tentativas com login recusado.
+
 `SMTP_SEM_TLS=true` só para um relay na rede interna sem TLS; sem isso o
 servidor se recusa a mandar a senha do SMTP em aberto.
 

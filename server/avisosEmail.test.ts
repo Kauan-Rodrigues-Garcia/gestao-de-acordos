@@ -90,9 +90,15 @@ describe('configDoAmbiente', () => {
     expect(configDoAmbiente({})).toEqual({ faltando: 'AVISOS_EMAIL_PARA' });
     expect(configDoAmbiente({ AVISOS_EMAIL_PARA: 'a@b.com' })).toEqual({ faltando: 'SMTP_HOST' });
   });
+  it('usuário sem senha fica desligado (não gasta as tentativas)', () => {
+    expect(configDoAmbiente({
+      AVISOS_EMAIL_PARA: 'a@b.com', SMTP_HOST: 'smtp.x', SMTP_USUARIO: 'u@x.com',
+      SUPABASE_URL: 'http://sb', SUPABASE_SERVICE_ROLE_KEY: 'k',
+    })).toEqual({ faltando: 'SMTP_SENHA' });
+  });
   it('465 é TLS direto; remetente cai no usuário', () => {
     const c = configDoAmbiente({
-      AVISOS_EMAIL_PARA: 'a@b.com, Nome <c@d.com>; lixo', SMTP_HOST: 'smtp.x', SMTP_USUARIO: 'u@x.com',
+      AVISOS_EMAIL_PARA: 'a@b.com, Nome <c@d.com>; lixo', SMTP_HOST: 'smtp.x', SMTP_USUARIO: 'u@x.com', SMTP_SENHA: 's',
       SUPABASE_URL: 'http://127.0.0.1:3000/', SUPABASE_SERVICE_ROLE_KEY: 'k',
     }) as ConfigAvisos;
     expect(c.para).toEqual(['a@b.com', 'c@d.com']);
@@ -116,7 +122,7 @@ describe('rodada', () => {
       enviados.push(e.assunto);
     };
     const cfg = configDoAmbiente({
-      AVISOS_EMAIL_PARA: 'a@b.com', SMTP_HOST: 'h', SMTP_USUARIO: 'u@x.com',
+      AVISOS_EMAIL_PARA: 'a@b.com', SMTP_HOST: 'h', SMTP_USUARIO: 'u@x.com', SMTP_SENHA: 's',
       SUPABASE_URL: 'http://sb', SUPABASE_SERVICE_ROLE_KEY: 'k',
     }) as ConfigAvisos;
     expect(await rodada(cfg, enviar as never, buscar)).toBe(1);

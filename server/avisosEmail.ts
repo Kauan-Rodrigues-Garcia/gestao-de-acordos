@@ -232,6 +232,9 @@ export function configDoAmbiente(env: NodeJS.ProcessEnv): ConfigAvisos | { falta
   const porta = Number(env.SMTP_PORTA) || 465;
   const seguro = env.SMTP_SEGURO ? env.SMTP_SEGURO === 'true' : porta === 465;
   const usuario = env.SMTP_USUARIO?.trim() || undefined;
+  // Usuário sem senha: o servidor recusaria o login e cada aviso gastaria as 5
+  // tentativas à toa. Fica desligado até a senha entrar.
+  if (usuario && !env.SMTP_SENHA) return { faltando: 'SMTP_SENHA' };
   const de = env.SMTP_DE?.trim() || (usuario ? `Gestão de Acordos <${usuario}>` : '');
   if (!de) return { faltando: 'SMTP_DE' };
   const intervaloS = Number(env.AVISOS_EMAIL_INTERVALO_S) || 60;
