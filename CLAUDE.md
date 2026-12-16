@@ -44,15 +44,14 @@ alteração precisa do seu próprio "pode".
 Mostre o SQL exato que pretende rodar, diga o que ele altera e quantas linhas deve
 atingir, e espere o "pode". Não rode primeiro para depois relatar.
 
-### Escrita está aberta no MCP
+### MCP do Supabase só lê
 
-O `.mcp.json` está com `read_only=false`. Isso significa que `execute_sql`
-executa `DROP`, `DELETE`, `UPDATE` e `ALTER` de verdade. A trava técnica foi
-retirada de propósito — a trava que sobrou é esta regra aqui.
+O `.mcp.json` está com `read_only=true` desde 16/12/2026: o MCP não escreve
+mais. A leitura continua dentro da regra acima (precisa do "pode").
 
 Atenção: o MCP do Supabase aponta para o projeto **antigo** da nuvem, não para a
-produção atual. O que ele lê está congelado em 14/12/2026, e o que ele escreve
-não chega ao app. Não use o MCP para conferir ou corrigir a produção.
+produção atual. O que ele lê está congelado em 14/12/2026. Não use o MCP para
+conferir ou corrigir a produção.
 
 ## Deploy
 
