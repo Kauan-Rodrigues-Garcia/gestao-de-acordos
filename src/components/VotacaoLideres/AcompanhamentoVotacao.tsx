@@ -13,18 +13,24 @@
  *
  * As contas moram em `acompanhamento.ts`; o banco, em `lerAcompanhamento`.
  * Lê ao abrir, no «Atualizar» e a cada minuto com a aba à vista.
+ *
+ * Desde 16/12/2026 abre também para o gerente que administra os Destaques do
+ * setor (card «Acompanhar», `AvisoVotacao`): `semParcial` esconde a aba da
+ * parcial (o banco nem manda a contagem com a votação aberta) e `onEncerrar`
+ * põe o botão de encerrar.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import {
-  BarChart3, CheckCircle2, Clock, Copy, Eye, EyeOff, Loader2, RefreshCw, Search, Trophy, Users, X,
+  BarChart3, CheckCircle2, Clock, Copy, Eye, EyeOff, Loader2, Lock, RefreshCw, Search, Trophy, Users, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { nomeCurto, type ResultadoDaPergunta } from './cedula';
-import { lerAcompanhamento, mensagemDoErro, type ApuracaoDaVotacao, type EstadoDaVotacao } from './banco';
+import { lerAcompanhamento, mensagemDoErro, regrasDoRetrato, type ApuracaoDaVotacao, type EstadoDaVotacao } from './banco';
+import { textosDo } from './textos';
 import {
   montarAcompanhamento, passaNoFiltro, textoDeQuemFalta, type FiltroDeStatus,
 } from './acompanhamento';
@@ -42,11 +48,15 @@ interface Props {
   titulo: string;
   estado: EstadoDaVotacao;
   onFechar: () => void;
+  /** Sem a aba da parcial (o gerente que administra os Destaques, 16/12/2026). */
+  semParcial?: boolean;
+  /** Com o botão «Encerrar a votação» (só com ela aberta). Quem chama fecha a tela depois. */
+  onEncerrar?: () => Promise<void>;
 }
 
 type Aba = 'participacao' | 'parcial';
 
-export function AcompanhamentoVotacao({ votacaoId, titulo, estado, onFechar }: Props) {
+export function AcompanhamentoVotacao({ votacaoId, titulo, estado, onFechar, semParcial, onEncerrar }: Props) {
   const [dados, setDados] = useState<{ retrato: ApuracaoDaVotacao; comParcial: boolean } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [lendo, setLendo] = useState(false);
@@ -57,6 +67,7 @@ export function AcompanhamentoVotacao({ votacaoId, titulo, estado, onFechar }: P
   const [busca, setBusca] = useState('');
   const [parcialVisivel, setParcialVisivel] = useState(false);
   const [soEmpates, setSoEmpates] = useState(false);
+  const [encerrando, setEncerrando] = useState(false);
 
   const carregar = useCallback(async () => {
     setLendo(true);
@@ -94,6 +105,23 @@ export function AcompanhamentoVotacao({ votacaoId, titulo, estado, onFechar }: P
     [a, status, setor, busca],
   );
 
+  const encerrar = async () => {
+    if (!onEncerrar || encerrando) return;
+    const faltam = a?.resumo.faltam ?? 0;
+    const aviso = faltam
+      ? `Encerrar «${titulo}»? ${faltam} ${faltam === 1 ? 'pessoa ainda não votou e não vai' : 'pessoas ainda não votaram e não vão'} poder votar. Depois vem a apuração.`
+      : `Encerrar «${titulo}»? Depois vem a apuração.`;
+    if (!window.confirm(aviso)) return;
+    setEncerrando(true);
+    try {
+      await onEncerrar();
+    } catch (e) {
+      toast.error('Não deu para encerrar', { description: mensagemDoErro(e) });
+    } finally {
+      setEncerrando(false);
+    }
+  };
+
   const copiarQuemFalta = async () => {
     if (!a) return;
     try {
@@ -123,7 +151,7 @@ export function AcompanhamentoVotacao({ votacaoId, titulo, estado, onFechar }: P
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary"><BarChart3 className="h-5 w-5" /></span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">Votação da Liderança · acompanhamento</p>
+            <p className="truncate text-sm font-semibold">{textosDo(dados ? regrasDoRetrato(dados.retrato).tipo : undefined).nome} · acompanhamento</p>
             <p className="truncate text-[11px] text-muted-foreground">
               {titulo}{lidoEm ? ` · atualizado às ${lidoEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}
               {estado === 'aberta' ? ' · atualiza sozinho a cada minuto' : ''}
@@ -131,6 +159,11 @@ export function AcompanhamentoVotacao({ votacaoId, titulo, estado, onFechar }: P
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {onEncerrar && estado === 'aberta' && (
+            <Button size="sm" variant="outline" className="h-8 gap-1 text-xs" disabled={encerrando || !a} onClick={() => void encerrar()}>
+              {encerrando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />} Encerrar<span className="hidden sm:inline"> a votação</span>
+            </Button>
+          )}
           <Button size="sm" variant="ghost" className="h-8 gap-1 text-xs" disabled={lendo} onClick={() => void carregar()}>
             <RefreshCw className={cn('h-3.5 w-3.5', lendo && 'animate-spin')} /> <span className="hidden sm:inline">Atualizar</span>
           </Button>
@@ -175,14 +208,14 @@ export function AcompanhamentoVotacao({ votacaoId, titulo, estado, onFechar }: P
               </div>
             </section>
 
-            <div role="tablist" aria-label="Acompanhar" className="flex w-fit overflow-hidden rounded-md border text-xs">
+            {!semParcial && <div role="tablist" aria-label="Acompanhar" className="flex w-fit overflow-hidden rounded-md border text-xs">
               {([['participacao', 'Participação', Users], ['parcial', 'Parcial dos votos', Trophy]] as const).map(([v, t, Icone]) => (
                 <button key={v} type="button" role="tab" aria-selected={aba === v} onClick={() => setAba(v)}
                   className={cn('flex items-center gap-1.5 px-3 py-1.5 font-medium', aba === v ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
                   <Icone className="h-3.5 w-3.5" /> {t}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {aba === 'participacao' && (
               <>
@@ -260,7 +293,7 @@ export function AcompanhamentoVotacao({ votacaoId, titulo, estado, onFechar }: P
               </>
             )}
 
-            {aba === 'parcial' && (
+            {aba === 'parcial' && !semParcial && (
               <Parcial
                 comParcial={dados?.comParcial ?? false}
                 visivel={parcialVisivel}

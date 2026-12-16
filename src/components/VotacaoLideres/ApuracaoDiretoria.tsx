@@ -7,15 +7,18 @@
  * grava cada desempate na hora e libera o resultado — o banco só deixa liberar
  * com todos os empates decididos. Liberado, os líderes veem o card «Saiu o
  * resultado».
+ *
+ * 16/12/2026: abre também para o gerente que administra os Destaques do setor;
+ * com `onReaberto`, aparece «Reabrir a votação» (para quem faltou votar).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { FileSpreadsheet, Loader2, Scale, X } from 'lucide-react';
+import { FileSpreadsheet, Loader2, RotateCcw, Scale, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { apurar, type Desempates, type Votos } from './cedula';
 import {
-  desempatar, lerApuracao, liberarResultado, mensagemDoErro, montarDoRetrato, regrasDoRetrato, type ApuracaoDaVotacao,
+  desempatar, lerApuracao, liberarResultado, mensagemDoErro, montarDoRetrato, reabrirVotacao, regrasDoRetrato, type ApuracaoDaVotacao,
 } from './banco';
 import { textosDo } from './textos';
 import { VisaoDiretoria } from './VisaoDiretoria';
@@ -28,9 +31,11 @@ interface Props {
   onFechar: () => void;
   /** Depois de liberar: quem abriu recarrega a lista / o card. */
   onLiberado: () => void;
+  /** Presente: botão «Reabrir a votação»; chamado depois de reabrir (o gerente nos destaques). */
+  onReaberto?: () => void;
 }
 
-export function ApuracaoDiretoria({ votacaoId, titulo, onFechar, onLiberado }: Props) {
+export function ApuracaoDiretoria({ votacaoId, titulo, onFechar, onLiberado, onReaberto }: Props) {
   const [retrato, setRetrato] = useState<ApuracaoDaVotacao | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const ocupado = useRef(false);
@@ -98,6 +103,21 @@ export function ApuracaoDiretoria({ votacaoId, titulo, onFechar, onLiberado }: P
     }
   };
 
+  const aoReabrir = async () => {
+    if (ocupado.current || !onReaberto) return;
+    if (!window.confirm(`Reabrir «${titulo}»? Quem ainda não votou volta a poder votar. As decisões já tomadas ficam gravadas.`)) return;
+    ocupado.current = true;
+    try {
+      await reabrirVotacao(votacaoId);
+      toast.success('Votação reaberta', { description: 'Quem faltou já pode votar de novo.' });
+      onReaberto();
+    } catch (e) {
+      toast.error('Não deu para reabrir', { description: mensagemDoErro(e) });
+    } finally {
+      ocupado.current = false;
+    }
+  };
+
   return createPortal(
     <div className="fixed inset-0 z-[95] flex flex-col bg-background text-foreground" role="dialog" aria-modal="true" aria-label={`Apuração: ${titulo}`}>
       <header className="flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
@@ -109,6 +129,11 @@ export function ApuracaoDiretoria({ votacaoId, titulo, onFechar, onLiberado }: P
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {onReaberto && retrato?.votacao.estado === 'encerrada' && !guardada && (
+            <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => void aoReabrir()}>
+              <RotateCcw className="h-4 w-4" /> <span className="hidden sm:inline">Reabrir</span>
+            </Button>
+          )}
           {/* A planilha sai do que está na tela, com as decisões de agora. */}
           <Button variant="outline" size="sm" className="gap-1.5" disabled={!retrato}
             onClick={() => {

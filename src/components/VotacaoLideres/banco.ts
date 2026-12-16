@@ -86,7 +86,7 @@ export const enviarVotos = (id: string, votos: MeusVotos, comecouEm: string | nu
 
 export type EstadoDaVotacao = 'rascunho' | 'aberta' | 'encerrada' | 'liberada' | 'cancelada';
 
-/** Uma linha de `fn_votacao_lideranca_listar` (diretoria e super_admin). */
+/** Uma linha de `fn_votacao_lideranca_listar` (diretoria e super_admin; o gerente, só os destaques do setor dele). */
 export interface VotacaoNaLista {
   id: string;
   titulo: string;

@@ -6,17 +6,19 @@
  *   resultado  a diretoria liberou o resultado → «Ver resultado»
  *   apurar     (só a diretoria, 09/11/2026) a votação encerrou e falta decidir
  *              os empates e liberar → «Abrir a apuração»
+ *   acompanhar (16/12/2026) o gerente que administra os Destaques do setor,
+ *              com a votação aberta → «Acompanhar» (quem votou e quem falta)
  *
  * Minimiza numa pílula (fica no canto até votar). O de resultado dá para
  * dispensar. Só apresentação: quem decide quando aparece é `AvisoVotacao`.
  */
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Scale, Trophy, Vote, X } from 'lucide-react';
+import { BarChart3, ChevronDown, Scale, Trophy, Vote, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { textosDo, type TipoDaVotacao } from './textos';
 
-export type TipoDoCard = 'votar' | 'resultado' | 'apurar';
+export type TipoDoCard = 'votar' | 'resultado' | 'apurar' | 'acompanhar';
 
 const TEXTOS: Record<TipoDoCard, { pilula: string; titulo: string; texto: string; botao: string; emoji: string }> = {
   votar: { pilula: 'Votação da Liderança', titulo: 'Sua vez de votar!', emoji: '🗳️', botao: 'Votar agora',
@@ -25,6 +27,8 @@ const TEXTOS: Record<TipoDoCard, { pilula: string; titulo: string; texto: string
     texto: ': veja quem levou cada categoria.' },
   apurar: { pilula: 'Apuração pendente', titulo: 'Falta liberar o resultado', emoji: '⚖️', botao: 'Abrir a apuração',
     texto: ': a votação encerrou. Decida os empates e libere o resultado para os líderes.' },
+  acompanhar: { pilula: 'Acompanhar a votação', titulo: 'A votação está rolando', emoji: '📊', botao: 'Acompanhar',
+    texto: ': veja quem já votou e quem falta, e encerre quando for a hora. Os votos continuam secretos.' },
 };
 
 interface Props {
@@ -47,15 +51,17 @@ interface Props {
   demo?: boolean;
   /** 12/11/2026: liderança (padrão) ou gerentes. */
   tipoDaVotacao?: TipoDaVotacao;
+  /** Uma linha a mais embaixo do texto (o «22 de 37 já votaram» do acompanhar). */
+  detalhe?: string;
 }
 
-export function CardDaVotacao({ tipo, titulo, minimizado, onAbrir, onMinimizar, onExpandir, onDispensar, recuoEsquerda = 16, acimaDoRodape, demo, tipoDaVotacao = 'lideranca' }: Props) {
+export function CardDaVotacao({ tipo, titulo, minimizado, onAbrir, onMinimizar, onExpandir, onDispensar, recuoEsquerda = 16, acimaDoRodape, demo, tipoDaVotacao = 'lideranca', detalhe }: Props) {
   const votar = tipo === 'votar';
   const tv = textosDo(tipoDaVotacao);
   const base = TEXTOS[tipo];
   // Os textos foram escritos para a liderança; nas outras trocam as palavras.
   const destaques = tipoDaVotacao === 'destaques';
-  const t = tipoDaVotacao === 'lideranca' ? base : destaques ? {
+  const t = tipoDaVotacao === 'lideranca' || tipo === 'acompanhar' ? base : destaques ? {
     ...base,
     pilula: tipo === 'votar' ? tv.nome : base.pilula,
     emoji: tipo === 'votar' ? '🌟' : base.emoji,
@@ -70,7 +76,7 @@ export function CardDaVotacao({ tipo, titulo, minimizado, onAbrir, onMinimizar, 
       : tipo === 'apurar' ? ': a votação encerrou. Confira o perfil de cada gerente e libere o resultado.'
       : base.texto,
   };
-  const Icone = tipo === 'votar' ? Vote : tipo === 'apurar' ? Scale : Trophy;
+  const Icone = tipo === 'votar' ? Vote : tipo === 'apurar' ? Scale : tipo === 'acompanhar' ? BarChart3 : Trophy;
   return (
     <div className="fixed bottom-4 left-4 z-[45] print:hidden md:left-[var(--recuo-votacao)]"
       style={{
@@ -120,6 +126,7 @@ export function CardDaVotacao({ tipo, titulo, minimizado, onAbrir, onMinimizar, 
                 <strong className="text-foreground">{titulo}</strong>
                 {t.texto}
               </p>
+              {detalhe && <p className="mt-1.5 text-sm font-semibold tabular-nums">{detalhe}</p>}
               <Button size="lg" onClick={onAbrir}
                 className={cn('mt-4 h-12 w-full gap-2 text-base', destaques && 'bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 font-bold text-slate-900 hover:opacity-90')}>
                 <Icone className="h-5 w-5" /> {t.botao}

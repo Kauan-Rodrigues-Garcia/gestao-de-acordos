@@ -14,10 +14,14 @@
  * banco (`situacaoDasDecisoes` = `fn_vl_pendentes`), que confere de novo ao
  * liberar. «Liberar o resultado» só destrava sem nada pendente; aí começa a
  * revelação (`ResultadoVotacao`).
+ *
+ * Destaques do Ano (16/12/2026): quem decide é também o gerente do setor, e
+ * dá para TROCAR o vencedor de qualquer categoria («Trocar»), não só das que
+ * pedem decisão — o banco aceita (`fn_votacao_lideranca_desempatar`).
  */
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, ChevronDown, Copy, Eye, Scale, Trophy, Unlock } from 'lucide-react';
+import { Check, ChevronDown, Copy, Eye, Repeat, Scale, Trophy, Unlock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
@@ -36,6 +40,8 @@ interface Props {
   /** A mesma pessoa em 1º em mais de uma pede decisão (padrão). Ver `situacaoDasDecisoes`. */
   umTitulo?: boolean;
   tipo?: TipoDaVotacao;
+  /** «Trocar» em toda categoria (padrão: só nos destaques). */
+  podeTrocar?: boolean;
 }
 
 type Filtro = 'decidir' | 'todas';
@@ -45,8 +51,13 @@ const OPCOES = 4;
 
 const emojis = (ps: readonly Pergunta[]) => ps.map(p => p.emoji).join(' ');
 
-export function VisaoDiretoria({ resultados, pessoas, desempates, onDesempatar, onLiberar, umTitulo = true, tipo = 'lideranca' }: Props) {
+export function VisaoDiretoria({ resultados, pessoas, desempates, onDesempatar, onLiberar, umTitulo = true, tipo = 'lideranca', podeTrocar = tipo === 'destaques' }: Props) {
   const t = textosDo(tipo);
+  // Nos destaques quem decide pode ser o gerente do setor: o texto fala com quem está na tela.
+  const destaques = tipo === 'destaques';
+  const quem = destaques ? 'você' : 'a diretoria';
+  const [trocando, setTrocando] = useState<Set<string>>(() => new Set());
+  const alternarTroca = (id: string) => setTrocando(x => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const d = useMemo(() => situacaoDasDecisoes(resultados, desempates, { umTitulo }), [resultados, desempates, umTitulo]);
   // As que pedem (ou pediram) a diretoria: pendentes e já decididas.
   const paraDecidir = useMemo(
@@ -69,13 +80,14 @@ export function VisaoDiretoria({ resultados, pessoas, desempates, onDesempatar, 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
-            <Eye className="h-3 w-3" /> Só a diretoria vê
+            <Eye className="h-3 w-3" /> {destaques ? 'Só quem administra vê' : 'Só a diretoria vê'}
           </span>
           <h2 className="mt-2 text-2xl font-bold tracking-tight">Apuração antes da liberação</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {umTitulo
-              ? `Onde deu empate no 1º lugar, ou onde o mesmo ${t.pessoa} ficou em 1º em mais de uma categoria, a diretoria escolhe quem leva entre os mais votados dela.`
-              : `Onde deu empate no 1º lugar, a diretoria escolhe quem leva entre os mais votados. Nesta votação o mesmo ${t.pessoa} pode levar mais de uma categoria.`}
+              ? `Onde deu empate no 1º lugar, ou onde o mesmo ${t.pessoa} ficou em 1º em mais de uma categoria, ${quem} escolhe quem leva entre os mais votados dela.`
+              : `Onde deu empate no 1º lugar, ${quem} escolhe quem leva entre os mais votados. Nesta votação o mesmo ${t.pessoa} pode levar mais de uma categoria.`}
+            {podeTrocar && ' Em «Todas», o botão «Trocar» muda quem leva qualquer categoria.'}
           </p>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
@@ -101,7 +113,8 @@ export function VisaoDiretoria({ resultados, pessoas, desempates, onDesempatar, 
       <ul className="space-y-3">
         {lista.map(r => {
           const s = d.porPergunta.get(r.pergunta.id)!;
-          const pede = s.pendente || s.decidida;
+          const trocar = podeTrocar && trocando.has(r.pergunta.id) && !s.pendente && !s.decidida;
+          const pede = s.pendente || s.decidida || trocar;
           const escolhido = s.decidida ? desempates[r.pergunta.id] : null;
           const topo = r.linhas[0]?.votos ?? 0;
           const comVoto = r.linhas.filter(l => l.votos > 0);
@@ -123,8 +136,16 @@ export function VisaoDiretoria({ resultados, pessoas, desempates, onDesempatar, 
                     {s.empate ? <><Scale className="h-3 w-3" /> Empate · {r.vencedores.length} com {topo} votos</> : <><Copy className="h-3 w-3" /> Em 1º em mais de uma</>}
                   </span>
                 ) : (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                    <Trophy className="h-3 w-3" /> {topo} de {r.total} votos
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      <Trophy className="h-3 w-3" /> {topo} de {r.total} votos
+                    </span>
+                    {podeTrocar && (
+                      <button type="button" onClick={() => alternarTroca(r.pergunta.id)} aria-pressed={trocar}
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10">
+                        <Repeat className="h-3 w-3" /> {trocar ? 'Manter' : 'Trocar'}
+                      </button>
+                    )}
                   </span>
                 )}
               </div>
@@ -136,7 +157,9 @@ export function VisaoDiretoria({ resultados, pessoas, desempates, onDesempatar, 
                       {s.repetidos.map(x => `${nome(x.id)} também está em 1º em ${emojis(x.outras)} ${x.outras.map(p => `«${p.texto}»`).join(', ')}`).join(' · ')}.
                     </p>
                   )}
-                  <p className="mt-2 text-xs text-muted-foreground">Quem leva esta categoria? Os mais votados dela:</p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {trocar ? 'Quem leva esta categoria no lugar do mais votado? Escolha abaixo, ou «Ver todos» para qualquer participante:' : 'Quem leva esta categoria? Os mais votados dela:'}
+                  </p>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={`Decisão: ${r.pergunta.texto}`}>
                     {opcoes.map(l => {
                       const p = pessoas.get(l.id);
@@ -200,7 +223,7 @@ export function VisaoDiretoria({ resultados, pessoas, desempates, onDesempatar, 
             </p>
             {!d.pendentes && comVarias.length > 0 && (
               <p className="truncate text-xs text-muted-foreground" title={comVarias.map(([id, ps]) => `${nome(id)}: ${ps.map(p => p.texto).join(' · ')}`).join('\n')}>
-                Com mais de uma categoria, por escolha da diretoria: {comVarias.map(([id, ps]) => `${nome(id)} (${ps.length})`).join(', ')}.
+                Com mais de uma categoria, por escolha {destaques ? 'sua' : 'da diretoria'}: {comVarias.map(([id, ps]) => `${nome(id)} (${ps.length})`).join(', ')}.
               </p>
             )}
           </div>

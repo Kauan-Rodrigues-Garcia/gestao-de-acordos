@@ -10,6 +10,10 @@
  *     votação encerrada esperando a apuração → card «Abrir a apuração», que
  *     abre `ApuracaoDiretoria` (empates e «Liberar o resultado»). O super_admin
  *     faz isso por Configurações e não recebe o card.
+ *   - o gerente (cargo gerencia) que administra os Destaques do setor
+ *     (16/12/2026, o banco só lista os dele): com a votação aberta, card
+ *     «Acompanhar» (`AcompanhamentoVotacao` sem a parcial, com «Encerrar»);
+ *     encerrada, o mesmo «Abrir a apuração» da diretoria, com «Reabrir».
  *
  * Quem não participa de nada não vê nada. Banco sem a migration: o card não
  * aparece e não pergunta de novo até recarregar a página.
@@ -24,7 +28,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import {
-  enviarVotos, faltaMigration, lerMeusResultados, lerMinhasVotacoes, lerResultado, listarVotacoes, mensagemDoErro,
+  encerrarVotacao, enviarVotos, faltaMigration, lerMeusResultados, lerMinhasVotacoes, lerResultado, listarVotacoes, mensagemDoErro,
   montarDoRetrato, regrasDoRetrato, resultadosDoRetrato, type ResultadoLiberado, type RetratoDaVotacao, type VotacaoNaLista,
 } from './banco';
 import { CardDaVotacao } from './CardDaVotacao';
@@ -33,6 +37,7 @@ import { CardDaVotacao } from './CardDaVotacao';
 const TelaVotacao = lazy(() => import('./TelaVotacao').then(m => ({ default: m.TelaVotacao })));
 const TelaResultado = lazy(() => import('./TelaResultado').then(m => ({ default: m.TelaResultado })));
 const ApuracaoDiretoria = lazy(() => import('./ApuracaoDiretoria').then(m => ({ default: m.ApuracaoDiretoria })));
+const AcompanhamentoVotacao = lazy(() => import('./AcompanhamentoVotacao').then(m => ({ default: m.AcompanhamentoVotacao })));
 
 const INTERVALO_MS = 5 * 60_000;
 const FOLGA_MS = 60_000;
@@ -44,6 +49,8 @@ const ler = (chave: string) => { try { return localStorage.getItem(chave); } cat
 const gravar = (chave: string, v: string) => { try { localStorage.setItem(chave, v); } catch { /* sem armazenamento: só nesta tela */ } };
 const chaveVisto = (id: string) => `votacao-lideres:resultado-visto:${id}`;
 const chaveMinimizado = (id: string) => `votacao-lideres:minimizado:${id}`;
+/** O card de acompanhar minimiza à parte do de votar (a mesma votação). */
+const idDoCard = (id: string, tipo: string) => (tipo === 'acompanhar' ? `${id}:acompanhar` : id);
 
 /**
  * `acimaDoRodape`: só no app do celular (11/11/2026 — o card não existia lá e
@@ -53,6 +60,9 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
   const { perfil } = useAuth();
   const eu = perfil?.id ?? null;
   const ehDiretoria = perfil?.perfil === 'diretoria';
+  // 16/12/2026: o gerente administra os Destaques do setor dele (o banco filtra).
+  const ehGerente = perfil?.perfil === 'gerencia';
+  const administra = ehDiretoria || ehGerente;
   const [abertas, setAbertas] = useState<RetratoDaVotacao[]>([]);
   const [resultados, setResultados] = useState<ResultadoLiberado[]>([]);
   const [vistos, setVistos] = useState<Set<string>>(new Set());
@@ -62,6 +72,9 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
   /** Só a diretoria: votações encerradas esperando a apuração. */
   const [aApurar, setAApurar] = useState<VotacaoNaLista[]>([]);
   const [apurando, setApurando] = useState<VotacaoNaLista | null>(null);
+  /** Só o gerente dos Destaques: a votação aberta que ele acompanha. */
+  const [aAcompanhar, setAAcompanhar] = useState<VotacaoNaLista[]>([]);
+  const [acompanhando, setAcompanhando] = useState<VotacaoNaLista | null>(null);
   const semMigration = useRef(false);
   const ultimaLeitura = useRef(0);
 
@@ -72,16 +85,17 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
     ultimaLeitura.current = Date.now();
     try {
       const [a, r, l] = await Promise.all([
-        lerMinhasVotacoes(), lerMeusResultados(), ehDiretoria ? listarVotacoes() : Promise.resolve([] as VotacaoNaLista[]),
+        lerMinhasVotacoes(), lerMeusResultados(), administra ? listarVotacoes() : Promise.resolve([] as VotacaoNaLista[]),
       ]);
       setAbertas(a ?? []);
       setResultados(r ?? []);
       // Guardada (12/11/2026) não cobra a diretoria: está de lado de propósito.
       setAApurar((l ?? []).filter(v => v.estado === 'encerrada' && !v.guardada_em));
+      setAAcompanhar(ehDiretoria ? [] : (l ?? []).filter(v => v.estado === 'aberta' && v.tipo === 'destaques'));
     } catch (e) {
       if (faltaMigration(e)) semMigration.current = true;
     }
-  }, [eu, ehDiretoria]);
+  }, [eu, ehDiretoria, administra]);
 
   useEffect(() => {
     if (!eu) return;
@@ -109,15 +123,18 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
   const aVotar = abertas.find(v => !v.enviado_em) ?? null;
   const aVer = resultados.find(r => !vistos.has(r.id) && ler(chaveVisto(r.id)) !== '1') ?? null;
   const apurar = aApurar[0] ?? null;
+  const acompanhar = aAcompanhar[0] ?? null;
   const alvo = aVotar ? { tipo: 'votar' as const, id: aVotar.votacao.id, titulo: aVotar.votacao.titulo, tipoDaVotacao: regrasDoRetrato(aVotar).tipo }
     : apurar ? { tipo: 'apurar' as const, id: apurar.id, titulo: apurar.titulo, tipoDaVotacao: apurar.tipo ?? 'lideranca' }
+    : acompanhar ? { tipo: 'acompanhar' as const, id: acompanhar.id, titulo: acompanhar.titulo, tipoDaVotacao: acompanhar.tipo ?? 'destaques' }
     : aVer ? { tipo: 'resultado' as const, id: aVer.id, titulo: aVer.titulo, tipoDaVotacao: aVer.tipo ?? 'lideranca' } : null;
-  const minimizado = !!alvo && (minimizados.has(alvo.id) || ler(chaveMinimizado(alvo.id)) === '1');
+  const idCard = alvo ? idDoCard(alvo.id, alvo.tipo) : '';
+  const minimizado = !!alvo && (minimizados.has(idCard) || ler(chaveMinimizado(idCard)) === '1');
 
   const minimizar = (sim: boolean) => {
     if (!alvo) return;
-    gravar(chaveMinimizado(alvo.id), sim ? '1' : '0');
-    setMinimizados(m => { const n = new Set(m); if (sim) n.add(alvo.id); else n.delete(alvo.id); return n; });
+    gravar(chaveMinimizado(idCard), sim ? '1' : '0');
+    setMinimizados(m => { const n = new Set(m); if (sim) n.add(idCard); else n.delete(idCard); return n; });
   };
   const marcarVisto = (id: string) => { gravar(chaveVisto(id), '1'); setVistos(v => new Set(v).add(id)); };
 
@@ -125,6 +142,7 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
     if (!alvo) return;
     if (alvo.tipo === 'votar' && aVotar) { setVotando(aVotar); return; }
     if (alvo.tipo === 'apurar' && apurar) { setApurando(apurar); return; }
+    if (alvo.tipo === 'acompanhar' && acompanhar) { setAcompanhando(acompanhar); return; }
     try {
       const retrato = await lerResultado(alvo.id);
       setVendo({ titulo: alvo.titulo, retrato });
@@ -144,8 +162,9 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
   if (!eu) return null;
   return (
     <Suspense fallback={null}>
-      {alvo && !votando && !vendo && !apurando && (
+      {alvo && !votando && !vendo && !apurando && !acompanhando && (
         <CardDaVotacao tipo={alvo.tipo} tipoDaVotacao={alvo.tipoDaVotacao} titulo={alvo.titulo} minimizado={minimizado} recuoEsquerda={recuoEsquerda} acimaDoRodape={acimaDoRodape}
+          detalhe={alvo.tipo === 'acompanhar' && acompanhar ? `${acompanhar.votaram} de ${acompanhar.eleitores ?? acompanhar.participantes} já votaram` : undefined}
           onAbrir={() => { void abrir(); }} onMinimizar={() => minimizar(true)} onExpandir={() => minimizar(false)}
           onDispensar={alvo.tipo === 'resultado' ? () => marcarVisto(alvo.id) : undefined} />
       )}
@@ -164,7 +183,18 @@ export function AvisoVotacao({ recuoEsquerda, acimaDoRodape }: { recuoEsquerda: 
       {apurando && (
         <ApuracaoDiretoria votacaoId={apurando.id} titulo={apurando.titulo}
           onFechar={() => { setApurando(null); void carregar(true); }}
-          onLiberado={() => { setApurando(null); void carregar(true); }} />
+          onLiberado={() => { setApurando(null); void carregar(true); }}
+          onReaberto={!ehDiretoria && apurando.tipo === 'destaques' ? () => { setApurando(null); void carregar(true); } : undefined} />
+      )}
+      {acompanhando && (
+        <AcompanhamentoVotacao votacaoId={acompanhando.id} titulo={acompanhando.titulo} estado="aberta" semParcial
+          onFechar={() => { setAcompanhando(null); void carregar(true); }}
+          onEncerrar={async () => {
+            await encerrarVotacao(acompanhando.id);
+            toast.success('Votação encerrada', { description: 'Agora é a apuração: decida os empates e libere o resultado.' });
+            setAcompanhando(null);
+            void carregar(true);
+          }} />
       )}
       {vendo && resultado && (
         <TelaResultado titulo={vendo.titulo} cedula={resultado.cedula} resultados={resultado.resultados} pessoas={resultado.pessoas}
