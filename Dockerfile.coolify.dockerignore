@@ -1,0 +1,4 @@
+# O Dockerfile.coolify só baixa a imagem pronta: nenhum arquivo do repositório
+# entra no build. Sem isto o Coolify mandaria ~290 MB ao Docker a cada deploy.
+# (O BuildKit usa <Dockerfile>.dockerignore no lugar do .dockerignore da raiz.)
+*
