@@ -1,0 +1,22 @@
+# Deploy do Coolify sem montar nada no servidor de produção.
+#
+# A imagem é montada no GitHub (Dockerfile + .github/workflows/imagem.yml), depois
+# do CI verde, e guardada em ghcr.io com a tag `commit-<sha completo>`. Aqui o
+# Coolify só baixa a imagem do commit que está fazendo deploy: o build leva
+# segundos e quase não usa CPU.
+#
+# Para funcionar, no app do Coolify:
+#   - Build strategy: Dockerfile, Dockerfile location: /Dockerfile.coolify
+#   - Advanced › «Include Source Commit in Build» ligado (é o que passa
+#     SOURCE_COMMIT como build arg) e Build secrets em «Standard build arguments»
+#   - `docker login ghcr.io` feito no servidor (o Coolify leva o login ao build)
+#
+# Deploy antes de a imagem do commit existir (CI rodando, ou CI vermelho) falha
+# com «not found» e o site segue na versão que está no ar. Passo a passo e como
+# voltar atrás: docs/DEPLOY-POR-IMAGEM.md.
+#
+# Não ponha RUN aqui: o Coolify acrescenta as variáveis de build como ARG depois
+# do FROM, e um RUN gravaria os valores no histórico da imagem.
+
+ARG SOURCE_COMMIT
+FROM ghcr.io/kauan-rodrigues-garcia/gestao-de-acordos:commit-${SOURCE_COMMIT}

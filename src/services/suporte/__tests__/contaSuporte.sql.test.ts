@@ -34,6 +34,28 @@ const PEDIDO2 = '00000000-0000-4000-8000-000000000302';
 
 let db: PGlite;
 
+/** O jsonb que as funções do suporte devolvem: só os campos que os testes leem. */
+interface Resposta {
+  ok?: boolean;
+  erro?: string;
+  status?: string;
+  de?: string;
+  para?: string;
+  alvo_nome?: string;
+  cargo_de_quem_abriu?: string;
+  mensagens?: Array<{ texto: string }>;
+  dados?: Array<{ cargo?: string; valor?: string | number; [campo: string]: unknown }>;
+  disponiveis?: string[];
+}
+
+/** `fn_suporte_resumo`. */
+interface Resumo {
+  tickets: { abertos: number; sem_responsavel: number; parados_2_dias: number };
+  senhas: { pendentes: number };
+  cron_24h: { falhas: Array<{ job: string; vezes: number }> };
+  acordos_hoje: number;
+}
+
 async function como<T = unknown>(uid: string | null, sql: string, params: unknown[] = []): Promise<T> {
   await db.query(`select set_config('teste.uid', $1, false)`, [uid ?? '']);
   const r = await db.query<{ r: T }>(sql, params);
@@ -172,7 +194,7 @@ describe('guarda', () => {
 
 describe('resumo', () => {
   it('conta tickets, senhas, cron e acordos de hoje', async () => {
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_resumo() as r`);
+    const r = await como<Resumo>(SUPORTE, `select public.fn_suporte_resumo() as r`);
     expect(r.tickets.abertos).toBe(2);
     expect(r.tickets.sem_responsavel).toBe(2);
     expect(r.tickets.parados_2_dias).toBe(0);
@@ -190,49 +212,49 @@ describe('tickets', () => {
   });
 
   it('detalhe traz conversa e cargo de quem abriu', async () => {
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket(24) as r`);
+    const r = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket(24) as r`);
     expect(r.ok).toBe(true);
     expect(r.cargo_de_quem_abriu).toBe('lider');
     expect(r.mensagens[0].texto).toBe('não consigo alterar');
-    const nada = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket(999) as r`);
+    const nada = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket(999) as r`);
     expect(nada.erro).toBe('ticket_inexistente');
   });
 
   it('assumir põe a conta como responsável e passa a em andamento', async () => {
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket_assumir(24) as r`);
+    const r = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket_assumir(24) as r`);
     expect(r).toMatchObject({ ok: true, status: 'em_andamento' });
     const t = await db.query<{ responsavel_nome: string; status: string }>(
       `select responsavel_nome, status from public.tickets where numero = 24`);
     expect(t.rows[0]).toEqual({ responsavel_nome: 'Suporte', status: 'em_andamento' });
-    const fechado = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket_assumir(20) as r`);
+    const fechado = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket_assumir(20) as r`);
     expect(fechado.erro).toBe('ticket_fechado');
   });
 
   it('status: concluir assume quem estava sem responsável; cancelar não é daqui', async () => {
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket_status(25, 'concluido') as r`);
+    const r = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket_status(25, 'concluido') as r`);
     expect(r).toMatchObject({ ok: true, de: 'aberto', status: 'concluido' });
     const t = await db.query<{ responsavel_nome: string }>(`select responsavel_nome from public.tickets where numero = 25`);
     expect(t.rows[0].responsavel_nome).toBe('Suporte');
-    const cancelar = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket_status(24, 'cancelado') as r`);
+    const cancelar = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket_status(24, 'cancelado') as r`);
     expect(cancelar.erro).toBe('status_invalido');
   });
 
   it('responder grava a mensagem em nome da conta', async () => {
-    const r = await como<Record<string, any>>(SUPORTE,
+    const r = await como<Resposta>(SUPORTE,
       `select public.fn_suporte_ticket_responder(24, $1) as r`, ['Resolvido.\n\n— Suporte (resolvido por Cleber)']);
     expect(r.ok).toBe(true);
     const m = await db.query<{ autor_nome: string; texto: string }>(
       `select autor_nome, texto from public.tickets_mensagens where autor_id = '${SUPORTE}'`);
     expect(m.rows[0].autor_nome).toBe('Suporte');
     expect(m.rows[0].texto).toContain('resolvido por Cleber');
-    const vazio = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket_responder(24, '  ') as r`);
+    const vazio = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket_responder(24, '  ') as r`);
     expect(vazio.erro).toBe('texto_vazio');
   });
 
   it('categoria só aceita as chaves da tela', async () => {
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket_categoria(24, 'equipe') as r`);
+    const r = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket_categoria(24, 'equipe') as r`);
     expect(r).toMatchObject({ ok: true, de: 'senha', para: 'equipe' });
-    const ruim = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_ticket_categoria(24, 'qualquer') as r`);
+    const ruim = await como<Resposta>(SUPORTE, `select public.fn_suporte_ticket_categoria(24, 'qualquer') as r`);
     expect(ruim.erro).toBe('categoria_invalida');
   });
 });
@@ -248,9 +270,9 @@ describe('reset de senha', () => {
   });
 
   it('a conta de suporte reserva (antes só o super admin); operador continua barrado', async () => {
-    const op = await como<Record<string, any>>(OPERADOR, `select public.fn_senha_pedido_reservar($1) as r`, [PEDIDO]);
+    const op = await como<Resposta>(OPERADOR, `select public.fn_senha_pedido_reservar($1) as r`, [PEDIDO]);
     expect(op.erro).toBe('so_super_admin');
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_senha_pedido_reservar($1) as r`, [PEDIDO]);
+    const r = await como<Resposta>(SUPORTE, `select public.fn_senha_pedido_reservar($1) as r`, [PEDIDO]);
     expect(r).toMatchObject({ ok: true, alvo_nome: 'Ana' });
     const p = await db.query<{ status: string; reservado_por: string }>(
       `select status, reservado_por from public.senha_pedidos where id = '${PEDIDO}'`);
@@ -258,7 +280,7 @@ describe('reset de senha', () => {
   });
 
   it('a conta de suporte recusa e quem pediu é avisado', async () => {
-    const r = await como<Record<string, any>>(SUPORTE,
+    const r = await como<Resposta>(SUPORTE,
       `select public.fn_senha_pedido_recusar($1, 'pedido duplicado') as r`, [PEDIDO]);
     expect(r.ok).toBe(true);
     const p = await db.query<{ status: string; decidido_por_nome: string }>(
@@ -271,19 +293,19 @@ describe('reset de senha', () => {
 
 describe('consultas e registro', () => {
   it('acordos por setor no mês corrente', async () => {
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_consulta('acordos_por_setor') as r`);
+    const r = await como<Resposta>(SUPORTE, `select public.fn_suporte_consulta('acordos_por_setor') as r`);
     expect(r.ok).toBe(true);
     expect(r.dados).toEqual([expect.objectContaining({ setor: 'Playmix', acordos: 2, pagos: 1, nao_pagos: 1 })]);
     expect(Number(r.dados[0].valor)).toBe(150.5);
   });
 
   it('pessoas por setor deixa robô de fora', async () => {
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_consulta('pessoas_por_setor') as r`);
+    const r = await como<Resposta>(SUPORTE, `select public.fn_suporte_consulta('pessoas_por_setor') as r`);
     expect(r.dados.some((l: { cargo: string }) => l.cargo === 'administrador')).toBe(false);
   });
 
   it('consulta desconhecida lista as que existem', async () => {
-    const r = await como<Record<string, any>>(SUPORTE, `select public.fn_suporte_consulta('drop table') as r`);
+    const r = await como<Resposta>(SUPORTE, `select public.fn_suporte_consulta('drop table') as r`);
     expect(r.erro).toBe('consulta_desconhecida');
     expect(r.disponiveis).toContain('tickets_do_mes');
   });

@@ -5,7 +5,10 @@
 # no registro do GitHub (ghcr.io) e, se ligado, pede ao Coolify só para baixar
 # e trocar. Passo a passo para ligar: docs/DEPLOY-POR-IMAGEM.md.
 #
-# DESLIGADO até alguém ligar, em Settings › Secrets and variables › Actions ›
+# O Coolify baixa a imagem pelo Dockerfile.coolify, que pede a tag
+# `commit-<sha completo>` do commit que ele está fazendo deploy.
+#
+# Ligado por variáveis, em Settings › Secrets and variables › Actions ›
 # Variables:
 #   IMAGEM_LIGADA=true      monta e publica a imagem depois de cada CI verde na main
 #   DEPLOY_AUTOMATICO=true  além disso, pede o deploy ao Coolify (precisa do
@@ -52,6 +55,7 @@ jobs:
           # O registro só aceita minúsculas; o dono do repositório tem maiúsculas.
           echo "imagem=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse --short=8 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "commit_completo=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -67,11 +71,13 @@ jobs:
         with:
           context: .
           push: true
-          # `main` é a que o Coolify baixa; `sha-…` fica guardada para voltar
-          # uma versão em segundos (trocar a tag no Coolify e fazer deploy).
+          # `commit-<sha completo>` é a que o Coolify baixa (Dockerfile.coolify:
+          # ele só conhece o sha completo do commit). `main` aponta sempre para a
+          # última; `sha-<8>` é o nome curto, para achar a versão a olho.
           tags: |
             ${{ steps.nome.outputs.imagem }}:main
             ${{ steps.nome.outputs.imagem }}:sha-${{ steps.nome.outputs.commit }}
+            ${{ steps.nome.outputs.imagem }}:commit-${{ steps.nome.outputs.commit_completo }}
           # Só as VITE_ (vão para o navegador de qualquer jeito). Service role,
           # Giphy e proxy NUNCA vêm para cá: ficam no Coolify, em tempo de execução.
           build-args: |
