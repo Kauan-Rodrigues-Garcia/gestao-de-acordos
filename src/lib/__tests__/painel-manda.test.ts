@@ -275,11 +275,14 @@ const EXCECOES: Record<string, Excecao> = {
     motivo: 'exclui admin da LISTA de quem pode ser cadastrado como atendente. Filtro de cadastro, não de acesso.',
   },
   'components/VotacaoLideres/AvisoVotacao.tsx': {
-    linhas: 1, familia: 'definicao-ou-dado',
+    linhas: 2, familia: 'definicao-ou-dado',
     motivo: 'espelho de `fn_vl_eh_diretoria` (09/11/2026): quem apura a Votação da Liderança é decidido no BANCO '
       + 'pelo cargo diretoria, e não por chave — uma chave no painel acenderia o card «Abrir a apuração» para '
       + 'quem o servidor recusa. A linha só decide se vale pedir `fn_votacao_lideranca_listar`; não libera nada: '
-      + 'desempatar e liberar o resultado são barrados no banco. O super_admin apura por Configurações.',
+      + 'desempatar e liberar o resultado são barrados no banco. O super_admin apura por Configurações. '
+      + 'A 2ª linha (`ehGerente`, 16/12/2026) é o mesmo espelho de `fn_vl_administra` (20261216140000), que '
+      + 'deixa o gerente ativo (cargo gerencia) administrar os Destaques do setor dele: só decide se pede a '
+      + 'lista, e o banco devolve só as votações que ele administra.',
   },
   'lib/relatoriosDoSetor.ts': {
     linhas: 2, familia: 'definicao-ou-dado',
