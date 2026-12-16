@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__gestao-suporte__resumo",
+      "mcp__gestao-suporte__tickets_listar",
+      "mcp__gestao-suporte__ticket_ver",
+      "mcp__gestao-suporte__senhas_listar",
+      "mcp__gestao-suporte__consulta"
+    ]
+  }
+}

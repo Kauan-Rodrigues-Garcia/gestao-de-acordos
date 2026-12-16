@@ -3,6 +3,13 @@
     "supabase": {
       "type": "http",
       "url": "https://mcp.supabase.com/mcp?project_ref=vfrvvoetidtsqbbhdkmj&read_only=true&features=database%2Cdebugging%2Cdevelopment%2Cfunctions%2Cdocs"
+    },
+    "gestao-suporte": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "scripts/suporte-mcp/servidor.mjs"
+      ]
     }
   }
 }

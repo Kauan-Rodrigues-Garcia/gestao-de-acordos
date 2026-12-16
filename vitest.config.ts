@@ -56,7 +56,7 @@ export default defineConfig({
       VITE_SUPABASE_ANON_KEY: 'chave-de-teste-sem-uso-real',
     },
     // Por padrão ignora node_modules, dist etc. — mantemos o padrão.
-    include: ['src/**/*.{test,spec}.{ts,tsx}', 'server/**/*.test.ts'],
+    include: ['src/**/*.{test,spec}.{ts,tsx}', 'server/**/*.test.ts', 'scripts/suporte-mcp/**/*.test.mjs'],
     // Excluímos arquivos de tipo e mocks compartilhados.
     exclude: ['**/node_modules/**', '**/dist/**', 'src/test/__mocks__/**'],
     coverage: {
