@@ -23,14 +23,79 @@ export type Disputa = 'setor' | 'equipe';
  */
 export type Aceita = 'todas' | 'so_quitacao';
 export type CategoriaId = 'mais_quitacoes' | 'maior_valor' | 'maior_quitacao' | 'equipe_campea';
+/**
+ * O que o ranking mede (20261216120000): as quitações do relatório importado
+ * na aba, ou quem mais passou cartão no mês, direto do 59 (um Cód. Acordo =
+ * um cartão, as parcelas somadas). Setor da regra Cofen é sempre quitação.
+ */
+export type Modalidade = 'quitacao' | 'cartao';
 
-/** A ordem em que os destaques aparecem na configuração. */
-export const CATEGORIAS: { id: CategoriaId; titulo: string; descricao: string }[] = [
-  { id: 'mais_quitacoes', titulo: 'Mais quitações', descricao: 'Quem fez mais quitações no mês' },
-  { id: 'maior_valor', titulo: 'Maior valor quitado', descricao: 'Quem quitou mais em reais no mês' },
-  { id: 'maior_quitacao', titulo: 'Maior quitação', descricao: 'A maior quitação do mês, sozinha' },
-  { id: 'equipe_campea', titulo: 'Equipe campeã', descricao: 'A equipe que mais quitou, somando todo mundo' },
-];
+/** As palavras de cada modalidade: a aba, a configuração e a TV falam igual. */
+export interface Vocabulario {
+  /** «Ranking de quitação». */
+  nome: string;
+  /** «quitação» / «cartão». */
+  um: string;
+  /** «quitações» / «cartões». */
+  varios: string;
+  /** «Quitado no mês» / «Em cartão no mês». */
+  totalDoMes: string;
+  totalDaEquipe: string;
+  /** O critério por valor, em uma linha. */
+  porValor: string;
+  porQuantidade: string;
+  /** Ninguém fez nada no mês: «quitou acordo» / «passou cartão». */
+  verbo: string;
+  categorias: Record<CategoriaId, { titulo: string; descricao: string }>;
+}
+
+export const VOCABULARIO: Record<Modalidade, Vocabulario> = {
+  quitacao: {
+    nome: 'Ranking de quitação',
+    um: 'quitação',
+    varios: 'quitações',
+    totalDoMes: 'Quitado no mês',
+    totalDaEquipe: 'Quitado na equipe',
+    porValor: 'Pelo valor dos acordos quitados no mês',
+    porQuantidade: 'Pela quantidade de quitações no mês',
+    verbo: 'quitou acordo',
+    categorias: {
+      mais_quitacoes: { titulo: 'Mais quitações', descricao: 'Quem fez mais quitações no mês' },
+      maior_valor: { titulo: 'Maior valor quitado', descricao: 'Quem quitou mais em reais no mês' },
+      maior_quitacao: { titulo: 'Maior quitação', descricao: 'A maior quitação do mês, sozinha' },
+      equipe_campea: { titulo: 'Equipe campeã', descricao: 'A equipe que mais quitou, somando todo mundo' },
+    },
+  },
+  cartao: {
+    nome: 'Ranking de cartão',
+    um: 'cartão',
+    varios: 'cartões',
+    totalDoMes: 'Em cartão no mês',
+    totalDaEquipe: 'Em cartão na equipe',
+    porValor: 'Pelo valor passado no cartão no mês (relatório 59)',
+    porQuantidade: 'Pela quantidade de cartões passados no mês (relatório 59)',
+    verbo: 'passou cartão',
+    categorias: {
+      mais_quitacoes: { titulo: 'Mais cartões', descricao: 'Quem passou mais cartões no mês' },
+      maior_valor: { titulo: 'Maior valor em cartão', descricao: 'Quem passou mais em reais no cartão no mês' },
+      maior_quitacao: { titulo: 'Maior cartão', descricao: 'O maior cartão do mês, sozinho' },
+      equipe_campea: { titulo: 'Equipe campeã', descricao: 'A equipe que mais passou cartão, somando todo mundo' },
+    },
+  },
+};
+
+export const vocabulario = (m: Modalidade | null | undefined): Vocabulario => VOCABULARIO[m === 'cartao' ? 'cartao' : 'quitacao'];
+
+/** «1 quitação», «3 cartões». */
+export function contagemTexto(m: Modalidade | null | undefined, n: number): string {
+  const v = vocabulario(m);
+  return `${n} ${n === 1 ? v.um : v.varios}`;
+}
+
+/** A ordem em que os destaques aparecem na configuração (com as palavras da quitação). */
+export const CATEGORIAS: { id: CategoriaId; titulo: string; descricao: string }[] =
+  (['mais_quitacoes', 'maior_valor', 'maior_quitacao', 'equipe_campea'] as const)
+    .map(id => ({ id, ...VOCABULARIO.quitacao.categorias[id] }));
 
 export const titulosDasCategorias: Record<CategoriaId, string> =
   Object.fromEntries(CATEGORIAS.map(c => [c.id, c.titulo])) as Record<CategoriaId, string>;
@@ -63,6 +128,9 @@ export interface GrupoDeEquipes {
 }
 
 export interface ConfigRanking {
+  modalidade: Modalidade;
+  /** No de cartão: o Cartão Recorrente conta (padrão) ou só o avulso. */
+  cartao_recorrente: boolean;
   criterio: Criterio;
   disputa: Disputa;
   aceita: Aceita;
@@ -75,6 +143,8 @@ export interface ConfigRanking {
 }
 
 export const CONFIG_PADRAO: ConfigRanking = {
+  modalidade: 'quitacao',
+  cartao_recorrente: true,
   criterio: 'valor',
   disputa: 'setor',
   aceita: 'todas',
@@ -92,6 +162,8 @@ export function lerConfig(bruto: unknown): ConfigRanking {
   const c = (bruto && typeof bruto === 'object' ? bruto : {}) as Record<string, unknown>;
   const lista = (v: unknown) => (Array.isArray(v) ? v : []);
   return {
+    modalidade: c.modalidade === 'cartao' ? 'cartao' : 'quitacao',
+    cartao_recorrente: c.cartao_recorrente !== false,
     criterio: c.criterio === 'quantidade' ? 'quantidade' : 'valor',
     disputa: c.disputa === 'equipe' ? 'equipe' : 'setor',
     aceita: c.aceita === 'so_quitacao' ? 'so_quitacao' : 'todas',
@@ -122,6 +194,8 @@ export function lerConfig(bruto: unknown): ConfigRanking {
 export function configParaGravar(c: ConfigRanking, posicoesPremiadas: number): Record<string, unknown> {
   const textos = Array.from({ length: posicoesPremiadas }, (_, i) => (c.premios_texto[i] ?? '').trim().slice(0, 40));
   return {
+    modalidade: c.modalidade,
+    cartao_recorrente: c.cartao_recorrente,
     criterio: c.criterio,
     disputa: c.disputa,
     aceita: c.aceita,
@@ -156,10 +230,12 @@ export function gruposParaGravar(grupos: GrupoDeEquipes[]): GrupoDeEquipes[] {
 
 /** Uma linha para a lista de setores: «Cada equipe · por quantidade · 6 prêmios · 2 destaques». */
 export function resumoDaConfig(c: ConfigRanking, posicoesPremiadas: number): string {
+  const cartao = c.modalidade === 'cartao';
   const partes = [
+    ...(cartao ? [c.cartao_recorrente ? 'Cartão (59)' : 'Cartão (59) sem recorrente'] : []),
     c.disputa === 'equipe' ? 'Cada equipe disputa' : 'Setor inteiro',
     c.criterio === 'quantidade' ? 'por quantidade' : 'por valor',
-    ...(c.aceita === 'so_quitacao' ? ['só acordo de Quitação'] : []),
+    ...(!cartao && c.aceita === 'so_quitacao' ? ['só acordo de Quitação'] : []),
     posicoesPremiadas === 0 ? 'sem prêmio por posição' : `${posicoesPremiadas} ${posicoesPremiadas === 1 ? 'posição premiada' : 'posições premiadas'}`,
   ];
   const destaques = c.categorias.filter(k => k.ativo).length;
@@ -246,6 +322,10 @@ export interface EuNoRanking {
 
 export interface RankingQuitacao {
   habilitado: boolean;
+  /** Quitação ou cartão (20261216120000). Pacote de antes: quitação. */
+  modalidade: Modalidade;
+  /** No de cartão, se o recorrente conta. */
+  cartao_recorrente: boolean;
   criterio: Criterio;
   disputa: Disputa;
   aceita: Aceita;
@@ -263,7 +343,7 @@ export interface RankingQuitacao {
 }
 
 export const RANKING_DESLIGADO: RankingQuitacao = {
-  habilitado: false, criterio: 'valor', disputa: 'setor', aceita: 'todas', minimo_quitacoes: 0,
+  habilitado: false, modalidade: 'quitacao', cartao_recorrente: true, criterio: 'valor', disputa: 'setor', aceita: 'todas', minimo_quitacoes: 0,
   premios: [], premios_texto: [], posicoes_premiadas: 0, participantes: 0, importado_em: null,
   disputas: [], equipes: [], categorias: [], eu: null,
 };
@@ -311,13 +391,14 @@ export function posicoesComPremio(premios: number[], textos: string[]): number {
 }
 
 /** Os destaques como vieram do banco (do setor ou de uma disputa). */
-function lerCategorias(bruto: unknown): CategoriaRanking[] {
+function lerCategorias(bruto: unknown, modalidade: Modalidade): CategoriaRanking[] {
+  const titulos = vocabulario(modalidade).categorias;
   return (Array.isArray(bruto) ? bruto : []).map(c => {
     const x = obj(c);
     const v = x.vencedor ? obj(x.vencedor) : null;
     return {
       id: x.id as CategoriaId,
-      titulo: titulosDasCategorias[x.id as CategoriaId] ?? String(x.id ?? ''),
+      titulo: titulos[x.id as CategoriaId]?.titulo ?? String(x.id ?? ''),
       premio: x.premio == null || num(x.premio) <= 0 ? null : num(x.premio),
       premio_texto: texto(x.premio_texto),
       vencedor: v && (v.id || v.nome) ? {
@@ -336,6 +417,7 @@ export function normalizarRanking(bruto: unknown): RankingQuitacao {
   const premios = (Array.isArray(r.premios) ? r.premios : []).map(num);
   const premiosTexto = (Array.isArray(r.premios_texto) ? r.premios_texto : []).map(x => (typeof x === 'string' ? x : ''));
   const antigo = !Array.isArray(r.disputas);
+  const modalidade: Modalidade = r.modalidade === 'cartao' ? 'cartao' : 'quitacao';
   const premiadas = posicoesComPremio(premios, premiosTexto);
   // Sem prêmio na posição, não há «abaixo do mínimo» para mostrar.
   const ordenar = (ps: PosicaoRanking[]) =>
@@ -358,7 +440,7 @@ export function normalizarRanking(bruto: unknown): RankingQuitacao {
           participantes: Math.trunc(num(x.participantes)),
           quitacoes_total: Math.trunc(num(x.quitacoes_total)),
           valor_total: num(x.valor_total),
-          categorias: Array.isArray(x.categorias) ? lerCategorias(x.categorias) : null,
+          categorias: Array.isArray(x.categorias) ? lerCategorias(x.categorias, modalidade) : null,
           equipes: Array.isArray(x.equipes)
             ? x.equipes.filter((e): e is string => typeof e === 'string')
             : (texto(x.equipe_id) ? [texto(x.equipe_id) as string] : []),
@@ -369,6 +451,8 @@ export function normalizarRanking(bruto: unknown): RankingQuitacao {
   const eu = r.eu ? obj(r.eu) : null;
   return {
     habilitado: true,
+    modalidade,
+    cartao_recorrente: r.cartao_recorrente !== false,
     criterio: r.criterio === 'quantidade' ? 'quantidade' : 'valor',
     disputa: r.disputa === 'equipe' ? 'equipe' : 'setor',
     aceita: r.aceita === 'so_quitacao' ? 'so_quitacao' : 'todas',
@@ -383,7 +467,7 @@ export function normalizarRanking(bruto: unknown): RankingQuitacao {
       const x = obj(e);
       return { id: String(x.id ?? ''), nome: String(x.nome ?? ''), quitacoes: Math.trunc(num(x.quitacoes)), valor: num(x.valor), pessoas: Math.trunc(num(x.pessoas)) };
     }).filter(e => e.id),
-    categorias: lerCategorias(r.categorias),
+    categorias: lerCategorias(r.categorias, modalidade),
     eu: eu ? {
       posicao: Math.trunc(num(eu.posicao)),
       quitacoes: Math.trunc(num(eu.quitacoes)),
@@ -457,9 +541,11 @@ export function premioTexto(p: { premio: number | null; premio_texto: string | n
   return [p.premio != null ? reaisRedondos(p.premio) : '', p.premio_texto ?? ''].filter(Boolean).join(' + ');
 }
 
-/** O valor que ordena, como texto: «R$ 1.234,56» ou «12 quitações». */
-export function falaDoCriterio(criterio: Criterio, falta: number, formatarReais: (v: number) => string): string {
-  return criterio === 'quantidade' ? quitacoesTexto(falta) : formatarReais(falta);
+/** O valor que ordena, como texto: «R$ 1.234,56», «12 quitações» ou «12 cartões». */
+export function falaDoCriterio(
+  criterio: Criterio, falta: number, formatarReais: (v: number) => string, modalidade: Modalidade = 'quitacao',
+): string {
+  return criterio === 'quantidade' ? contagemTexto(modalidade, falta) : formatarReais(falta);
 }
 
 // ── A prévia da importação ──────────────────────────────────────────────────

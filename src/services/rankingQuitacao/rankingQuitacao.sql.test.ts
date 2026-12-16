@@ -24,6 +24,7 @@ const ACEITA = readFileSync(resolve(pasta, '20261112230000_ranking_quitacao_acei
 const BOLETO = readFileSync(resolve(pasta, '20261112233000_ranking_quitacao_boleto_a_vista.sql'), 'utf8');
 const POR_SETOR = readFileSync(resolve(pasta, '20261112234000_ranking_quitacao_importar_por_setor.sql'), 'utf8');
 const JUNTAR = readFileSync(resolve(pasta, '20261112235000_ranking_quitacao_juntar_equipes.sql'), 'utf8');
+const CARTAO = readFileSync(resolve(pasta, '20261216120000_ranking_quitacao_modo_cartao.sql'), 'utf8');
 
 function trecho(texto: string, de: string, ate: string): string {
   const i = texto.indexOf(de);
@@ -52,7 +53,8 @@ interface Disputa {
 interface Equipe { id: string; nome: string; pessoas: number; quitacoes: number; valor: number | string }
 interface Ranking {
   disputas: Disputa[]; equipes: Equipe[]; categorias: Categoria[];
-  participantes: number; aceita: string; eu: Record<string, unknown> | null;
+  participantes: number; aceita: string; modalidade?: string; cartao_recorrente?: boolean; importado_em: string | null;
+  eu: Record<string, unknown> | null;
 }
 
 async function ranking(setor: string, quem: string | null = null) {
@@ -151,6 +153,18 @@ beforeAll(async () => {
   await db.exec(BOLETO);
   await db.exec(POR_SETOR);
   await db.exec(JUNTAR);
+
+  // O 59 e a regra do setor, para a 20261216120000.
+  await db.exec(`
+    alter table public.setores add column regra text default 'nosso_produto';
+    create table public.analitico_recebimentos (empresa_id uuid, operador_id uuid, setor_id uuid, codigo text,
+      data_pagamento date, forma_pagamento text, forma_detalhe text, valor_recebido numeric, importado_em timestamptz default now());
+  `);
+  const antesDoCartao = await ranking(S_SET);
+  await db.exec(CARTAO);
+  const depoisDoCartao = await ranking(S_SET);
+  expect(depoisDoCartao.modalidade).toBe('quitacao');
+  expect({ ...depoisDoCartao, modalidade: undefined, cartao_recorrente: undefined }).toEqual({ ...antesDoCartao, modalidade: undefined });
 });
 
 afterAll(async () => { await db?.close(); });
@@ -426,5 +440,99 @@ describe('20261112235000 — juntar equipes', () => {
       .rejects.toThrow(/nao e deste setor/);
     await expect(grava({ grupos_equipes: [{ equipes: [EQ_A, EQ_B] }, { equipes: [EQ_B, EQ_A] }] }))
       .rejects.toThrow(/dois grupos/);
+  });
+});
+
+describe('20261216120000 — ranking de cartão, do 59', () => {
+  const S_COFEN = '00000000-0000-4000-8000-0000000000d1';
+  const DEZ = '2026-12-01';
+  const cartao = async (setor: string, quem: string | null = null) =>
+    (await db.query<{ r: Ranking }>(`select public.fn_ranking_quitacao_calcular($1, $2, $3, $4) as r`, [EMP, setor, DEZ, quem])).rows[0].r;
+  const grava = (setor: string, config: object) =>
+    db.query(`select public.fn_ranking_quitacao_definir_setor($1, $2, true, null, $3::jsonb)`, [EMP, setor, JSON.stringify(config)]);
+
+  beforeAll(async () => {
+    await db.query(`select set_config('teste.uid', $1, false), set_config('teste.chaves', 'ranking_quitacao_configurar', false)`, [P(9)]);
+    await db.exec(`
+      insert into public.setores (id, empresa_id, nome, regra) values ('${S_COFEN}', '${EMP}', 'Conecta', 'cofen');
+      insert into public.ranking_quitacao_setores (empresa_id, setor_id, ativo, premios) values ('${EMP}', '${S_COFEN}', true, array[100]);
+      insert into public.analitico_recebimentos (empresa_id, operador_id, setor_id, codigo, data_pagamento, forma_pagamento, valor_recebido) values
+        -- Duda: um cartão em 3 parcelas (1 cartão, 900) e outro de 200.
+        ('${EMP}', '${P(8)}', '${S_SET}', 'k1', '2026-12-02', 'cartao', 300),
+        ('${EMP}', '${P(8)}', '${S_SET}', 'k1', '2026-12-02', 'cartao', 300),
+        ('${EMP}', '${P(8)}', null,       'k1', '2026-12-03', 'cartao', 300),
+        ('${EMP}', '${P(8)}', '${S_SET}', 'k2', '2026-12-04', 'cartao', 200),
+        -- Eva: três cartões pequenos (3 cartões, 450) e um Pix, que não conta.
+        ('${EMP}', '${P(10)}', '${S_SET}', 'k3', '2026-12-05', 'cartao', 150),
+        ('${EMP}', '${P(10)}', '${S_SET}', 'k4', '2026-12-05', 'cartao', 150),
+        ('${EMP}', '${P(10)}', '${S_SET}', 'k5', '2026-12-06', 'cartao', 150),
+        ('${EMP}', '${P(10)}', '${S_SET}', 'p1', '2026-12-06', 'boleto_pix', 5000),
+        -- Eva: cartão estornado (soma zero) não conta; cartão de outro setor nem de outro mês.
+        ('${EMP}', '${P(10)}', '${S_SET}', 'k6', '2026-12-07', 'cartao', 400),
+        ('${EMP}', '${P(10)}', '${S_SET}', 'k6', '2026-12-08', 'cartao', -400),
+        ('${EMP}', '${P(10)}', '${S_EQ}',  'k7', '2026-12-08', 'cartao', 9000),
+        ('${EMP}', '${P(10)}', '${S_SET}', 'k8', '2027-01-01', 'cartao', 9000),
+        -- O gerente (não conta no recebimento) e linha sem operador ficam fora.
+        ('${EMP}', '${P(9)}',  '${S_SET}', 'k9', '2026-12-02', 'cartao', 99999),
+        ('${EMP}', null,       '${S_SET}', 'k10','2026-12-02', 'cartao', 99999);
+      -- Duda: um recorrente de 500 (1 cartão a mais, enquanto o recorrente contar).
+      insert into public.analitico_recebimentos (empresa_id, operador_id, setor_id, codigo, data_pagamento, forma_pagamento, forma_detalhe, valor_recebido)
+      values ('${EMP}', '${P(8)}', '${S_SET}', 'r1', '2026-12-09', 'cartao', 'Cartão Recorrente', 500);
+    `);
+  });
+
+  it('sem a modalidade, o setor segue no de quitação', async () => {
+    expect((await cartao(S_SET)).modalidade).toBe('quitacao');
+  });
+
+  it('por valor: um Cód. Acordo = um cartão, parcelas somadas; só cartão, do setor, do mês', async () => {
+    await grava(S_SET, { modalidade: 'cartao', categorias: [{ id: 'mais_quitacoes' }, { id: 'maior_quitacao' }] });
+    const r = await cartao(S_SET, P(10));
+    expect(r.modalidade).toBe('cartao');
+    expect(r.cartao_recorrente).toBe(true);
+    expect(r.importado_em).not.toBeNull();
+    // O recorrente da Duda conta (padrão): 3 cartões, 1.600.
+    expect(r.disputas[0].posicoes.map(p => [p.posicao, p.nome, p.quitacoes, Number(p.valor)])).toEqual([
+      [1, 'Duda', 3, 1600], [2, 'Eva', 3, 450],
+    ]);
+    const venc = Object.fromEntries(r.categorias.map(c => [c.id, c.vencedor?.nome ?? null]));
+    // Empate em 3 cartões: desempata pelo valor.
+    expect(venc).toEqual({ mais_quitacoes: 'Duda', maior_quitacao: 'Duda' });
+    expect(r.eu).toMatchObject({ posicao: 2, acima_nome: 'Duda' });
+  });
+
+  it('sem o recorrente: só o cartão avulso', async () => {
+    await grava(S_SET, { modalidade: 'cartao', cartao_recorrente: false });
+    const r = await cartao(S_SET);
+    expect(r.cartao_recorrente).toBe(false);
+    expect(r.disputas[0].posicoes.map(p => [p.nome, p.quitacoes, Number(p.valor)])).toEqual([
+      ['Duda', 2, 1100], ['Eva', 3, 450],
+    ]);
+    await expect(grava(S_SET, { modalidade: 'cartao', cartao_recorrente: 'nao' })).rejects.toThrow(/recorrente e sim ou nao/);
+  });
+
+  it('por quantidade, quem passou mais cartões vai na frente', async () => {
+    await grava(S_SET, { modalidade: 'cartao', criterio: 'quantidade', cartao_recorrente: false });
+    const r = await cartao(S_SET);
+    expect(r.disputas[0].posicoes.map(p => p.nome)).toEqual(['Eva', 'Duda']);
+  });
+
+  it('voltar para quitação devolve o ranking de quitação', async () => {
+    await grava(S_SET, { modalidade: 'quitacao' });
+    const r = await cartao(S_SET);
+    expect(r.modalidade).toBe('quitacao');
+    expect(r.disputas[0]?.posicoes ?? []).toEqual([]);
+  });
+
+  it('recusa modalidade desconhecida e cartão em setor Cofen; Cofen fica sempre em quitação', async () => {
+    await expect(grava(S_SET, { modalidade: 'pix' })).rejects.toThrow(/quitacao ou de cartao/);
+    await expect(grava(S_COFEN, { modalidade: 'cartao' })).rejects.toThrow(/Cofen/);
+    await db.exec(`update public.ranking_quitacao_setores set config = '{"modalidade":"cartao"}' where setor_id = '${S_COFEN}'`);
+    expect((await cartao(S_COFEN)).modalidade).toBe('quitacao');
+  });
+
+  it('registra a versão', async () => {
+    const v = await db.query(`select 1 from supabase_migrations.schema_migrations where version = '20261216120000'`);
+    expect(v.rows).toHaveLength(1);
   });
 });
