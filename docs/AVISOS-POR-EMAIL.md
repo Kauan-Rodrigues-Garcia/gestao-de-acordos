@@ -1,29 +1,33 @@
-# Avisos por e-mail (reset de senha e ticket novo)
+# Avisos por e-mail (reset de senha, ticket novo e transferência)
 
-Pedido do Cleber, 15/12/2026. Um e-mail por pedido de reset de senha e por
-ticket novo, para quem aprova e atende saber que tem coisa esperando sem estar
-com o sistema aberto.
+Pedido do Cleber, 15/12/2026. Um e-mail por pedido de reset de senha, por
+ticket novo e (desde 16/12/2026) por pedido de transferência de setor, para quem
+aprova e atende saber que tem coisa esperando sem estar com o sistema aberto.
 
 ## Como funciona
 
 1. `supabase/migrations/20261215150000_avisos_por_email.sql`: gatilhos em
    `senha_pedidos` e `tickets` gravam cada pedido novo em `avisos_email`.
+   `20261216180000_avisos_email_transferencia.sql` acrescenta o gatilho em
+   `transferencia_pedidos`.
 2. `server/avisosEmail.ts`: o servidor do link único, a cada minuto, pega um
    lote (`fn_aviso_email_pegar_lote`), manda por SMTP (`server/smtp.ts`, sem
    pacote novo) e fecha (`fn_aviso_email_concluir`). Falhou: tenta de novo no
    próximo minuto, até 5 vezes. Dois contêineres no ar não duplicam.
 
 Reset que já foi aprovado/recusado/cancelado antes de o e-mail sair não vira
-e-mail. Ticket cancelado também não. Só pedidos feitos depois da migration
+e-mail. Ticket cancelado e transferência concluída ou cancelada também não. Só pedidos feitos depois da migration
 entram.
 
 ## Assuntos (fixos, para filtro)
 
     [Gestão] Reset de senha: <de quem> (<marca>)
     [Gestão] Ticket #<número> (<prioridade>): <assunto> (<marca>)
+    [Gestão] Transferência: <N pessoas> de <origem> para <destino> (<marca>)
 
 O corpo traz quem pediu, o setor, a marca (pela cidade do setor, como
-`lib/marca.ts`), quando (horário de Brasília) e o link da tela. Nunca vai
+`lib/marca.ts`), quando (horário de Brasília) e o link da tela. Na
+transferência, também tirar ou trazer e até 5 nomes de quem vai. Nunca vai
 senha, token, link de reset, motivo do pedido nem descrição do ticket.
 
 ## Para ligar

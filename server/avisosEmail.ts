@@ -1,9 +1,10 @@
 /**
- * server/avisosEmail.ts — avisos por e-mail de reset de senha e ticket novo
- * (pedido do Cleber, 15/12/2026).
+ * server/avisosEmail.ts — avisos por e-mail de reset de senha, ticket novo
+ * (pedido do Cleber, 15/12/2026) e pedido de transferência de setor (16/12).
  *
- * O banco enfileira (migration 20261215150000_avisos_por_email.sql: gatilhos
- * em `senha_pedidos` e `tickets` gravam em `avisos_email`). Aqui, a cada
+ * O banco enfileira (migrations 20261215150000_avisos_por_email.sql e
+ * 20261216180000_avisos_email_transferencia.sql: gatilhos em `senha_pedidos`,
+ * `tickets` e `transferencia_pedidos` gravam em `avisos_email`). Aqui, a cada
  * minuto, o servidor pega um lote com a service_role, manda um e-mail por
  * aviso e fecha. Dois contêineres no ar ao mesmo tempo não duplicam: o lote
  * fica reservado no banco.
@@ -14,13 +15,15 @@
  *
  *   [Gestão] Reset de senha: <de quem> (<marca>)
  *   [Gestão] Ticket #<número> (<prioridade>): <assunto> (<marca>)
+ *   [Gestão] Transferência: <N pessoas> de <origem> para <destino> (<marca>)
  *
  * O corpo diz quem pediu, de qual setor, a marca, quando (horário de Brasília)
- * e o link da tela (Senhas ou Tickets). NUNCA vai senha, token, link de reset,
- * motivo do pedido nem descrição do ticket.
+ * e o link da tela (Senhas, Tickets ou Transferências). NUNCA vai senha,
+ * token, link de reset, motivo do pedido nem descrição do ticket.
  *
  * Reset que já foi decidido (aprovado, recusado, cancelado) antes de o e-mail
- * sair não vira e-mail: não tem mais nada a fazer. Ticket cancelado também não.
+ * sair não vira e-mail: não tem mais nada a fazer. Ticket cancelado e
+ * transferência concluída ou cancelada também não.
  *
  * ## Variáveis (no Coolify, no serviço do link único)
  *
@@ -67,28 +70,50 @@ export interface AvisoTicket {
   marca?: string | null;
 }
 
+export interface AvisoTransferencia {
+  id: number;
+  tipo: 'transferencia';
+  criado_em?: string;
+  status?: string;
+  direcao?: 'tirar' | 'trazer' | string | null;
+  solicitante?: string | null;
+  solicitante_cargo?: string | null;
+  solicitante_setor?: string | null;
+  origem?: string | null;
+  destino?: string | null;
+  pessoas?: number | null;
+  nomes?: string[] | null;
+  marca?: string | null;
+}
+
 export interface AvisoSumido {
   id: number;
   tipo: string;
   sumiu: true;
 }
 
-export type Aviso = AvisoSenha | AvisoTicket | AvisoSumido;
+export type AvisoPedido = AvisoSenha | AvisoTicket | AvisoTransferencia;
+export type Aviso = AvisoPedido | AvisoSumido;
 
 export const PREFIXO_ASSUNTO = '[Gestão]';
 
 /** Rotas do app (HashRouter): `src/lib/index.ts`. */
-const ROTA = { senha: '/senhas', ticket: '/tickets' } as const;
+const ROTA = { senha: '/senhas', ticket: '/tickets', transferencia: '/transferencias' } as const;
 
 function sumiu(a: Aviso): a is AvisoSumido {
   return (a as AvisoSumido).sumiu === true;
 }
 
-/** Ainda tem o que fazer? Reset decidido e ticket cancelado não avisam. */
+/**
+ * Ainda tem o que fazer? Reset decidido, ticket cancelado e transferência já
+ * concluída ou cancelada não avisam. Tipo desconhecido também não.
+ */
 export function precisaAvisar(a: Aviso): boolean {
   if (sumiu(a)) return false;
   if (a.tipo === 'senha') return a.status === undefined || a.status === 'pendente' || a.status === 'executando';
-  return a.status !== 'cancelado';
+  if (a.tipo === 'transferencia') return a.status === undefined || a.status === 'pendente';
+  if (a.tipo === 'ticket') return a.status !== 'cancelado';
+  return false;
 }
 
 export function quandoEmBrasilia(iso: string | undefined): string {
@@ -111,11 +136,38 @@ function link(appUrl: string | undefined, rota: string): string | null {
 }
 
 /** O e-mail de um aviso (sem destinatário). */
-export function montarAviso(a: AvisoSenha | AvisoTicket, appUrl?: string): Omit<Email, 'para'> {
+export function montarAviso(a: AvisoPedido, appUrl?: string): Omit<Email, 'para'> {
   const marca = limpo(a.marca) || 'sem marca';
   const quem = limpo(a.solicitante) || 'alguém';
   const setor = limpo(a.solicitante_setor) || 'sem setor';
   const quando = quandoEmBrasilia(a.criado_em);
+
+  if (a.tipo === 'transferencia') {
+    const n = Math.max(0, Number(a.pessoas) || 0);
+    const pessoas = n === 1 ? '1 pessoa' : `${n} pessoas`;
+    const origem = limpo(a.origem) || 'sem setor';
+    const destino = limpo(a.destino) || 'sem setor';
+    const nomes = (a.nomes ?? []).map(x => limpo(x, 60)).filter(Boolean).slice(0, 5);
+    const resto = n - nomes.length;
+    const listaNomes = nomes.length ? `${nomes.join(', ')}${resto > 0 ? ` e mais ${resto}` : ''}` : '';
+    const verbo = a.direcao === 'trazer' ? 'trazer' : 'tirar';
+    const cargo = limpo(a.solicitante_cargo);
+    const url = link(appUrl, ROTA.transferencia);
+    return {
+      assunto: `${PREFIXO_ASSUNTO} Transferência: ${pessoas} de ${origem} para ${destino} (${marca})`,
+      texto: [
+        `${quem} (${[cargo, setor].filter(Boolean).join(', ')}) pediu para ${verbo} ${pessoas}: de ${origem} para ${destino}.`,
+        ...(listaNomes ? ['', `Quem: ${listaNomes}`] : []),
+        '',
+        `Marca: ${marca}`,
+        `Pedido em: ${quando} (horário de Brasília)`,
+        '',
+        url ? `Para aprovar ou recusar: ${url}` : 'Para aprovar ou recusar: canal «Transferências» do chat no Gestão de Acordos.',
+        '',
+        '— Aviso automático do Gestão de Acordos.',
+      ].join('\n'),
+    };
+  }
 
   if (a.tipo === 'senha') {
     const alvo = limpo(a.alvo) || 'uma pessoa';
@@ -221,7 +273,7 @@ export async function rodada(cfg: ConfigAvisos, enviar: Enviar = enviarEmail, bu
     let erro: string | null = null;
     if (precisaAvisar(aviso)) {
       try {
-        await enviar(cfg.smtp, { para: cfg.para, ...montarAviso(aviso as AvisoSenha | AvisoTicket, cfg.appUrl) });
+        await enviar(cfg.smtp, { para: cfg.para, ...montarAviso(aviso as AvisoPedido, cfg.appUrl) });
         enviados++;
       } catch (e) {
         erro = e instanceof Error ? e.message : String(e);

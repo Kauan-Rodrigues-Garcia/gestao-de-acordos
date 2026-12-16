@@ -19,7 +19,31 @@ const ticket: Aviso = {
   solicitante: 'Bia', solicitante_setor: 'Marília 1', marca: 'PaguePlay',
 };
 
+const transferencia: Aviso = {
+  id: 5, tipo: 'transferencia', criado_em: '2026-12-16T15:00:00Z', status: 'pendente', direcao: 'tirar',
+  solicitante: 'Carla Gerente', solicitante_cargo: 'gerencia', solicitante_setor: 'Play 1',
+  origem: 'Play 1', destino: 'Play 2', pessoas: 7,
+  nomes: ['Ana', 'Bruno', 'Caio', 'Duda', 'Edu'], marca: 'BookPlay',
+};
+
 describe('montarAviso', () => {
+  it('transferência: quantas pessoas, de onde para onde, até 5 nomes e link do canal', () => {
+    const e = montarAviso(transferencia as never, 'https://gestao.exemplo.com.br');
+    expect(e.assunto).toBe('[Gestão] Transferência: 7 pessoas de Play 1 para Play 2 (BookPlay)');
+    expect(e.texto).toContain('Carla Gerente (gerencia, Play 1) pediu para tirar 7 pessoas: de Play 1 para Play 2.');
+    expect(e.texto).toContain('Quem: Ana, Bruno, Caio, Duda, Edu e mais 2');
+    expect(e.texto).toContain('https://gestao.exemplo.com.br/#/transferencias');
+    expect(e.texto).toContain('16/12/2026 às 12:00');
+  });
+
+  it('transferência de uma pessoa, trazendo, sem link', () => {
+    const e = montarAviso({ ...transferencia, direcao: 'trazer', pessoas: 1, nomes: ['Ana'] } as never);
+    expect(e.assunto).toBe('[Gestão] Transferência: 1 pessoa de Play 1 para Play 2 (BookPlay)');
+    expect(e.texto).toContain('pediu para trazer 1 pessoa');
+    expect(e.texto).toContain('Quem: Ana\n');
+    expect(e.texto).toContain('canal «Transferências»');
+  });
+
   it('reset de senha: assunto fixo, link da tela de Senhas, horário de Brasília', () => {
     const e = montarAviso(senha as never, 'https://gestao.exemplo.com.br/');
     expect(e.assunto).toBe('[Gestão] Reset de senha: João Operador (BookPlay)');
@@ -51,6 +75,13 @@ describe('precisaAvisar', () => {
     expect(precisaAvisar(ticket)).toBe(true);
     expect(precisaAvisar({ ...ticket, status: 'cancelado' } as Aviso)).toBe(false);
     expect(precisaAvisar({ id: 3, tipo: 'senha', sumiu: true })).toBe(false);
+  });
+
+  it('transferência só avisa pendente; tipo desconhecido não avisa', () => {
+    expect(precisaAvisar(transferencia)).toBe(true);
+    expect(precisaAvisar({ ...transferencia, status: 'concluido' } as Aviso)).toBe(false);
+    expect(precisaAvisar({ ...transferencia, status: 'cancelado' } as Aviso)).toBe(false);
+    expect(precisaAvisar({ id: 9, tipo: 'outra_coisa', status: 'pendente' } as unknown as Aviso)).toBe(false);
   });
 });
 
