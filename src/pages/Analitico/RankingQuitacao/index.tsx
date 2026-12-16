@@ -11,6 +11,13 @@
  * o setor inteiro ou cada equipe, por valor ou por quantidade, até 10 posições
  * premiadas (valor e/ou brinde), mínimo de quitações e os destaques do mês.
  *
+ * ## Quitação ou cartão (16/12/2026)
+ *
+ * O setor escolhe o que o ranking mede: as quitações do relatório importado
+ * aqui, ou quem mais passou cartão no mês, direto do 59 (20261216120000). No
+ * de cartão não há o que importar: o botão some e o status mostra a hora do
+ * último 59. As palavras vêm de `vocabulario(modalidade)`, as mesmas da TV.
+ *
  * ## Ao vivo
  *
  * Importar ou mudar a configuração avisa no tópico `ranking-quitacao:<empresa>`
@@ -40,8 +47,9 @@ import { cn } from '@/lib/utils';
 import { AvatarParticipante } from '@/pages/Analitico/Desafios/AvatarParticipante';
 import { buscarRanking } from '@/services/rankingQuitacao/rankingQuitacao.service';
 import {
-  atualizarLembranca, categoriasDaDisputa, escolherDisputa, faltaParaPassar, quitacoesTexto, reaisRedondos, temPremio, variacao,
-  type CategoriaId, type CategoriaRanking, type Criterio, type DisputaRanking, type Lembranca, type PosicaoRanking, type RankingQuitacao,
+  atualizarLembranca, categoriasDaDisputa, contagemTexto, escolherDisputa, faltaParaPassar, reaisRedondos, temPremio, variacao, vocabulario,
+  type CategoriaId, type CategoriaRanking, type Criterio, type DisputaRanking, type Lembranca, type Modalidade, type PosicaoRanking,
+  type RankingQuitacao,
 } from '@/services/rankingQuitacao/ranking';
 import { ImportarRankingModal } from './ImportarRankingModal';
 import { useSetoresDoRanking } from './useSetoresDoRanking';
@@ -135,7 +143,12 @@ export function AbaRankingQuitacao({ empresaId, mes, setorId, setorNome, podeImp
   const posicoes = disputa?.posicoes ?? [];
   // Por equipe, os destaques são os da equipe na tela (a Equipe campeã é do setor).
   const destaques = ranking ? categoriasDaDisputa(ranking, disputa) : [];
-  const lembranca = useLembranca(setorId, mesDoRanking, disputa?.equipe_id ?? null, ranking?.importado_em ?? null, posicoes);
+  const modalidade: Modalidade = ranking?.modalidade ?? 'quitacao';
+  const voc = vocabulario(modalidade);
+  const cartao = modalidade === 'cartao';
+  // No de cartão o número vem do 59: não há relatório para importar aqui.
+  const mostraImportar = podeImportar && !cartao;
+  const lembranca = useLembranca(setorId, mesDoRanking, disputa?.equipe_id ?? null, ranking?.importado_em ?? null, posicoes, modalidade);
   const carregando = !!setorId && consulta.isLoading;
   const erro = consulta.error instanceof Error ? consulta.error.message : consulta.error ? 'Não foi possível carregar o ranking.' : null;
 
@@ -147,22 +160,23 @@ export function AbaRankingQuitacao({ empresaId, mes, setorId, setorNome, podeImp
             {nomeDoMes(mesDoRanking)}{setorNome ? ` · ${setorNome}` : ''}
           </p>
           <h2 id="ranking-quitacao-titulo" className="text-xl font-semibold tracking-tight text-foreground">
-            Ranking de quitação
+            {voc.nome}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {ranking?.criterio === 'quantidade' ? 'Pela quantidade de quitações no mês' : 'Pelo valor dos acordos quitados no mês'}
-            {ranking?.aceita === 'so_quitacao' && ' · só acordo de Quitação'}
+            {ranking?.criterio === 'quantidade' ? voc.porQuantidade : voc.porValor}
+            {!cartao && ranking?.aceita === 'so_quitacao' && ' · só acordo de Quitação'}
+            {cartao && !ranking?.cartao_recorrente && ' · sem cartão recorrente'}
             {ranking?.disputa === 'equipe' && ' · cada equipe disputa o seu'}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {ranking?.habilitado && <StatusAoVivo aoVivo={aoVivo} importadoEm={ranking.importado_em} atualizando={consulta.isFetching && !carregando} />}
+          {ranking?.habilitado && <StatusAoVivo aoVivo={aoVivo} importadoEm={ranking.importado_em} atualizando={consulta.isFetching && !carregando} cartao={cartao} />}
           {podeConfigurar && ranking?.habilitado && setorId && (
             <Button variant="outline" size="sm" className="gap-2" onClick={() => setConfigurando(true)}>
               <Settings2 className="h-4 w-4" /> Configurar
             </Button>
           )}
-          {podeImportar && (
+          {mostraImportar && (
             <Button variant="outline" size="sm" className="gap-2" onClick={() => setImportando(true)}>
               <Upload className="h-4 w-4" /> Importar relatório
             </Button>
@@ -171,7 +185,7 @@ export function AbaRankingQuitacao({ empresaId, mes, setorId, setorNome, podeImp
       </header>
 
       {!setorId ? (
-        <Vazio texto="Nenhum setor seu tem o Ranking de quitação. Quem configura liga o setor em Configurações → Eventos e gincanas." />
+        <Vazio texto="Nenhum setor seu tem o Ranking de quitação (ou de cartão). Quem configura liga o setor em Configurações → Eventos e gincanas." />
       ) : carregando ? (
         <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
       ) : erro ? (
@@ -186,16 +200,16 @@ export function AbaRankingQuitacao({ empresaId, mes, setorId, setorNome, podeImp
 
           {posicoes.length === 0 ? (
             <Vazio
-              texto={ranking.importado_em
-                ? `Ninguém ${disputa?.nome ? `da ${disputa.nome}` : `do ${setorNome || 'setor'}`} quitou acordo em ${nomeDoMes(mesDoRanking)}.`
+              texto={ranking.importado_em || cartao
+                ? `Ninguém ${disputa?.nome ? `da ${disputa.nome}` : `do ${setorNome || 'setor'}`} ${voc.verbo} em ${nomeDoMes(mesDoRanking)}${cartao ? ' no relatório 59' : ''}.`
                 : `O relatório de ${nomeDoMes(mesDoRanking)} ainda não foi importado.`}
-              acao={podeImportar && !ranking.importado_em ? () => setImportando(true) : undefined}
+              acao={mostraImportar && !ranking.importado_em ? () => setImportando(true) : undefined}
             />
           ) : (
             <>
               <Resumo ranking={ranking} disputa={disputa} />
-              {destaques.length > 0 && <Destaques categorias={destaques} operadorId={operadorId} />}
-              <Podio posicoes={posicoes.slice(0, 3)} criterio={ranking.criterio} lembranca={lembranca} operadorId={operadorId} />
+              {destaques.length > 0 && <Destaques categorias={destaques} operadorId={operadorId} modalidade={modalidade} />}
+              <Podio posicoes={posicoes.slice(0, 3)} criterio={ranking.criterio} lembranca={lembranca} operadorId={operadorId} modalidade={modalidade} />
               <Lista ranking={ranking} posicoes={posicoes} lembranca={lembranca} operadorId={operadorId} />
               <MinhaPosicao ranking={ranking} disputa={disputa} posicoesNaTela={posicoes.length} />
               {ranking.equipes.length > 1 && (ranking.disputa === 'equipe' || ranking.categorias.some(c => c.id === 'equipe_campea')) && (
@@ -263,7 +277,9 @@ function quando(iso: string, agora: number): string {
   return hoje ? `hoje às ${hora}` : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hora}`;
 }
 
-function StatusAoVivo({ aoVivo, importadoEm, atualizando }: { aoVivo: boolean; importadoEm: string | null; atualizando: boolean }) {
+function StatusAoVivo({ aoVivo, importadoEm, atualizando, cartao }: {
+  aoVivo: boolean; importadoEm: string | null; atualizando: boolean; cartao: boolean;
+}) {
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 30_000);
@@ -272,10 +288,14 @@ function StatusAoVivo({ aoVivo, importadoEm, atualizando }: { aoVivo: boolean; i
   return (
     <span
       className="rq-status inline-flex h-8 items-center gap-2 rounded-full border border-border px-3 text-xs text-muted-foreground"
-      title={aoVivo ? 'Atualiza sozinho quando um relatório é importado — aqui e no Modo TV.' : 'Reconectando; enquanto isso, relê a cada 5 minutos.'}
+      title={cartao
+        ? 'Os cartões vêm do relatório 59. Relê a cada 5 minutos — aqui e no Modo TV.'
+        : aoVivo ? 'Atualiza sozinho quando um relatório é importado — aqui e no Modo TV.' : 'Reconectando; enquanto isso, relê a cada 5 minutos.'}
     >
       <span className={cn('rq-ponto', aoVivo && 'rq-ponto-vivo')} aria-hidden />
-      {atualizando ? 'Atualizando…' : importadoEm ? <>Relatório {quando(importadoEm, agora)}</> : 'Sem relatório no mês'}
+      {atualizando ? 'Atualizando…'
+        : importadoEm ? <>{cartao ? '59' : 'Relatório'} {quando(importadoEm, agora)}</>
+        : cartao ? 'Sem 59 no mês' : 'Sem relatório no mês'}
     </span>
   );
 }
@@ -290,8 +310,11 @@ function lerLembranca(chave: string): Lembranca {
   } catch { return { atual: null, anterior: null }; }
 }
 
-function useLembranca(setorId: string | null, mes: string, disputaId: string | null, importadoEm: string | null, posicoes: PosicaoRanking[]): Lembranca {
-  const chave = `ranking-quitacao:posicoes:${setorId ?? ''}:${mes}:${disputaId ?? 'setor'}`;
+function useLembranca(
+  setorId: string | null, mes: string, disputaId: string | null, importadoEm: string | null, posicoes: PosicaoRanking[], modalidade: Modalidade,
+): Lembranca {
+  // O de cartão lembra à parte: trocar de modalidade não vira «subiu/desceu».
+  const chave = `ranking-quitacao:posicoes:${modalidade === 'cartao' ? 'cartao:' : ''}${setorId ?? ''}:${mes}:${disputaId ?? 'setor'}`;
   const [lembranca, setLembranca] = useState<Lembranca>(() => lerLembranca(chave));
   useEffect(() => {
     if (!importadoEm || !posicoes.length) { setLembranca(lerLembranca(chave)); return; }
@@ -363,14 +386,15 @@ function SeletorDeEquipe({ ranking, atual, onEscolher }: { ranking: RankingQuita
  * equipe na tela — o placar de equipes, mais abaixo, compara com as outras.
  */
 function Resumo({ ranking, disputa }: { ranking: RankingQuitacao; disputa: DisputaRanking | null }) {
+  const voc = vocabulario(ranking.modalidade);
   const daEquipe = ranking.disputa === 'equipe';
   const total = { v: disputa?.valor_total ?? 0, q: disputa?.quitacoes_total ?? 0 };
   // Pacote antigo (antes de 20261111150500) não traz os totais.
   if (total.q <= 0) return null;
   const pessoas = daEquipe ? disputa?.participantes ?? 0 : ranking.participantes;
   const itens = [
-    { rotulo: daEquipe ? 'Quitado na equipe' : 'Quitado no mês', valor: formatBRL(total.v) },
-    { rotulo: 'Quitações', valor: total.q.toLocaleString('pt-BR') },
+    { rotulo: daEquipe ? voc.totalDaEquipe : voc.totalDoMes, valor: formatBRL(total.v) },
+    { rotulo: voc.varios[0].toUpperCase() + voc.varios.slice(1), valor: total.q.toLocaleString('pt-BR') },
     { rotulo: 'Ticket médio', valor: formatBRL(total.q ? total.v / total.q : 0) },
     { rotulo: 'No ranking', valor: `${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'}` },
   ];
@@ -394,7 +418,8 @@ const ICONE_DA_CATEGORIA: Record<CategoriaId, typeof Award> = {
 };
 
 /** Os destaques do mês, cada um com o seu prêmio. */
-function Destaques({ categorias, operadorId }: { categorias: CategoriaRanking[]; operadorId: string }) {
+function Destaques({ categorias, operadorId, modalidade }: { categorias: CategoriaRanking[]; operadorId: string; modalidade: Modalidade }) {
+  const qtd = (n: number) => contagemTexto(modalidade, n);
   return (
     <div className={cn('grid gap-3', categorias.length === 1 ? 'grid-cols-1' : categorias.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-4')}>
       {categorias.map(c => {
@@ -420,9 +445,9 @@ function Destaques({ categorias, operadorId }: { categorias: CategoriaRanking[];
                     {v.nome}{eu && <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-px text-[10px] font-semibold text-primary">você</span>}
                   </p>
                   <p className="truncate text-xs tabular-nums text-muted-foreground">
-                    {c.id === 'mais_quitacoes' ? `${quitacoesTexto(v.quitacoes)} · ${formatBRL(v.valor)}`
-                      : c.id === 'maior_quitacao' ? `${formatBRL(v.valor)} numa quitação`
-                      : `${formatBRL(v.valor)} · ${quitacoesTexto(v.quitacoes)}`}
+                    {c.id === 'mais_quitacoes' ? `${qtd(v.quitacoes)} · ${formatBRL(v.valor)}`
+                      : c.id === 'maior_quitacao' ? `${formatBRL(v.valor)} ${modalidade === 'cartao' ? 'num cartão' : 'numa quitação'}`
+                      : `${formatBRL(v.valor)} · ${qtd(v.quitacoes)}`}
                   </p>
                 </>
               ) : (
@@ -446,10 +471,11 @@ function Destaques({ categorias, operadorId }: { categorias: CategoriaRanking[];
  * Do 1º ao 3º, na ordem do pódio: 2º, 1º, 3º, num palco (`ranking.css`). A
  * altura do degrau acompanha o critério, e os degraus encostam no chão do palco.
  */
-function Podio({ posicoes, criterio, lembranca, operadorId }: {
-  posicoes: PosicaoRanking[]; criterio: Criterio; lembranca: Lembranca; operadorId: string;
+function Podio({ posicoes, criterio, lembranca, operadorId, modalidade }: {
+  posicoes: PosicaoRanking[]; criterio: Criterio; lembranca: Lembranca; operadorId: string; modalidade: Modalidade;
 }) {
   const reduzir = useReducedMotion();
+  const quitacoesTexto = (n: number) => contagemTexto(modalidade, n);
   const maior = Math.max(0, ...posicoes.map(p => metrica(criterio, p)));
   return (
     <div className="rq-palco px-3 pt-8 sm:px-8 sm:pt-10">
@@ -518,6 +544,7 @@ function Lista({ ranking, posicoes, lembranca, operadorId }: {
   const linhas = posicoes.slice(3);
   if (!linhas.length) return null;
   const premiadas = ranking.posicoes_premiadas;
+  const quitacoesTexto = (n: number) => contagemTexto(ranking.modalidade, n);
   const maior = Math.max(0, metrica(ranking.criterio, posicoes[0]));
   const blocos: ReactNode[] = [];
   linhas.forEach(p => {
@@ -539,6 +566,7 @@ function Lista({ ranking, posicoes, lembranca, operadorId }: {
         lembranca={lembranca}
         falta={!temPremio(p) && !p.abaixo_minimo && acima ? { valor: faltaParaPassar(ranking.criterio, acima, p), posicao: acima.posicao } : undefined}
         minimo={ranking.minimo_quitacoes}
+        modalidade={ranking.modalidade}
       />,
     );
   });
@@ -557,7 +585,7 @@ function Lista({ ranking, posicoes, lembranca, operadorId }: {
   );
 }
 
-function LinhaRanking({ p, criterio, fracao, eu, lembranca, falta, minimo }: {
+function LinhaRanking({ p, criterio, fracao, eu, lembranca, falta, minimo, modalidade }: {
   p: PosicaoRanking;
   criterio: Criterio;
   fracao: number;
@@ -565,7 +593,9 @@ function LinhaRanking({ p, criterio, fracao, eu, lembranca, falta, minimo }: {
   lembranca: Lembranca;
   falta?: { valor: number; posicao: number };
   minimo: number;
+  modalidade: Modalidade;
 }) {
+  const quitacoesTexto = (n: number) => contagemTexto(modalidade, n);
   return (
     // Na lista o selo usa o destaque do tema: a cor de medalha é só do pódio.
     <li className={cn('flex items-center gap-3 px-4 py-3', eu && 'rq-eu')} style={{ '--medalha': 'var(--primary)' } as CSSProperties}>
@@ -595,8 +625,8 @@ function LinhaRanking({ p, criterio, fracao, eu, lembranca, falta, minimo }: {
         </div>
       </div>
       {temPremio(p) && <Premio premio={p.premio} texto={p.premio_texto} className="shrink-0" />}
-      {p.abaixo_minimo && <AbaixoDoMinimo minimo={minimo} />}
-      {falta && <Falta criterio={criterio} valor={falta.valor} posicao={falta.posicao} />}
+      {p.abaixo_minimo && <AbaixoDoMinimo minimo={minimo} modalidade={modalidade} />}
+      {falta && <Falta criterio={criterio} valor={falta.valor} posicao={falta.posicao} modalidade={modalidade} />}
     </li>
   );
 }
@@ -608,6 +638,7 @@ function LinhaRanking({ p, criterio, fracao, eu, lembranca, falta, minimo }: {
  */
 function MinhaPosicao({ ranking, disputa, posicoesNaTela }: { ranking: RankingQuitacao; disputa: DisputaRanking | null; posicoesNaTela: number }) {
   const eu = ranking.eu;
+  const quitacoesTexto = (n: number) => contagemTexto(ranking.modalidade, n);
   if (!eu || eu.posicao <= posicoesNaTela) return null;
   if (ranking.disputa === 'equipe' && eu.equipe_id !== (disputa?.equipe_id ?? null)) return null;
   const total = disputa?.participantes ?? ranking.participantes;
@@ -634,6 +665,7 @@ function MinhaPosicao({ ranking, disputa, posicoesNaTela }: { ranking: RankingQu
 
 /** As equipes do setor, somando todo mundo: a disputa entre elas. */
 function PlacarDeEquipes({ ranking }: { ranking: RankingQuitacao }) {
+  const quitacoesTexto = (n: number) => contagemTexto(ranking.modalidade, n);
   const maior = Math.max(0, ...ranking.equipes.map(e => metrica(ranking.criterio, e)));
   return (
     <div className="space-y-2">
@@ -668,8 +700,8 @@ function PlacarDeEquipes({ ranking }: { ranking: RankingQuitacao }) {
 }
 
 /** Quanto falta para passar quem está acima, no lugar do prêmio. */
-function Falta({ criterio, valor, posicao }: { criterio: Criterio; valor: number; posicao: number }) {
-  const texto = criterio === 'quantidade' ? quitacoesTexto(valor) : formatBRL(valor);
+function Falta({ criterio, valor, posicao, modalidade }: { criterio: Criterio; valor: number; posicao: number; modalidade: Modalidade }) {
+  const texto = criterio === 'quantidade' ? contagemTexto(modalidade, valor) : formatBRL(valor);
   return (
     <span className="rq-premio rq-falta shrink-0" aria-label={`Faltam ${texto} para passar o ${posicao}º`}>
       <span className="rq-premio-rotulo">Falta p/ {posicao}º</span>
@@ -678,9 +710,9 @@ function Falta({ criterio, valor, posicao }: { criterio: Criterio; valor: number
   );
 }
 
-function AbaixoDoMinimo({ minimo }: { minimo?: number }) {
+function AbaixoDoMinimo({ minimo, modalidade }: { minimo?: number; modalidade?: Modalidade }) {
   return (
-    <span className="rq-premio rq-falta shrink-0" title={minimo ? `Prêmio a partir de ${quitacoesTexto(minimo)}` : undefined}>
+    <span className="rq-premio rq-falta shrink-0" title={minimo ? `Prêmio a partir de ${contagemTexto(modalidade, minimo)}` : undefined}>
       <span className="rq-premio-rotulo">Sem prêmio</span>
       <span className="rq-premio-valor text-xs">abaixo do mínimo</span>
     </span>

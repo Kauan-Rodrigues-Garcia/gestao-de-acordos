@@ -25,8 +25,8 @@ import { QUARTIS_PADRAO } from '@/lib/diasUteis';
 import type { QuartilConfig } from '@/lib/supabase';
 import { calcularProjecao } from '@/lib/projecaoMetas';
 import {
-  categoriasDaDisputa, escolherDisputa, faltaParaPassar, normalizarRanking, temPremio,
-  type CategoriaRanking, type Criterio,
+  categoriasDaDisputa, escolherDisputa, faltaParaPassar, normalizarRanking, temPremio, vocabulario,
+  type CategoriaRanking, type Criterio, type Modalidade,
 } from '@/services/rankingQuitacao/ranking';
 import type { NumerosTv, PessoaRanking, QuitacaoTv, TelaDoPainel, Unidade } from './tipos';
 import { opcao } from './templates';
@@ -425,6 +425,8 @@ export function equipesDaTela(v: VisaoTv, tela: Pick<TelaDoPainel, 'template' | 
 export interface QuitacaoNaTela {
   /** Vazio quando há o que mostrar. */
   motivo: string;
+  /** Quitação ou cartão do 59 (20261216120000): muda só as palavras. */
+  modalidade: Modalidade;
   criterio: Criterio;
   /** Na disputa por equipe, a equipe mostrada («Equipe Rosa»). */
   disputaNome: string | null;
@@ -463,7 +465,7 @@ export function quitacaoDaTela(
   equipeDaTela?: string | null,
 ): QuitacaoNaTela {
   const vazio = (motivo: string): QuitacaoNaTela => ({
-    motivo, criterio: 'valor', disputaNome: null, podio: [], premiados: [], perseguindo: [],
+    motivo, modalidade: 'quitacao', criterio: 'valor', disputaNome: null, podio: [], premiados: [], perseguindo: [],
     premiadas: 0, participantes: 0, categorias: [],
   });
   if (!v.quitacao) return vazio(AGUARDANDO_ATUALIZACAO);
@@ -478,7 +480,12 @@ export function quitacaoDaTela(
   }));
   if (!linhas.length) {
     const mes = MESES_TV[Number(v.mesIso.slice(5, 7)) - 1];
-    if (r.importado_em && d?.nome) return { ...vazio(`Ninguém da ${d.nome} quitou acordo${mes ? ` em ${mes}` : ''} ainda.`), categorias: categoriasDaDisputa(r, d) };
+    const voc = vocabulario(r.modalidade);
+    if (r.modalidade === 'cartao') {
+      const quem = d?.nome ? `da ${d.nome}` : `${v.setorNome ? `do ${v.setorNome}` : 'do setor'}`;
+      return { ...vazio(`Ninguém ${quem} ${voc.verbo}${mes ? ` em ${mes}` : ''} ainda.`), modalidade: 'cartao', categorias: categoriasDaDisputa(r, d) };
+    }
+    if (r.importado_em && d?.nome) return { ...vazio(`Ninguém da ${d.nome} ${voc.verbo}${mes ? ` em ${mes}` : ''} ainda.`), categorias: categoriasDaDisputa(r, d) };
     return vazio(`O Ranking de quitação${mes ? ` de ${mes}` : ''} ainda não foi importado.`);
   }
   const porPosicao = new Map(linhas.map(l => [l.posicao, l]));
@@ -486,6 +493,7 @@ export function quitacaoDaTela(
   const depois = linhas.filter(l => l.posicao > 3);
   return {
     motivo: '',
+    modalidade: r.modalidade,
     criterio: r.criterio,
     disputaNome: r.disputa === 'equipe' ? d?.nome ?? null : null,
     podio: linhas.filter(l => l.posicao <= 3),

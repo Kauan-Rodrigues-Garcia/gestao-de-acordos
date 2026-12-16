@@ -3,14 +3,17 @@
  * disputa (06/10/2026; configurável desde 11/11/2026).
  *
  * Por setor: ligar/desligar e, numa janela, em seções numeradas:
- *   1. quem disputa — o setor inteiro, ou cada equipe com o seu ranking;
- *   2. o que conta — valor quitado ou quantidade de quitações, e se vale
- *      tudo o que fecha o contrato ou só o acordo de Quitação (20261112230000);
- *   3. equipes de fora (ex.: Treinamento);
- *   4. prêmios por posição — de 0 a 10, valor e/ou brinde, e o mínimo de
- *      quitações para levar;
- *   5. destaques do mês — mais quitações, maior valor, maior quitação,
- *      equipe campeã, cada um com o seu prêmio.
+ *   1. o ranking — de quitação (relatório importado na aba) ou de cartão
+ *      (quem mais passou cartão, do 59; 20261216120000). Setor da regra
+ *      Cofen não tem o de cartão: o dinheiro Cofen não sai do 59;
+ *   2. quem disputa — o setor inteiro, ou cada equipe com o seu ranking;
+ *   3. o que conta — valor ou quantidade e, na quitação, se vale tudo o que
+ *      fecha o contrato ou só o acordo de Quitação (20261112230000);
+ *   4. equipes de fora (ex.: Treinamento);
+ *   5. prêmios por posição — de 0 a 10, valor e/ou brinde, e o mínimo para
+ *      levar;
+ *   6. destaques do mês — mais quitações (cartões), maior valor, maior
+ *      quitação (cartão), equipe campeã, cada um com o seu prêmio.
  *
  * Grava por `fn_ranking_quitacao_definir_setor`, que confere a chave
  * `ranking_quitacao_configurar` e valida tudo de novo no banco. Salvar avisa
@@ -21,7 +24,7 @@
  * (`ranking_quitacao_configurar_setor`, 20261112220000).
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link2, Loader2, Medal, Plus, Settings2, Trash2, X } from 'lucide-react';
+import { CreditCard, Link2, Loader2, Medal, Plus, Settings2, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -36,7 +39,7 @@ import { useEmpresa } from '@/hooks/useEmpresa';
 import { useSetoresDoRanking } from '@/pages/Analitico/RankingQuitacao/useSetoresDoRanking';
 import { definirSetorDoRanking, type SetorDoRanking } from '@/services/rankingQuitacao/rankingQuitacao.service';
 import {
-  CATEGORIAS, CONFIG_PADRAO, MAX_POSICOES_PREMIADAS, PREMIOS_PADRAO, configParaGravar, posicoesComPremio, resumoDaConfig,
+  CATEGORIAS, CONFIG_PADRAO, MAX_POSICOES_PREMIADAS, PREMIOS_PADRAO, configParaGravar, posicoesComPremio, resumoDaConfig, vocabulario,
   type CategoriaConfig, type ConfigRanking, type GrupoDeEquipes,
 } from '@/services/rankingQuitacao/ranking';
 
@@ -85,8 +88,9 @@ export default function RankingQuitacaoConfig() {
       <CardContent className="space-y-3">
         <p className="text-xs text-muted-foreground leading-relaxed">
           Os setores ligados ganham a aba Ranking de quitação no Analítico e a cena no Modo TV — as duas com a
-          mesma conta, atualizadas na hora em que o relatório é importado. Em cada setor você escolhe quem
-          disputa, o que conta, os prêmios e os destaques do mês.
+          mesma conta, atualizadas na hora em que o relatório é importado. Em cada setor você escolhe se o
+          ranking é de quitação ou de cartão (quem mais passou cartão, pelo 59), quem disputa, o que conta, os
+          prêmios e os destaques do mês.
         </p>
         {carregando ? (
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
@@ -163,6 +167,16 @@ export function EditorDoSetor({ empresaId, setor, atual, equipes, onFechar, onSa
     (atual?.premios ?? [...PREMIOS_PADRAO]).map((v, i) => ({ valor: textoDoValor(v), brinde: inicial.premios_texto[i] ?? '' })));
   const [minimo, setMinimo] = useState(inicial.minimo_quitacoes ? String(inicial.minimo_quitacoes) : '');
   const [salvando, setSalvando] = useState(false);
+  // Setor da regra Cofen não tem o ranking de cartão (o banco também recusa).
+  const [cofen, setCofen] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    supabase.from('setores').select('regra').eq('id', setor.id).maybeSingle()
+      .then(({ data }) => { if (vivo) setCofen((data as { regra?: string | null } | null)?.regra === 'cofen'); });
+    return () => { vivo = false; };
+  }, [setor.id]);
+  const cartao = cfg.modalidade === 'cartao' && !cofen;
+  const voc = vocabulario(cartao ? 'cartao' : 'quitacao');
 
   // Os destaques sempre na mesma ordem, com os que nunca foram ligados.
   const categorias = useMemo<CategoriaConfig[]>(() => CATEGORIAS.map(c =>
@@ -195,12 +209,13 @@ export function EditorDoSetor({ empresaId, setor, atual, equipes, onFechar, onSa
     }
     const min = minimo.trim() ? Number(minimo) : 0;
     if (!Number.isInteger(min) || min < 0 || min > 999) {
-      toast.error('O mínimo de quitações é um número inteiro, de 0 a 999.');
+      toast.error(`O mínimo de ${voc.varios} é um número inteiro, de 0 a 999.`);
       return;
     }
     const categoriasValidas = categorias.map(k => ({ ...k, premio: k.premio != null && Number.isFinite(k.premio) && k.premio > 0 ? k.premio : null }));
     const final: ConfigRanking = {
       ...cfg,
+      modalidade: cartao ? 'cartao' : 'quitacao',
       minimo_quitacoes: min,
       premios_texto: usados.map(p => p.brinde),
       // Só vai o que está ligado ou já teve prêmio: o resto é o padrão.
@@ -209,7 +224,7 @@ export function EditorDoSetor({ empresaId, setor, atual, equipes, onFechar, onSa
     setSalvando(true);
     try {
       await definirSetorDoRanking(empresaId, setor.id, true, valores, configParaGravar(final, valores.length));
-      toast.success('Ranking de quitação salvo', { description: 'A aba e as TVs já mostram a configuração nova.' });
+      toast.success(`${voc.nome} salvo`, { description: 'A aba e as TVs já mostram a configuração nova.' });
       await onSalvo();
     } catch (e) {
       toast.error('Não foi possível salvar o Ranking de quitação', { description: e instanceof Error ? e.message : undefined });
@@ -224,12 +239,50 @@ export function EditorDoSetor({ empresaId, setor, atual, equipes, onFechar, onSa
     <Dialog open onOpenChange={aberto => { if (!aberto && !salvando) onFechar(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Ranking de quitação · {setor.nome}</DialogTitle>
+          <DialogTitle>{voc.nome} · {setor.nome}</DialogTitle>
           <DialogDescription>Vale para a aba do Analítico e para a cena do Modo TV.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
-          <Secao numero={1} titulo="Quem disputa">
+          <Secao numero={1} titulo="O ranking">
+            <Escolhas
+              valor={cartao ? 'cartao' : 'quitacao'}
+              onMudar={v => setCfg(c => ({ ...c, modalidade: v }))}
+              opcoes={[
+                { valor: 'quitacao', rotulo: 'De quitação', dica: 'Quem mais quitou no mês, pelo relatório de quitação importado na aba.' },
+                {
+                  valor: 'cartao', rotulo: 'De cartão', desligado: cofen,
+                  dica: cofen
+                    ? 'Não vale no setor da regra Cofen: o dinheiro Cofen não sai do relatório 59.'
+                    : 'Quem mais passou cartão no mês, direto do relatório 59. Sem importação à parte.',
+                },
+              ]}
+            />
+            {cartao && (
+              <div className="space-y-2 pt-1">
+                <label className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block text-sm text-foreground">Contar o cartão recorrente</span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      Desligado, só entra o cartão avulso (crédito); o recorrente fica de fora do ranking e dos destaques.
+                    </span>
+                  </span>
+                  <Switch
+                    checked={cfg.cartao_recorrente}
+                    onCheckedChange={v => setCfg(c => ({ ...c, cartao_recorrente: v }))}
+                    aria-label="Contar o cartão recorrente"
+                  />
+                </label>
+                <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                  <CreditCard className="mt-px h-3.5 w-3.5 shrink-0" />
+                  Conta o que o 59 traz como cartão{cfg.cartao_recorrente ? ' (crédito e recorrente)' : ' (só crédito)'}, com
+                  pagamento no mês, carimbado no setor. Cada acordo é um cartão: as parcelas do mesmo acordo somam num só.
+                </p>
+              </div>
+            )}
+          </Secao>
+
+          <Secao numero={2} titulo="Quem disputa">
             <Escolhas
               valor={cfg.disputa}
               onMudar={v => setCfg(c => ({ ...c, disputa: v }))}
@@ -247,15 +300,19 @@ export function EditorDoSetor({ empresaId, setor, atual, equipes, onFechar, onSa
             )}
           </Secao>
 
-          <Secao numero={2} titulo="O que conta">
+          <Secao numero={3} titulo="O que conta">
             <Escolhas
               valor={cfg.criterio}
               onMudar={v => setCfg(c => ({ ...c, criterio: v }))}
-              opcoes={[
+              opcoes={cartao ? [
+                { valor: 'valor', rotulo: 'Valor no cartão', dica: 'Soma do que entrou no cartão no mês. Desempata pela quantidade.' },
+                { valor: 'quantidade', rotulo: 'Quantidade', dica: 'Número de cartões passados no mês. Desempata pelo valor.' },
+              ] : [
                 { valor: 'valor', rotulo: 'Valor quitado', dica: 'Soma do recebido no mês dos acordos quitados. Desempata pela quantidade.' },
                 { valor: 'quantidade', rotulo: 'Quantidade', dica: 'Número de quitações no mês. Desempata pelo valor.' },
               ]}
             />
+            {!cartao && <>
             <p className="pt-2 text-xs font-medium text-foreground">O que conta como quitação</p>
             <Escolhas
               valor={cfg.aceita}
@@ -266,9 +323,10 @@ export function EditorDoSetor({ empresaId, setor, atual, equipes, onFechar, onSa
               ]}
             />
             <p className="text-[11px] text-muted-foreground">A última parcela de boleto parcelado nunca conta. Mudar aqui vale na hora para o que foi importado a partir de 12/11/2026.</p>
+            </>}
           </Secao>
 
-          <Secao numero={3} titulo="Equipes que ficam de fora" dica="Quem é dessas equipes não aparece no ranking nem nos destaques.">
+          <Secao numero={4} titulo="Equipes que ficam de fora" dica="Quem é dessas equipes não aparece no ranking nem nos destaques.">
             {equipes.length === 0 ? (
               <p className="text-xs text-muted-foreground">O setor não tem equipes cadastradas.</p>
             ) : (
@@ -294,7 +352,7 @@ export function EditorDoSetor({ empresaId, setor, atual, equipes, onFechar, onSa
             )}
           </Secao>
 
-          <Secao numero={4} titulo="Prêmios por posição" dica="Valor em reais, um brinde (ex.: Troféu, Folga), ou os dois. Até 10 posições.">
+          <Secao numero={5} titulo="Prêmios por posição" dica="Valor em reais, um brinde (ex.: Troféu, Folga), ou os dois. Até 10 posições.">
             <div className="space-y-1.5">
               {premios.map((p, i) => (
                 <div key={i} className="flex items-center gap-2">
@@ -353,17 +411,18 @@ export function EditorDoSetor({ empresaId, setor, atual, equipes, onFechar, onSa
                     value={minimo}
                     placeholder="0"
                     onChange={e => setMinimo(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                    aria-label="Mínimo de quitações para levar o prêmio da posição"
+                    aria-label={`Mínimo de ${voc.varios} para levar o prêmio da posição`}
                   />
-                  quitações
+                  {voc.varios}
                 </label>
               </div>
             </div>
           </Secao>
 
-          <Secao numero={5} titulo="Destaques do mês" dica="Prêmios à parte, acima do pódio, na aba e na TV. Quando cada equipe disputa, cada equipe tem os seus (a Equipe campeã é do setor).">
+          <Secao numero={6} titulo="Destaques do mês" dica="Prêmios à parte, acima do pódio, na aba e na TV. Quando cada equipe disputa, cada equipe tem os seus (a Equipe campeã é do setor).">
             <ul className="divide-y divide-border rounded-lg border border-border">
-              {CATEGORIAS.map(c => {
+              {CATEGORIAS.map(base => {
+                const c = { id: base.id, ...voc.categorias[base.id] };
                 const k = categorias.find(x => x.id === c.id)!;
                 return (
                   <li key={c.id} className="space-y-2 px-3 py-2.5">
@@ -506,7 +565,7 @@ function Secao({ numero, titulo, dica, children }: { numero: number; titulo: str
 }
 
 function Escolhas<T extends string>({ valor, opcoes, onMudar }: {
-  valor: T; opcoes: { valor: T; rotulo: string; dica: string }[]; onMudar: (v: T) => void;
+  valor: T; opcoes: { valor: T; rotulo: string; dica: string; desligado?: boolean }[]; onMudar: (v: T) => void;
 }) {
   return (
     <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
@@ -518,9 +577,10 @@ function Escolhas<T extends string>({ valor, opcoes, onMudar }: {
             type="button"
             role="radio"
             aria-checked={ativo}
+            disabled={o.desligado}
             onClick={() => onMudar(o.valor)}
             className={cn(
-              'rounded-lg border px-3 py-2.5 text-left transition-colors',
+              'rounded-lg border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50',
               ativo ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border hover:bg-muted/50',
             )}
           >

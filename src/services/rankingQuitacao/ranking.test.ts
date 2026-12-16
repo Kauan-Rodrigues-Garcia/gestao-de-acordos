@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   atualizarLembranca, categoriasDaDisputa, configParaGravar, escolherDisputa, faltaParaPassar, lerConfig, normalizarRanking,
   pareceDeOutroSetor, posicoesComPremio, premioTexto, resumoDaConfig, setoresParaAtualizar, variacao, CONFIG_PADRAO,
+  contagemTexto, vocabulario,
 } from './ranking';
 
 const pos = (posicao: number, extra: Record<string, unknown> = {}) => ({
@@ -224,5 +225,49 @@ describe('grupos de equipes (20261112235000)', () => {
     expect(escolherDisputa(r, 'l')?.nome).toBe('Luciano');
     // Pacote sem `equipes`: a da própria disputa.
     expect(r.disputas[1].equipes).toEqual(['l']);
+  });
+});
+
+describe('modalidade — quitação ou cartão do 59 (20261216120000)', () => {
+  it('pacote sem modalidade (antes da migration) é de quitação', () => {
+    expect(normalizarRanking({ habilitado: true, disputas: [] }).modalidade).toBe('quitacao');
+  });
+
+  it('pacote de cartão: os destaques falam de cartão', () => {
+    const r = normalizarRanking({
+      habilitado: true, modalidade: 'cartao', disputas: [],
+      categorias: [{ id: 'mais_quitacoes' }, { id: 'maior_quitacao' }],
+    });
+    expect(r.modalidade).toBe('cartao');
+    expect(r.categorias.map(c => c.titulo)).toEqual(['Mais cartões', 'Maior cartão']);
+  });
+
+  it('a config lê e grava a modalidade; valor desconhecido vira quitação', () => {
+    expect(lerConfig({ modalidade: 'cartao' }).modalidade).toBe('cartao');
+    expect(lerConfig({ modalidade: 'pix' }).modalidade).toBe('quitacao');
+    expect(configParaGravar({ ...CONFIG_PADRAO, modalidade: 'cartao' }, 0).modalidade).toBe('cartao');
+  });
+
+  it('o resumo do setor diz que é cartão e não fala de «só Quitação»', () => {
+    expect(resumoDaConfig({ ...CONFIG_PADRAO, modalidade: 'cartao', aceita: 'so_quitacao' }, 3))
+      .toBe('Cartão (59) · Setor inteiro · por valor · 3 posições premiadas');
+  });
+
+  it('cartão recorrente: conta por padrão; false tira, e o resumo avisa', () => {
+    expect(lerConfig({}).cartao_recorrente).toBe(true);
+    expect(lerConfig({ cartao_recorrente: false }).cartao_recorrente).toBe(false);
+    expect(configParaGravar({ ...CONFIG_PADRAO, modalidade: 'cartao', cartao_recorrente: false }, 0).cartao_recorrente).toBe(false);
+    expect(resumoDaConfig({ ...CONFIG_PADRAO, modalidade: 'cartao', cartao_recorrente: false }, 0))
+      .toBe('Cartão (59) sem recorrente · Setor inteiro · por valor · sem prêmio por posição');
+    expect(normalizarRanking({ habilitado: true, disputas: [] }).cartao_recorrente).toBe(true);
+    expect(normalizarRanking({ habilitado: true, modalidade: 'cartao', cartao_recorrente: false, disputas: [] }).cartao_recorrente).toBe(false);
+  });
+
+  it('as palavras', () => {
+    expect(contagemTexto('cartao', 1)).toBe('1 cartão');
+    expect(contagemTexto('cartao', 4)).toBe('4 cartões');
+    expect(contagemTexto('quitacao', 2)).toBe('2 quitações');
+    expect(vocabulario(null).nome).toBe('Ranking de quitação');
+    expect(vocabulario('cartao').nome).toBe('Ranking de cartão');
   });
 });

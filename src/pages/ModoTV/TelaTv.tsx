@@ -30,6 +30,7 @@ import { TelaDesafioCobrancaTv } from '@/components/DesafioCobranca/DesafioCobra
 import { estadoRegressiva, type Lancamento } from './regressiva';
 import { COR_QUARTIL, corProjecao } from '@/lib/diasUteis';
 import { formatarPctDaMeta } from '@/lib/projecaoMetas';
+import { contagemTexto, vocabulario, type Modalidade } from '@/services/rankingQuitacao/ranking';
 
 export const LARGURA = 1920;
 export const ALTURA = 1080;
@@ -1074,7 +1075,8 @@ function RankingEquipesVivo({ r, tela, c }: { r: EquipesNaTela; tela: TelaDoPain
 
 // ── Ranking de quitação (30/10/2026; destaques e equipes em 11/11/2026) ─────
 
-const quitacoesTexto = (n: number) => `${n} ${n === 1 ? 'quitação' : 'quitações'}`;
+/** «3 quitações» ou «3 cartões», pela modalidade do ranking (20261216120000). */
+const textoDaContagem = (modalidade: Modalidade) => (n: number) => contagemTexto(modalidade, n);
 
 /**
  * A aba do Analítico na parede, lida pelo MESMO leitor (`quitacaoDaTela` →
@@ -1089,10 +1091,15 @@ function Quitacao({ v, tela, c }: { v: VisaoTv; tela: TelaDoPainel; c: Cores }) 
   const destaques = opcao<boolean>(tela, 'destaques') !== false ? q.categorias.slice(0, 4) : [];
   const compacto = destaques.length > 0;
   const porQtd = q.criterio === 'quantidade';
+  const quitacoesTexto = textoDaContagem(q.modalidade);
   const medida = (p: QuitacaoLinha) => (porQtd ? p.quitacoes : p.valor);
   const maior = Math.max(1, ...q.podio.map(medida));
   const ordem = [1, 0, 2].filter(i => q.podio[i]);
-  const titulo = [opcao<string>(tela, 'titulo'), q.disputaNome].filter(Boolean).join(' · ');
+  // O título padrão da cena acompanha o ranking do setor; título próprio fica.
+  const tituloDaCena = opcao<string>(tela, 'titulo');
+  const tituloDoRanking = q.modalidade === 'cartao' && (!tituloDaCena || tituloDaCena.trim() === 'Ranking de quitação')
+    ? vocabulario('cartao').nome : tituloDaCena;
+  const titulo = [tituloDoRanking, q.disputaNome].filter(Boolean).join(' · ');
   const linhas = [...q.premiados, ...q.perseguindo].sort((a, b) => a.posicao - b.posicao);
   const fimDaZona = q.premiadas >= 3 ? q.premiadas : 0;
   return (
@@ -1100,7 +1107,7 @@ function Quitacao({ v, tela, c }: { v: VisaoTv; tela: TelaDoPainel; c: Cores }) 
       <Titulo texto={titulo} c={c} />
       {compacto && (
         <div style={{ display: 'flex', gap: 20, width: '100%', marginBottom: 24, flexShrink: 0 }}>
-          {destaques.map(k => <DestaqueQuitacao key={k.id} k={k} c={c} />)}
+          {destaques.map(k => <DestaqueQuitacao key={k.id} k={k} c={c} modalidade={q.modalidade} />)}
         </div>
       )}
       <div style={{ display: 'flex', gap: 48, width: '100%', flex: 1, minHeight: 0 }}>
@@ -1132,7 +1139,7 @@ function Quitacao({ v, tela, c }: { v: VisaoTv; tela: TelaDoPainel; c: Cores }) 
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: compacto ? 8 : 10 }}>
           {linhas.map(p => (
             <Fragment key={p.id}>
-              <LinhaQuitacao p={p} c={c} compacto={compacto} porQtd={porQtd}
+              <LinhaQuitacao p={p} c={c} compacto={compacto} porQtd={porQtd} modalidade={q.modalidade}
                 falta={'falta' in p ? (p as { falta: number }).falta : null} />
               {p.posicao === fimDaZona && linhas.some(l => l.posicao > fimDaZona) && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 22, color: c.suave, flexShrink: 0 }}>
@@ -1152,14 +1159,16 @@ function Quitacao({ v, tela, c }: { v: VisaoTv; tela: TelaDoPainel; c: Cores }) 
   );
 }
 
-const TITULO_DESTAQUE: Record<string, string> = {
-  mais_quitacoes: 'Mais quitações', maior_valor: 'Maior valor', maior_quitacao: 'Maior quitação', equipe_campea: 'Equipe campeã',
+const TITULO_DESTAQUE: Record<Modalidade, Record<string, string>> = {
+  quitacao: { mais_quitacoes: 'Mais quitações', maior_valor: 'Maior valor', maior_quitacao: 'Maior quitação', equipe_campea: 'Equipe campeã' },
+  cartao: { mais_quitacoes: 'Mais cartões', maior_valor: 'Maior valor', maior_quitacao: 'Maior cartão', equipe_campea: 'Equipe campeã' },
 };
 
-function DestaqueQuitacao({ k, c }: { k: QuitacaoNaTela['categorias'][number]; c: Cores }) {
+function DestaqueQuitacao({ k, c, modalidade }: { k: QuitacaoNaTela['categorias'][number]; c: Cores; modalidade: Modalidade }) {
   const w = k.vencedor;
+  const quitacoesTexto = textoDaContagem(modalidade);
   const linha2 = !w ? 'Ninguém ainda'
-    : k.id === 'maior_quitacao' ? `${moedaTv(w.valor)} numa quitação`
+    : k.id === 'maior_quitacao' ? `${moedaTv(w.valor)} ${modalidade === 'cartao' ? 'num cartão' : 'numa quitação'}`
     : k.id === 'mais_quitacoes' ? quitacoesTexto(w.quitacoes)
     : moedaTv(w.valor);
   const premio = [k.premio != null ? moedaTv(k.premio) : '', k.premio_texto ?? ''].filter(Boolean).join(' + ');
@@ -1170,7 +1179,7 @@ function DestaqueQuitacao({ k, c }: { k: QuitacaoNaTela['categorias'][number]; c
         : <div style={{ width: 76, height: 76, borderRadius: '50%', flexShrink: 0, background: c.fundo2, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 34, fontWeight: 800, color: c.destaque }}>★</div>}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 22, fontWeight: 700, color: c.destaque, letterSpacing: 2, textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {TITULO_DESTAQUE[k.id] ?? k.titulo}
+          {TITULO_DESTAQUE[modalidade][k.id] ?? k.titulo}
         </div>
         <div style={{ fontSize: 32, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{w ? (w.equipe ? w.nome : nomeCurto(w.nome)) : '—'}</div>
         <div style={{ fontSize: 22, color: c.suave, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -1190,7 +1199,10 @@ function SeloPremio({ valor, texto, c }: { valor: number | null; texto?: string 
   );
 }
 
-function LinhaQuitacao({ p, c, falta, compacto, porQtd }: { p: QuitacaoLinha; c: Cores; falta: number | null; compacto: boolean; porQtd: boolean }) {
+function LinhaQuitacao({ p, c, falta, compacto, porQtd, modalidade }: {
+  p: QuitacaoLinha; c: Cores; falta: number | null; compacto: boolean; porQtd: boolean; modalidade: Modalidade;
+}) {
+  const quitacoesTexto = textoDaContagem(modalidade);
   // Sete linhas têm de caber na altura da tela: tudo numa linha só, sem quebra.
   const umaLinha: CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   return (
