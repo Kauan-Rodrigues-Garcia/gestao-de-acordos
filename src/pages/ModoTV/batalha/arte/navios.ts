@@ -5,7 +5,7 @@
  * desenho, só girado. Todos olham para a direita, centrados em (0,0), numa
  * casa de lado 100: quem chama escala.
  */
-import { bola, brilho, caixa, estrela, LAMPADAS, pinta, poligono, TAU, TINTA, type G } from './pincel';
+import { bola, brilho, caixa, dado, estrela, LAMPADAS, pinta, poligono, TAU, TINTA, type G } from './pincel';
 
 export const NOMES_DOS_BARCOS = ['Patinho', 'Lancha', 'Rebocador', 'Cruzeiro'];
 
@@ -129,6 +129,59 @@ function cruzeiro(g: G, t: number): void {
   estrela(g, 76, 0, 6.5, 3, 5); pinta(g, '#ffd84d', 2);
   estrela(g, 124, 0, 11, 5, 5, 0); pinta(g, '#ffd23e', 3);
   luzes(g, borda(c, l, 32), t);
+}
+
+/**
+ * O barquinho de quem acertou e ainda não afundou: SEMPRE o mesmo, deitado, numa
+ * casa só. O barco de verdade ali contaria o tamanho e para que lado ele segue.
+ */
+function barquinho(g: G): void {
+  casco(g, 84, 52, 13); pinta(g, '#dd9256', 4.5);
+  g.save(); casco(g, 84, 52, 13); g.clip();
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(-42, -26, 84, 8);
+  g.restore();
+  g.save(); g.translate(-5, 0); casco(g, 62, 34, 8); pinta(g, '#a5693c', 3.5); g.restore();
+  for (const x of [-22, -3]) { caixa(g, x - 5, -17, 10, 34, 3); pinta(g, '#f4cb96', 3); }
+  bola(g, 16, 0, 5.5); pinta(g, '#e8414f', 3);
+}
+
+/** Uma folha à parte para chamuscar só o barco, sem manchar a água em volta. */
+let folha: HTMLCanvasElement | null = null;
+
+/** Cor apagada e fuligem por cima, só onde tem barco. `lado` = quanto cabe, em casas. */
+function chamuscar(g: G, x: number, y: number, casa: number, lado: number, semente: number, desenhar: (f: G) => void): void {
+  const k = g.getTransform().a || 1, px = Math.ceil(casa * lado * k);
+  folha ??= document.createElement('canvas');
+  folha.width = px; folha.height = px;
+  const f = folha.getContext('2d')!;
+  f.setTransform(k, 0, 0, k, px / 2, px / 2);
+  desenhar(f);
+  f.globalCompositeOperation = 'source-atop';
+  f.fillStyle = 'rgba(72,58,70,.3)'; f.fillRect(-casa * lado, -casa * lado, casa * lado * 2, casa * lado * 2);
+  const r = dado(semente * 31 + 7), manchas = Math.round(1 + lado * 2);
+  for (let i = 0; i < manchas; i++) {
+    const mx = (r() - 0.5) * casa * lado * 0.85, my = (r() - 0.5) * casa * lado * 0.85, raio = casa * (0.1 + r() * 0.14);
+    const d = f.createRadialGradient(mx, my, 0, mx, my, raio);
+    d.addColorStop(0, 'rgba(26,18,32,.62)'); d.addColorStop(0.6, 'rgba(26,18,32,.3)'); d.addColorStop(1, 'rgba(20,14,26,0)');
+    f.fillStyle = d; f.fillRect(mx - raio, my - raio, raio * 2, raio * 2);
+  }
+  f.globalCompositeOperation = 'source-over';
+  g.drawImage(folha, x - px / k / 2, y - px / k / 2, px / k, px / k);
+}
+
+export function desenharBarquinhoQueimado(g: G, x: number, y: number, casa: number, semente: number): void {
+  chamuscar(g, x, y, casa, 1, semente, f => {
+    f.scale(casa / 88, casa / 88); f.rotate(-0.16); barquinho(f);
+    // O rombo na borda, com a beirada ainda quente.
+    estrela(f, 12, 24, 11, 6, 7, 0.3); pinta(f, '#241a2c', 3, '#e0763a');
+    f.beginPath(); f.moveTo(10, 8); f.lineTo(2, 1); f.lineTo(5, -6); f.lineTo(-4, -13); pinta(f, null, 2.6);
+    f.rotate(0.16); f.scale(88 / casa, 88 / casa);
+  });
+}
+
+/** O barco inteiro, depois de afundado: ele mesmo, um pouco queimado. */
+export function desenharBarcoQueimado(g: G, tamanho: number, x: number, y: number, casa: number, emPe: boolean, semente: number): void {
+  chamuscar(g, x, y, casa, tamanho + 0.2, semente, f => desenharBarco(f, tamanho, 0, 0, casa, emPe));
 }
 
 /** Um barco inteiro, centrado em (x, y). `casa` = lado da casa em pixels do palco. */

@@ -156,7 +156,7 @@ function BatalhaLocal({ painelId }: { painelId: string }) {
   return (
     <div style={{ position: 'fixed', inset: 0, background: CORES.noite.fundo }}>
       {estado && token
-        ? <Suspense fallback={null}><BatalhaTv estado={estado} token={token} mira={mira} noAr={noAr} aplicar={aplicar} style={{ position: 'absolute', inset: 0 }} /></Suspense>
+        ? <Suspense fallback={null}><BatalhaTv estado={estado} token={token} mira={mira} noAr={noAr} aplicar={aplicar} /></Suspense>
         : <Rodizio painel={painelDemo(null)} numeros={numerosDemo()} fixarEm={null} style={{ position: 'absolute', inset: 0 }} />}
       <AvisoTelaCheia />
     </div>
@@ -301,7 +301,7 @@ function TvPareada() {
       {estado.tipo === 'painel' && bingo && !batalha && <BingoNaParede estado={bingo} diferencaMs={diferencaMs} />}
       {estado.tipo === 'painel' && batalha && tokenDaTv && (
         <Suspense fallback={null}>
-          <BatalhaTv estado={batalha} token={tokenDaTv} mira={mira} noAr={noAr} aplicar={aplicarBatalha} style={{ position: 'absolute', inset: 0 }} />
+          <BatalhaTv estado={batalha} token={tokenDaTv} mira={mira} noAr={noAr} aplicar={aplicarBatalha} />
         </Suspense>
       )}
       {estado.tipo === 'codigo' && <TelaCodigo codigo={estado.codigo} expiraEm={estado.expiraEm} />}

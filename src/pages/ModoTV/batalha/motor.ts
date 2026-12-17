@@ -4,8 +4,8 @@
  *   fundo  céu, cidade, mar        desenha uma vez por tamanho de tela
  *   ceu    os fogos da virada      só enquanto há fogo no ar
  *   mesa   tabuleiro e marcas      só quando uma casa muda
- *   vivo   foguete, impacto   a cada quadro quando há ação; parado, uns 10
- *                             quadros por segundo só para o fogo e as luzes
+ *   vivo   foguete, impacto   a cada quadro quando há ação; parado, uns 20
+ *                             quadros por segundo só para a fumaça e as luzes
  *
  * É para PC fraco (vídeo integrado, 8 GB): nada redesenha a tela inteira à
  * toa, e com ninguém olhando o laço quase para. Quem não acompanha cai sozinho
@@ -23,8 +23,9 @@ import type { Afundado, ResultadoTiro, Tiro } from './tipos';
 
 /** O céu só ocupa esta faixa; a camada dele é deste tamanho, não da tela toda. */
 export const ALTURA_DO_CEU = 330;
-const PARADO_MS = 100;
+const PARADO_MS = 50;
 const LENTO_MS = 33;
+const DESCANSO_MS = 30_000;
 
 export interface Camadas { fundo: HTMLCanvasElement; ceu: HTMLCanvasElement; mesa: HTMLCanvasElement; vivo: HTMLCanvasElement }
 
@@ -50,8 +51,14 @@ export class Motor {
   private quadro = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private ultimo = 0;
-  /** PC que não acompanha: 30 quadros por segundo e a camada viva menor. Vale até recarregar. */
+  /**
+   * PC que não acompanha: 30 quadros por segundo e a camada viva menor. Um engasgo
+   * passageiro (a TV ligando, outra aba pesada) não condena a tela: tenta de novo
+   * depois, e só na terceira vez fica assim até recarregar.
+   */
   private leve = false;
+  private quedas = 0;
+  private leveDesde = 0;
   private intervalo = 16;
   private anterior = 0;
   private sujo = false;
@@ -353,10 +360,16 @@ export class Motor {
   private vigiar(emAcao: boolean, ms: number): void {
     const d = ms - this.anterior;
     this.anterior = ms;
-    if (this.leve || !emAcao || d > 250) return;
+    if (this.leve) {
+      if (emAcao || this.quedas >= 3 || ms - this.leveDesde < DESCANSO_MS) return;
+      this.leve = false; this.intervalo = 16;
+      this.medir('vivo', LARGURA, ALTURA, this.escala);
+      return;
+    }
+    if (!emAcao || d > 250) return;
     this.intervalo = this.intervalo * 0.93 + d * 0.07;
     if (this.intervalo < 25) return;
-    this.leve = true;
+    this.leve = true; this.quedas++; this.leveDesde = ms;
     this.medir('vivo', LARGURA, ALTURA, this.escala * 0.7);
   }
 
@@ -406,7 +419,7 @@ export class Motor {
     for (const tiro of this.tiros) {
       if (tiro.r !== 'acerto' || naufragio.has(tiro.casa)) continue;
       const { x, y } = centro(m, tiro.casa);
-      this.chama(g, x, y + c * 0.2, c, t + tiro.casa * 1.3);
+      this.fio(g, x + c * 0.1, y, c, t + tiro.casa * 1.3);
     }
     for (const a of this.afundados) {
       const b = lugarDoBarco(m, a.casas), k = (t * 0.45 + a.n * 0.37) % 1;
@@ -449,17 +462,12 @@ export class Motor {
     });
   }
 
-  /** A chaminha de desenho em cima do barco acertado. */
-  private chama(g: G, x: number, y: number, c: number, t: number): void {
-    const a = 1 + Math.sin(t * 9) * 0.1, i = Math.sin(t * 6.3) * c * 0.06;
-    for (const [k, cor, linha] of [[1, '#ff5a2b', c * 0.045], [0.66, '#ffb03a', 0], [0.36, '#fff3c4', 0]] as const) {
-      const w = c * 0.25 * k, h = c * 0.58 * k * a;
-      g.beginPath(); g.moveTo(x - w, y);
-      g.bezierCurveTo(x - w * 1.25, y - h * 0.4, x - w * 0.35 + i * 0.4, y - h * 0.5, x - w * 0.15 + i, y - h);
-      g.bezierCurveTo(x + w * 0.35 + i * 0.5, y - h * 0.72, x + w * 0.5, y - h * 0.5, x + w * 0.62, y - h * 0.62);
-      g.bezierCurveTo(x + w * 1.25, y - h * 0.3, x + w * 1.1, y, x + w * 0.5, y + c * 0.05);
-      g.quadraticCurveTo(x, y + c * 0.1, x - w, y); g.closePath();
-      pinta(g, cor, linha);
+  /** O fiozinho de fumaça do barco chamuscado. */
+  private fio(g: G, x: number, y: number, c: number, t: number): void {
+    for (const atraso of [0, 0.5]) {
+      const p = (t * 0.32 + atraso) % 1;
+      bola(g, x + Math.sin(p * 5 + atraso * 4) * c * 0.07, y - p * c * 0.5, c * (0.05 + p * 0.09));
+      g.fillStyle = `rgba(70,60,84,${0.42 * Math.sin(p * Math.PI)})`; g.fill();
     }
   }
 

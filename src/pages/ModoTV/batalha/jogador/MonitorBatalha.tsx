@@ -32,7 +32,7 @@ export default function MonitorBatalha({ inicial, perfilId, somenteVer, menuAber
 }) {
   const id = inicial.partida.id;
   const { estado, mira, noAr, aplicar, reler, aoAviso } = useBatalha<EstadoBatalha>(
-    useCallback(() => verBatalha(id), [id]), { inicial, releituraMs: 60_000, espalharMs: 500 });
+    useCallback(() => verBatalha(id), [id]), { inicial, releituraMs: 20_000, espalharMs: 500 });
   const [aberta, setAberta] = useState(false);
   const [bandeiras, setBandeiras] = usePreferencia('batalha:bandeiras');
   const [som, setSom] = usePreferencia('batalha:som');
@@ -70,7 +70,7 @@ export default function MonitorBatalha({ inicial, perfilId, somenteVer, menuAber
   return (
     <>
       {!aberta && (
-        <button type="button" className="naval-card" data-anima-sempre data-minha-vez={minhaVez || undefined}
+        <button type="button" className="naval-card" data-anima-sempre data-nao-pausa data-minha-vez={minhaVez || undefined}
           style={{ '--menu': menuAberto ? '240px' : '64px', '--andar': indice } as CSSProperties} onClick={() => setAberta(true)} aria-label={`${titulo} ${texto} Abrir a Batalha Naval`}>
           <span className="naval-card-barco"><IconeBarco tamanho={2} largura={46} /></span>
           <span style={{ minWidth: 0 }}><strong>{titulo}</strong><small>{texto}</small></span>

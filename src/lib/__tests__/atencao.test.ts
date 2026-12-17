@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  REVISITA_MS, SEM_FOCO_MS, atencaoAgora, calcularAtencao, ninguemOlhando, ouvirAtencao, ouvirVolta,
+  REVISITA_MS, SEM_FOCO_MS, atencaoAgora, calcularAtencao, ninguemOlhando, ouvirAtencao, ouvirVolta, rotaSempreOlhando,
   zerarAtencaoParaTeste,
 } from '../atencao';
 
@@ -71,6 +71,19 @@ describe('os eventos da janela', () => {
     window.dispatchEvent(new Event('blur'));
     vi.advanceTimersByTime(SEM_FOCO_MS * 2);
     expect(atencaoAgora()).toBe('olhando');
+  });
+
+  it('a TV da parede, no endereço de verdade (`/#/tv`), não pausa sem foco', () => {
+    window.location.hash = '#/tv';
+    sairDaJanela();
+    vi.advanceTimersByTime(SEM_FOCO_MS * 3);
+    expect(atencaoAgora()).toBe('olhando');
+    expect(document.documentElement.hasAttribute('data-ninguem-olhando')).toBe(false);
+    window.location.hash = '';
+  });
+  it('quais endereços nunca pausam', () => {
+    expect(['#/tv', '#/tv?entrar=1', '#/modo-tv', '#/modo-tv/x'].every(rotaSempreOlhando)).toBe(true);
+    expect(['', '#/', '#/tvs', '#/acordos?de=/tv'].some(rotaSempreOlhando)).toBe(false);
   });
 
   it('a volta avisa quem ficou devendo; de lado, também a cada REVISITA_MS', () => {

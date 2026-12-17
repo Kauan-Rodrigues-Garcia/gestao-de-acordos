@@ -82,11 +82,17 @@ const voltas = new Set<() => void>();
 
 const temDocumento = typeof document !== 'undefined' && typeof window !== 'undefined';
 
-function isenta(): boolean {
-  if (!temDocumento) return true;
-  const caminho = window.location.pathname;
+/**
+ * A rota mora depois do `#` (`HashRouter`): `pathname` é sempre `/`. Enquanto
+ * isto olhava o `pathname`, a TV da parede sem foco congelava as animações, e o
+ * letreiro «Agora é a vez de…» nascia invisível e ficava (17/12/2026).
+ */
+export function rotaSempreOlhando(hash: string): boolean {
+  const caminho = hash.replace(/^#/, '').split('?')[0];
   return ROTAS_SEMPRE_OLHANDO.some(r => caminho === r || caminho.startsWith(r + '/'));
 }
+
+const isenta = () => !temDocumento || rotaSempreOlhando(window.location.hash);
 
 function avisarVolta() {
   for (const v of voltas) {

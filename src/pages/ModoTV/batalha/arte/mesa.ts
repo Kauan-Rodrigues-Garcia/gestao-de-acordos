@@ -1,11 +1,11 @@
 /**
  * mesa.ts — o tabuleiro: a moldura de madeira, a água e o que já aconteceu em
- * cada casa. Parado: só é redesenhado quando uma casa muda. Fogo, mira e
+ * cada casa. Parado: só é redesenhado quando uma casa muda. Fumaça, mira e
  * explosões são da camada viva (`motor.ts`).
  */
 import { centro, lugarDoBarco, type Geometria } from '../regras';
 import type { Afundado, Tiro } from '../tipos';
-import { desenharBarco, desenharMina } from './navios';
+import { desenharBarcoQueimado, desenharBarquinhoQueimado, desenharMina } from './navios';
 import { bola, brilho, caixa, dado, degrade, estrela, LAMPADAS, mistura, pinta, TAU, TINTA, type G } from './pincel';
 
 const MOLDURA = 44;
@@ -123,14 +123,11 @@ function marcaAgua(g: G, x: number, y: number, c: number): void {
 
 function marcaAcerto(g: G, x: number, y: number, c: number, semente: number): void {
   caixa(g, x - c * 0.465, y - c * 0.465, c * 0.93, c * 0.93, c * 0.16);
-  pinta(g, degrade(g, y - c / 2, y + c / 2, [[0, '#ff9a4a'], [1, '#d8392f']]), c * 0.05);
-  // Tábuas quebradas: acertou madeira. Não diz para que lado o barco segue.
-  const r = dado(semente * 13 + 5);
-  for (let i = 0; i < 3; i++) {
-    g.save(); g.translate(x + (r() - 0.5) * c * 0.36, y + c * 0.16 + (r() - 0.5) * c * 0.2); g.rotate(r() * Math.PI);
-    caixa(g, -c * 0.25, -c * 0.06, c * 0.5, c * 0.12, 3); pinta(g, i % 2 ? '#c98750' : '#e0a566', c * 0.04);
-    g.restore();
-  }
+  pinta(g, degrade(g, y - c / 2, y + c / 2, [[0, '#b5ecfb'], [1, '#62c6ea']]), c * 0.05);
+  caixa(g, x - c * 0.415, y - c * 0.415, c * 0.83, c * 0.83, c * 0.12);
+  pinta(g, null, c * 0.06, '#f0475a');
+  // Igual em todo acerto: não diz o tamanho do barco nem para que lado ele segue.
+  desenharBarquinhoQueimado(g, x, y, c * 0.94, semente);
 }
 
 function marcaBomba(g: G, x: number, y: number, c: number): void {
@@ -166,6 +163,6 @@ export function desenharMarcas(g: G, m: Geometria, tiros: readonly Tiro[], afund
     pinta(g, degrade(g, b.y - comp / 2, b.y + comp / 2, [[0, '#ffd76a'], [1, '#f29a2e']]), m.casa * 0.06);
     brilho(g, b.x, b.y, comp * 0.5, '255,255,220', 0.5);
     g.restore();
-    desenharBarco(g, b.tamanho, b.x, b.y, m.casa * 0.9, b.emPe);
+    desenharBarcoQueimado(g, b.tamanho, b.x, b.y, m.casa * 0.9, b.emPe, a.n);
   }
 }

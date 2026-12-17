@@ -9,6 +9,7 @@
  * Quem liga a tela no meio da partida vê como está, sem reprise.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { logger } from '@/lib/logger';
 import { desenharBarco, desenharMina, NOMES_DOS_BARCOS } from './arte/navios';
 import { desenharOnda, LUZ_DO_FAROL } from './arte/cenario';
 import { Motor } from './motor';
@@ -55,6 +56,8 @@ const GRITO: Record<ResultadoTiro, { texto: string; cor: string; som: Som }> = {
 };
 /** Cena que só teria este resto: quem chegou tarde vê direto como ficou. */
 const QUASE_NADA_MS = 500;
+/** Chamada que chegou atrasada ainda aparece, por este tempo: ninguém joga sem a TV ter anunciado. */
+const CHAMADA_ATRASADA_MS = 1800;
 
 export const PalcoBatalha = memo(function PalcoBatalha(props: PropsDoPalco) {
   const { estado, modo, meuId, bandeiras, marcando, aoAtirar, aoMirar, aoBandeira, miraDeFora, noAr = null, style } = props;
@@ -116,6 +119,7 @@ export const PalcoBatalha = memo(function PalcoBatalha(props: PropsDoPalco) {
   const correndo = useRef(false);
   const rodada = useRef(0);
   const chegou = useRef<(() => void) | null>(null);
+  const primeira = useRef(true);
 
   /** Põe na tela o que todo mundo está vendo a esta hora. */
   const mostrar = useCallback((hora = horaDoBanco()) => {
@@ -136,20 +140,30 @@ export const PalcoBatalha = memo(function PalcoBatalha(props: PropsDoPalco) {
     correndo.current = true;
     const esta = rodada.current, parou = () => rodada.current !== esta;
     const som = (s: Som, marcada: number) => { if (somRef.current && horaDoBanco() - marcada < 500) tocar(s); };
+    // Quem liga a tela no meio da partida vê como está, sem reprise.
+    if (primeira.current) for (const i of programa(estadoRef.current)) if (i.fim <= horaDoBanco()) passados.current.add(i.chave);
+    primeira.current = false;
+    const atirou = (vezId: string) => {
+      const { tiros, partida } = estadoRef.current, voando = noArRef.current;
+      return tiros.some(t => t.vez === vezId) || (!!voando && voando.mar === partida.mar && voando.n > (tiros[tiros.length - 1]?.n ?? 0));
+    };
+    /** A chamada de quem AINDA está na vez e não atirou vale mesmo atrasada. */
+    const aindaVale = (i: Item) => i.tipo === 'vez' && estadoRef.current.vez?.id === i.vez.id && !atirou(i.vez.id);
     const proximo = () => programa(estadoRef.current, noArRef.current).find(i => {
       if (passados.current.has(i.chave)) return false;
-      if (i.fim > horaDoBanco() + QUASE_NADA_MS) return true;
+      if (i.fim > horaDoBanco() + QUASE_NADA_MS || aindaVale(i)) return true;
       passados.current.add(i.chave);
       return false;
     });
-    for (let i = proximo(); i; i = proximo()) {
+    const encenar = async (i: Item): Promise<void> => {
       const { chave } = i;
       setOcupado(true);
       if (i.tipo === 'tiro') setNoAlvo(i.casa);
       await ate(i.inicio);
       if (parou()) return;
       // A aba dormiu com a cena marcada: mostra direto como ficou.
-      if (i.fim - horaDoBanco() < QUASE_NADA_MS && i.tipo !== 'tiro') { passados.current.add(chave); mostrar(); continue; }
+      const atrasada = i.fim - horaDoBanco() < CHAMADA_ATRASADA_MS && aindaVale(i);
+      if (i.fim - horaDoBanco() < QUASE_NADA_MS && i.tipo !== 'tiro' && !atrasada) { mostrar(); return; }
       const decorrido = Math.max(0, horaDoBanco() - i.inicio);
       if (i.tipo === 'tiro') {
         const { casa, impacto } = i;
@@ -189,8 +203,16 @@ export const PalcoBatalha = memo(function PalcoBatalha(props: PropsDoPalco) {
       } else {
         mostrar(Math.max(i.revela, horaDoBanco()));
         if (i.tipo === 'vez') {
-          som('vez', i.inicio);
+          som('vez', atrasada ? horaDoBanco() : i.inicio);
           setCena({ tipo: 'vez', vez: i.vez, minha: i.vez.perfil_id === meuIdRef.current });
+          if (atrasada) {
+            // Se a pessoa atirar no meio, o letreiro sai da frente do foguete.
+            const acaba = horaDoBanco() + CHAMADA_ATRASADA_MS;
+            while (horaDoBanco() < acaba && !atirou(i.vez.id) && !parou()) {
+              await Promise.race([ate(acaba), new Promise<void>(r => { chegou.current = r; })]);
+            }
+            return;
+          }
         } else if (i.tipo === 'mar') {
           setCena({ tipo: 'mar' });
           motor.current?.show(6);
@@ -201,9 +223,13 @@ export const PalcoBatalha = memo(function PalcoBatalha(props: PropsDoPalco) {
         }
         await ate(i.fim);
       }
+    };
+    for (let i = proximo(); i; i = proximo()) {
+      // Uma cena que falhe não pode calar as próximas.
+      try { await encenar(i); } catch (erro) { logger.warn('[batalha] cena falhou', i.tipo, erro); setNoAlvo(null); }
       if (parou()) return;
       setCena(null);
-      passados.current.add(chave);
+      passados.current.add(i.chave);
     }
     correndo.current = false;
     setOcupado(false);
@@ -300,7 +326,7 @@ export const PalcoBatalha = memo(function PalcoBatalha(props: PropsDoPalco) {
   const cheio = { width: 1920, height: 1080 } as const;
 
   return (
-    <div ref={caixaRef} className={`naval-palco${modo === 'tv' && !mouse ? ' naval-sem-mouse' : ''}`} style={style} data-anima-sempre onPointerMove={mexeu}>
+    <div ref={caixaRef} className={`naval-palco${modo === 'tv' && !mouse ? ' naval-sem-mouse' : ''}`} style={style} data-anima-sempre data-nao-pausa onPointerMove={mexeu}>
       <div className="naval-mesa" style={{ transform: `translate(-50%, -50%) scale(${escala})`, visibility: escala ? 'visible' : 'hidden' }}>
         <div ref={tremeRef} className="naval-treme">
           <canvas ref={fundo} style={cheio} />
@@ -361,7 +387,7 @@ export function Foto({ pessoa, tamanho }: { pessoa: { nome: string; foto: string
   const iniciais = pessoa.nome.trim().split(/\s+/).filter((_, i, a) => i === 0 || i === a.length - 1).map(p => p[0]).join('').toUpperCase();
   return (
     <span className="naval-foto" style={{ width: tamanho, height: tamanho, fontSize: tamanho * 0.4, borderWidth: Math.max(2, tamanho * 0.035) }}>
-      {pessoa.foto && !falhou ? <img src={pessoa.foto} alt="" draggable={false} onError={() => setFalhou(true)} /> : iniciais}
+      {pessoa.foto && !falhou ? <img src={pessoa.foto} alt="" decoding="async" draggable={false} onError={() => setFalhou(true)} /> : iniciais}
     </span>
   );
 }
