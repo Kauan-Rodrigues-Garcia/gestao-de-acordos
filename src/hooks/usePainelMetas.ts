@@ -52,6 +52,8 @@ import {
   buscarDiretoExtraDoMes, buscarAgendadoPorDia, buscarExtraTabuladoDoMes,
   type TotaisDiretoExtra, type PontoAgendadoDia, type ExtraTabulado,
 } from '@/services/analitico/diretoExtra.service';
+import { diretoExtraDasLinhas } from '@/services/analitico/diretoExtraDasLinhas';
+import { leSetorNoAnalitico } from '@/pages/Dashboard/setorDoDashboard';
 import {
   getTodayISO,
 } from '@/lib/index';
@@ -534,28 +536,62 @@ export function usePainelMetas(params: ParametrosPainelMetas): DadosPainelMetas 
   // ── Direto/Extra (tabulação) ───────────────────────────────────────────────
   // Só busca quando o setor tem a lógica — sem ela os cards nem aparecem, e a
   // query seria trabalho jogado fora a cada troca de mês.
-  const [diretoExtra, setDiretoExtra] = useState<TotaisDiretoExtra | null>(null);
-  const [dxCarregado, setDxCarregado] = useState(false);
+  const [dxDaTabela, setDxDaTabela] = useState<TotaisDiretoExtra | null>(null);
+  const [dxTabelaCarregado, setDxTabelaCarregado] = useState(false);
+
+  /*
+   * De onde vem o Direto × Extra (17/12/2026). A leitura da tabela passa pela
+   * RLS, que só entrega linha de outra pessoa com `fn_user_escopo('analitico')
+   * >= 2`. O operador em «Minha equipe» ou «Meu setor» recebia só as dele e via
+   * o próprio direto ao lado do total da equipe. Quem olha só a si mesmo segue
+   * na tabela; os demais perguntam ao banco (a mesma função da RLS) e, sem esse
+   * alcance, somam as linhas do analítico do Dashboard — as do total.
+   */
+  const soEuMesmo = escopo?.tipo === 'operador' && escopo.operadorId === perfil?.id;
+  const [leTabelaDosOutros, setLeTabelaDosOutros] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!temLogicaDiretoExtra || soEuMesmo || leTabelaDosOutros !== null) return;
+    let cancelado = false;
+    void leSetorNoAnalitico().then(v => { if (!cancelado) setLeTabelaDosOutros(v); });
+    return () => { cancelado = true; };
+  }, [temLogicaDiretoExtra, soEuMesmo, leTabelaDosOutros]);
+  const dxPelasLinhas = !soEuMesmo && leTabelaDosOutros === false;
+  const dxDasLinhas = useMemo(
+    () => (dxPelasLinhas && temLogicaDiretoExtra && escopo
+      ? diretoExtraDasLinhas(analitico.linhas, escopo) : null),
+    [dxPelasLinhas, temLogicaDiretoExtra, escopo, analitico.linhas],
+  );
+
   useEffect(() => {
     let cancelado = false;
     if (!temLogicaDiretoExtra || !empresa?.id || escopoPendente) {
-      setDiretoExtra(null);
-      setDxCarregado(!temLogicaDiretoExtra);
+      setDxDaTabela(null);
+      setDxTabelaCarregado(!temLogicaDiretoExtra);
       return;
     }
-    setDxCarregado(false);
+    // Ainda sem saber o alcance, ou somando pelas linhas: a tabela não é lida.
+    if (!soEuMesmo && leTabelaDosOutros !== true) {
+      setDxDaTabela(null);
+      setDxTabelaCarregado(false);
+      return;
+    }
+    setDxTabelaCarregado(false);
     void buscarDiretoExtraDoMes({
       empresaId: empresa.id,
       mes,
       escopo,
     }).then(t => {
       if (cancelado) return;
-      setDiretoExtra(t);
-      setDxCarregado(true);
+      setDxDaTabela(t);
+      setDxTabelaCarregado(true);
     });
     return () => { cancelado = true; };
     // `versaoAcordos`: Direto/Extra sai da TABULACAO, ou seja, de `acordos`.
-  }, [temLogicaDiretoExtra, empresa?.id, mes, escopo, escopoPendente, versaoAcordos]);
+  }, [temLogicaDiretoExtra, empresa?.id, mes, escopo, escopoPendente, versaoAcordos,
+      soEuMesmo, leTabelaDosOutros]);
+  const diretoExtra = dxPelasLinhas ? dxDasLinhas : dxDaTabela;
+  const dxCarregado = !temLogicaDiretoExtra
+    || (dxPelasLinhas ? analitico.carregado : dxTabelaCarregado);
 
   // ── Extra por tabulação (só PaguePlay) ─────────────────────────────────────
   //

@@ -66,7 +66,7 @@ export async function lerSetorDoMes(empresaId: string, setorId: string, mes: str
  * Mesma função da policy (`fn_user_escopo('analitico') >= 2`). Na dúvida (erro),
  * não: um total menor rotulado «setor» é pior que o analítico do Dashboard.
  */
-async function leSetorNoAnalitico(): Promise<boolean> {
+export async function leSetorNoAnalitico(): Promise<boolean> {
   const { data, error } = await rpcSemTipo<number>('fn_user_escopo', { p_aba: 'analitico' });
   return !error && Number(data) >= 2;
 }
