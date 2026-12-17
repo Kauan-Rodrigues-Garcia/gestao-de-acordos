@@ -7,8 +7,9 @@
 #
 # Para funcionar, no app do Coolify:
 #   - Build strategy: Dockerfile, Dockerfile location: /Dockerfile.coolify
-#   - Advanced › «Include Source Commit in Build» ligado (é o que passa
-#     SOURCE_COMMIT como build arg) e Build secrets em «Standard build arguments»
+#   - Advanced › Source commit availability: «Available during build» (é o que
+#     passa SOURCE_COMMIT como build arg) e Build arguments: «Inject build args
+#     automatically» (não build secrets)
 #   - `docker login ghcr.io` feito no servidor (o Coolify leva o login ao build)
 #
 # Deploy antes de a imagem do commit existir (CI rodando, ou CI vermelho) falha

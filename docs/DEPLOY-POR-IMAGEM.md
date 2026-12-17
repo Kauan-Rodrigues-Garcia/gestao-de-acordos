@@ -1,13 +1,15 @@
 # Deploy por imagem: o build sai do servidor de produção
 
-Estado em 16/12/2026:
+Estado em 17/12/2026:
 
 - **GitHub: ligado.** `IMAGEM_LIGADA=true`, variáveis `VITE_*` e segredo
   `VITE_YOUTUBE_API_KEY` criados. Cada push na main com CI verde vira imagem em
   ghcr.io (~3 min).
 - **Servidor: pronto.** `docker login ghcr.io` feito no `srv-gestao` (token
-  clássico só `read:packages`, da conta do Kauan).
-- **Coolify: falta a troca** do passo 3 (o app ainda monta com Railpack).
+  clássico só `read:packages`, da conta do Kauan). Quem só faz deploy não
+  precisa de login nenhum no Docker nem no ghcr.io.
+- **Coolify: trocado em 17/12** (passo 3). Primeiro deploy por imagem, commit
+  `021613ab`: 1min38s, contra 8 a 11 min do Railpack.
 - **Deploy automático (passo 4): desligado**, espera o repositório ficar privado.
 
 ## Por quê
@@ -45,7 +47,8 @@ de um app novo.
 
 Conferido no código do Coolify 4.7.11 (`ApplicationDeploymentJob.php`): o build
 monta o `/root/.docker/config.json` do servidor (o login do ghcr.io vale); com
-«Include Source Commit in Build» ligado, `SOURCE_COMMIT` vai como `--build-arg`
+«Include Source Commit in Build» ligado (na tela: Advanced › Source commit
+availability › Available during build), `SOURCE_COMMIT` vai como `--build-arg`
 com o sha completo do `git ls-remote`; as variáveis do Coolify entram como ARG
 depois do FROM, então não atrapalham o ARG de antes.
 
@@ -92,21 +95,29 @@ pelo Coolify, `docker login ghcr.io -u Kauan-Rodrigues-Garcia` com o token como
 senha. Se o token for apagado, o servidor deixa de baixar imagens: gerar outro e
 repetir o login.
 
-### 3. O Coolify passa a baixar a imagem
+### 3. O Coolify passa a baixar a imagem (feito em 17/12)
 
-Antes: a imagem do commit que está na main precisa existir (Actions › «Imagem e
-deploy» verde para ele). O deploy é leve; pode ser no almoço.
+Como o app ficou (é o que conferir se algo parecer errado). Os nomes são os da
+tela do Coolify 4.7.11, que mudaram em relação ao código:
 
-1. App `gestao-de-acordos:main` › **General** › Build strategy **Dockerfile**,
-   Dockerfile location `/Dockerfile.coolify`. Porta 3000 (a mesma).
-2. **Advanced** › ligar **Include Source Commit in Build**. Em Environment
-   Variables, «Build secrets» fica em **Standard build arguments** (com build
-   secrets o commit não chega ao FROM). Opcional: **Shallow Clone**, para não
-   baixar o histórico inteiro do Git.
-3. **Healthcheck**: host `127.0.0.1` (a imagem é alpine; `localhost` pode
-   resolver para IPv6), caminho `/`.
-4. Deploy. Conferir no log que o build só baixou a imagem, e depois: site abre,
-   login entra, `/version.json` mudou, CPU do servidor sem pico.
+| Tela do app | Campo | Valor |
+|---|---|---|
+| General › Build & deploy | Build strategy | **Dockerfile** |
+| | Base directory | `/` |
+| | Dockerfile location | `/Dockerfile.coolify` |
+| | Image registry › Image e Tag | **em branco** (preenchido, o Coolify tenta enviar a imagem para um registro) |
+| Advanced › Build & deploy | Source commit availability | **Available during build** (com «Runtime only» o commit não chega ao FROM) |
+| | Build arguments | **Inject build args automatically** (não usar build secrets: o commit não chega ao FROM) |
+| | Clone depth | Shallow clone (latest commit only) |
+| Healthcheck | Host | `127.0.0.1` (a imagem é alpine; `localhost` pode resolver para IPv6) |
+| | Path / Port | `/` / em branco (usa a 3000) |
+
+No log do healthcheck aparece `curl: not found`: é esperado. O Coolify cai para
+outro comando, que responde, e o container fica `healthy`.
+
+Primeiro deploy, 17/12 11:30, commit `021613ab`: 1min38s. Um deploy repetido do
+mesmo commit pula o build («image found … Build step skipped») e só troca o
+container.
 
 ### 4. Executor dentro da empresa (deploy automático)
 

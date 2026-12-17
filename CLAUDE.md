@@ -72,8 +72,19 @@ Ela entra pelo login normal, na produção, sob as mesmas regras do app.
 
 O deploy é só no Coolify (a Vercel foi aposentada em 14/12/2026). Push na `main`
 não deploya sozinho: o deploy é disparado no Coolify, a pedido de quem manda.
-O caminho para o deploy automático, com a imagem montada no GitHub, está em
-`docs/DEPLOY-POR-IMAGEM.md`.
+
+Desde 17/12/2026 o Coolify **não monta** o app: ele baixa a imagem que o GitHub
+monta para cada commit da main (`Dockerfile.coolify`). A ordem é:
+
+1. Push na `main`.
+2. Esperar o fluxo «Imagem e deploy» ficar verde em Actions (CI ~8 min +
+   imagem ~3 min). Com CI vermelho não há imagem.
+3. Deploy no Coolify (botão ou `POST /api/v1/deploy?uuid=...`).
+
+Deploy antes do passo 2 falha com `not found` na imagem. Não derruba nada (o
+site segue na versão atual): espere a imagem e mande de novo. Não troque Build
+strategy nem as opções de Advanced do app para «consertar» isso. Detalhes,
+como voltar uma versão e como desligar: `docs/DEPLOY-POR-IMAGEM.md`.
 
 ## Regra de negócio: Cofen não é PaguePlay
 
