@@ -1,5 +1,6 @@
 /**
- * Central.tsx — a Central de jogos do Modo TV: o Bingo, do lado do líder.
+ * Central.tsx — a Central de jogos do Modo TV: escolhe a TV e o jogo. O Bingo
+ * mora aqui; a Batalha Naval, em `../batalha/lider` (só baixa quando aberta).
  *
  * Escolhe a TV (o painel), abre a partida, sorteia (no botão ou no
  * automático), acompanha quem está perto e comemora quem completou.
@@ -8,10 +9,10 @@
  * vêm uma vez, e cada pedra que chega pelo aviso só refaz a conta. A régua é a
  * das pedras sorteadas, a mesma da comemoração no banco.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Crown, Dices, Gift, History, Loader2, Megaphone, Pause, Play, Search, Sparkles, Square, UserPlus, Users,
+  Crown, Dices, Gift, History, Loader2, Megaphone, Pause, Play, Search, Ship, Sparkles, Square, UserPlus, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,9 @@ import {
 import { TEMAS_BINGO, useTemaBingo } from './temas';
 import type { TemaBingo } from './temas/contrato';
 import type { CandidatoBingo, CartelaNoControle, ControleBingo, ResumoDoPainel, TemaBingoId, TipoVitoria } from './tipos';
+
+const BatalhaDoPainel = lazy(() => import('../batalha/lider/BatalhaDoPainel'));
+type Jogo = 'bingo' | 'batalha';
 
 export interface GrupoDePaineis { setorId: string; nome: string; paineis: Painel[] }
 
@@ -80,6 +84,7 @@ export function CentralDeJogos({ grupos, rotulo, painelId, aoEscolher, resumo, a
   tvs: (p: Painel) => TvsDoPainel;
 }) {
   const todos = useMemo(() => grupos.flatMap(g => g.paineis), [grupos]);
+  const [jogo, setJogo] = useState<Jogo>('bingo');
 
   if (!todos.length) {
     return <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">Crie um painel de TV primeiro: o jogo passa na TV dele.</p>;
@@ -120,19 +125,29 @@ export function CentralDeJogos({ grupos, rotulo, painelId, aoEscolher, resumo, a
         <div>
           <h2 className="text-lg font-semibold">{painel.nome}</h2>
           <p className="text-sm text-muted-foreground">
-            {grupos.find(g => g.paineis.includes(painel))?.nome} · {rotulo(painel)}. Só jogam pessoas daqui, e só quem você escolher.
+            {grupos.find(g => g.paineis.includes(painel))?.nome} · {rotulo(painel)}.{' '}
+            {jogo === 'bingo' ? 'Só jogam pessoas daqui, e só quem você escolher.' : 'Você escolhe quem joga, de qualquer setor.'}
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <CardJogo icone={<Dices className="h-5 w-5" />} nome="Bingo" texto="Cartela na tela de cada um, sorteio na TV." ativo />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <CardJogo icone={<Dices className="h-5 w-5" />} nome="Bingo" texto="Cartela na tela de cada um, sorteio na TV." ativo={jogo === 'bingo'} aoEscolher={() => setJogo('bingo')} />
+          <CardJogo icone={<Ship className="h-5 w-5" />} nome="Batalha Naval" texto="Quem ganha uma chance atira no mar e caça os barcos." ativo={jogo === 'batalha'} aoEscolher={() => setJogo('batalha')} />
           <CardJogo icone={<Sparkles className="h-5 w-5" />} nome="Roleta" texto="Em breve." />
           <CardJogo icone={<Users className="h-5 w-5" />} nome="Sorteio de pessoa" texto="Em breve." />
         </div>
 
-        <BingoDoPainel key={painel.id} painelId={painel.id} tvs={tvs(painel)} aoMudar={aoMudar} />
-
-        <JogosAnteriores anteriores={doPainel?.anteriores ?? []} />
+        {jogo === 'batalha' ? (
+          <Suspense fallback={<div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Carregando…</div>}>
+            {doPainel?.aberta && <p className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">Tem um bingo aberto nesta TV. Com as duas coisas abertas, a TV mostra a Batalha Naval.</p>}
+            <BatalhaDoPainel key={painel.id} painelId={painel.id} tvs={tvs(painel)} />
+          </Suspense>
+        ) : (
+          <>
+            <BingoDoPainel key={painel.id} painelId={painel.id} tvs={tvs(painel)} aoMudar={aoMudar} />
+            <JogosAnteriores anteriores={doPainel?.anteriores ?? []} />
+          </>
+        )}
       </div>
     </div>
   );
@@ -160,12 +175,13 @@ function JogosAnteriores({ anteriores }: { anteriores: ResumoDoPainel['anteriore
   );
 }
 
-function CardJogo({ icone, nome, texto, ativo }: { icone: React.ReactNode; nome: string; texto: string; ativo?: boolean }) {
+function CardJogo({ icone, nome, texto, ativo, aoEscolher }: { icone: React.ReactNode; nome: string; texto: string; ativo?: boolean; aoEscolher?: () => void }) {
   return (
-    <div className={`rounded-xl border p-4 flex items-start gap-3 ${ativo ? 'border-primary bg-primary/5' : 'opacity-60'}`}>
+    <button type="button" disabled={!aoEscolher} aria-pressed={aoEscolher ? !!ativo : undefined} onClick={aoEscolher}
+      className={`rounded-xl border p-4 flex items-start gap-3 text-left ${ativo ? 'border-primary bg-primary/5' : aoEscolher ? 'hover:bg-accent' : 'opacity-60'}`}>
       <span className={`rounded-lg p-2 ${ativo ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>{icone}</span>
       <div><div className="font-semibold">{nome}</div><div className="text-xs text-muted-foreground">{texto}</div></div>
-    </div>
+    </button>
   );
 }
 

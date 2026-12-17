@@ -96,6 +96,7 @@ import { AvisoArte } from './Artes/AvisoArte';
 import { AvisoPlayerVolta } from './PlayerVolta/AvisoPlayerVolta';
 import { AvisoNascimento } from './AvisoNascimento/AvisoNascimento';
 import { BingoNoSistema } from '@/pages/ModoTV/bingo/jogador/BingoNoSistema';
+import { BatalhaNoSistema } from '@/pages/ModoTV/batalha/jogador/BatalhaNoSistema';
 import { useModoLeve } from '@/lib/modoLeve';
 import { useModoLeveZeradoPeloAdmin } from '@/lib/modoLeveZerado';
 import { useTermoUso } from '@/hooks/useTermoUso';
@@ -1304,6 +1305,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {/* O Bingo do Modo TV (30/10/2026): a cartela de quem está numa partida.
           Durante «Entrar como» aparece só para ver — o grito não age pela pessoa. */}
       <BingoNoSistema perfilId={perfil?.id} somenteVer={!!getImpersonacaoAtiva()} />
+      {/* A Batalha Naval do Modo TV (17/12/2026): o card de quem participa. */}
+      <BatalhaNoSistema menuAberto={sidebarOpen} somenteVer={!!getImpersonacaoAtiva()} />
 
       {/* Troca de senha 1x */}
       {perfil?.id && (

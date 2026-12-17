@@ -34,7 +34,7 @@
  *
  * `/tv?demo=1` mostra um painel de mentira, sem banco (`&tema=oceano`).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Rodizio } from './ModoTV/Rodizio';
 import { AvisoTelaCheia } from './ModoTV/AvisoTelaCheia';
@@ -51,7 +51,13 @@ import { useTemaBingo } from './ModoTV/bingo/temas';
 import { useBingoNaTv } from './ModoTV/bingo/useBingoNaTv';
 import { useBingoDemo } from './ModoTV/bingo/demo';
 import type { EstadoBingo, TemaBingoId } from './ModoTV/bingo/tipos';
+import { useBatalhaNaTv } from './ModoTV/batalha/useBatalhaNaTv';
+import { LOCAL } from './ModoTV/batalha/bancoLocal';
 import { CHAVE_TOKEN_TV as CHAVE_TOKEN, PARAM_TOKEN_TV, tokenDaTvValido } from '@/lib/despedida/tv';
+
+/** Só baixa no PC da TV que tem batalha aberta. */
+const BatalhaTv = lazy(() => import('./ModoTV/batalha/BatalhaTv'));
+
 /**
  * «O painel mudou?» — rede de segurança do aviso do banco, que é o que chega na
  * hora. Era 3 s (43 mil perguntas por dia na auditoria de RAM de 09/11/2026);
@@ -94,6 +100,7 @@ export default function TvPalco() {
   if (params.get('demo') === '1' && params.get('bingo') === '1') {
     return <BingoDemo tema={(params.get('tema') as TemaBingoId | null) ?? 'chiclete'} inicio={Number(params.get('pedras')) || 0} />;
   }
+  if (LOCAL && params.get('demo') === '1' && params.get('batalha')) return <BatalhaLocal painelId={params.get('batalha')!} />;
   if (params.get('demo') === '1') {
     const tela = Number(params.get('tela'));
     return <TvDemo tema={params.get('tema')} vivo={params.get('vivo') === '1'} fixarEm={Number.isInteger(tela) && tela > 0 ? tela - 1 : null} />;
@@ -138,6 +145,19 @@ function BingoDemo({ tema, inicio }: { tema: TemaBingoId; inicio: number }) {
   return (
     <div style={{ position: 'fixed', inset: 0, cursor: 'none', background: CORES.noite.fundo }}>
       <BingoNaParede estado={estado} />
+      <AvisoTelaCheia />
+    </div>
+  );
+}
+
+/** Só no `npm run dev`: a TV do painel, com a batalha do banco deste computador. */
+function BatalhaLocal({ painelId }: { painelId: string }) {
+  const { estado, token, mira, noAr, aplicar } = useBatalhaNaTv(null, painelId);
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: CORES.noite.fundo }}>
+      {estado && token
+        ? <Suspense fallback={null}><BatalhaTv estado={estado} token={token} mira={mira} noAr={noAr} aplicar={aplicar} style={{ position: 'absolute', inset: 0 }} /></Suspense>
+        : <Rodizio painel={painelDemo(null)} numeros={numerosDemo()} fixarEm={null} style={{ position: 'absolute', inset: 0 }} />}
       <AvisoTelaCheia />
     </div>
   );
@@ -251,6 +271,8 @@ function TvPareada() {
   const { estado: bingo, aoAviso: avisoBingo } = useBingoNaTv(painelId ? lerToken() : null, painelId);
   const avisoBingoRef = useRef(avisoBingo);
   avisoBingoRef.current = avisoBingo;
+  // A Batalha Naval (20261217160000) passa na frente do rodízio e do bingo.
+  const { estado: batalha, token: tokenDaTv, mira, noAr, aplicar: aplicarBatalha, aoAviso: avisoBatalha } = useBatalhaNaTv(painelId ? lerToken() : null, painelId);
   useEffect(() => {
     if (!painelId) return;
     const canal = supabase
@@ -258,9 +280,10 @@ function TvPareada() {
       .on('broadcast', { event: 'mudou' }, () => acordar.current())
       // O Bingo (20261030200000): a pedra vem dentro do aviso.
       .on('broadcast', { event: 'bingo' }, (m: { payload?: Record<string, unknown> }) => avisoBingoRef.current(m.payload ?? {}))
+      .on('broadcast', { event: 'batalha' }, (m: { payload?: Record<string, unknown> }) => avisoBatalha(m.payload ?? {}))
       .subscribe();
     return () => { void supabase.removeChannel(canal); };
-  }, [painelId]);
+  }, [painelId, avisoBatalha]);
 
   // Fechou a aba, desligou o PC pelo botão: a montagem fica sabendo na hora.
   useEffect(() => {
@@ -270,12 +293,17 @@ function TvPareada() {
   }, []);
 
   return (
-    <div style={{ position: 'fixed', inset: 0, cursor: 'none', background: CORES.noite.fundo }}>
-      {/* Com bingo no ar o rodízio sai de cena: o PC da TV não desenha os dois. */}
-      {estado.tipo === 'painel' && !bingo && (
+    <div style={{ position: 'fixed', inset: 0, cursor: batalha ? 'default' : 'none', background: CORES.noite.fundo }}>
+      {/* Com jogo no ar o rodízio sai de cena: o PC da TV não desenha os dois. */}
+      {estado.tipo === 'painel' && !bingo && !batalha && (
         <Rodizio painel={estado.painel} numeros={estado.numeros} diferencaMs={diferencaMs} style={{ position: 'absolute', inset: 0 }} />
       )}
-      {estado.tipo === 'painel' && bingo && <BingoNaParede estado={bingo} diferencaMs={diferencaMs} />}
+      {estado.tipo === 'painel' && bingo && !batalha && <BingoNaParede estado={bingo} diferencaMs={diferencaMs} />}
+      {estado.tipo === 'painel' && batalha && tokenDaTv && (
+        <Suspense fallback={null}>
+          <BatalhaTv estado={batalha} token={tokenDaTv} mira={mira} noAr={noAr} aplicar={aplicarBatalha} style={{ position: 'absolute', inset: 0 }} />
+        </Suspense>
+      )}
       {estado.tipo === 'codigo' && <TelaCodigo codigo={estado.codigo} expiraEm={estado.expiraEm} />}
       {estado.tipo === 'iniciando' && (
         <PalcoTv tema="noite" style={{ position: 'absolute', inset: 0 }}>

@@ -8,6 +8,7 @@ import path from 'path';
 
 import { cdnPrefixImages } from './vite-plugins/cdn-prefix-images';
 import { devApi } from './vite-plugins/dev-api';
+import { labBatalha } from './vite-plugins/lab-batalha';
 
 // Versão do build: timestamp em produção, 'dev' em desenvolvimento.
 // Injetada no bundle como __APP_VERSION__ e gravada em dist/version.json
@@ -52,6 +53,8 @@ export default defineConfig(({ mode }) => {
       cdnPrefixImages(),
       // DEV: serve as funções /api dentro do `vite dev` (só em `serve`, não no build).
       devApi(),
+      // DEV: o banco local da Batalha Naval, enquanto se testa o gestão no localhost.
+      labBatalha(),
       // Grava dist/version.json ao final do build para o polling de atualização.
       // Usa emitFile (API Rollup) em vez de fs.writeFileSync para que o Vite
       // gerencie o outDir corretamente em qualquer ambiente (local, CI, Render).
