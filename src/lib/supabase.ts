@@ -638,6 +638,11 @@ export interface AnaliticoDashboardLinha {
    * sem operador que conta no setor e NÃO na empresa — ver `linhaNoEscopo`.
    */
   relatorio_do_setor?: string | null;
+  /**
+   * «Tipo comissão» do relatório (Extra / Integral), migration 20261217120000.
+   * `undefined` antes dela e nas linhas de ajuste, que não vêm da função.
+   */
+  tipo_comissao?: string | null;
   total: number;
   total_ho: number;
   qtd: number;
