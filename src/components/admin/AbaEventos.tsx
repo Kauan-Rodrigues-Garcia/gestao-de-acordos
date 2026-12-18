@@ -20,7 +20,7 @@
 import { Suspense, lazy, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Flag, Siren, Medal, TrainFront, Vote, ListChecks, Megaphone, Loader2, Gift, Nut, Baby, Music,
+  Flag, Siren, Medal, TrainFront, Vote, ListChecks, Megaphone, Loader2, Gift, Nut, Baby, Music, Clapperboard,
   type LucideIcon,
 } from 'lucide-react';
 import { useSubAbaUso } from '@/providers/RastreioUsoProvider';
@@ -40,6 +40,7 @@ const ArtesConfig = lazy(() => import('@/components/admin/ArtesConfig'));
 const NatalLiberacaoConfig = lazy(() => import('@/components/admin/NatalLiberacaoConfig'));
 const QuebraNozesConfig = lazy(() => import('@/components/admin/QuebraNozesConfig'));
 const AvisoNascimentoConfig = lazy(() => import('@/components/admin/AvisoNascimentoConfig'));
+const RetrospectivaConfig = lazy(() => import('@/components/admin/RetrospectivaConfig'));
 
 interface Props {
   ehSuperAdmin: boolean;
@@ -113,6 +114,12 @@ export default function AbaEventos({ ehSuperAdmin, veAvisoNascimento, podeConfig
       conteudo: <VotacaoOpcoesConfig />,
     },
     // ── Avisos para todos ──
+    {
+      // 15/12/2026: o vídeo do ano, o agradecimento e a enquete de 2027, antes das férias.
+      id: 'retrospectiva', grupo: 'avisos', rotulo: 'Retrospectiva 2026', icone: Clapperboard, visivel: ehSuperAdmin,
+      descricao: 'O vídeo com tudo o que teve no Gestão em 2026 e a enquete «o que você quer ver em 2027?».',
+      conteudo: <RetrospectivaConfig />,
+    },
     {
       // 17/11/2026: um card (Deu a louca na gerente, Parabéns, Recado, imagem própria) que abre para todos.
       id: 'artes', grupo: 'avisos', rotulo: 'Artes para todos', icone: Megaphone, visivel: ehSuperAdmin,
