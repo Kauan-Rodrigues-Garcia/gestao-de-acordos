@@ -28,10 +28,13 @@ import {
   type ErroDaCarga, type MinhaRetro, type RetroParaMim,
 } from './banco';
 import { carregarAosPoucos, FalhaDaCarga, intervaloMs, limparVideos, montarVideo } from './cargaDoVideo';
+import { VIDEO_DO_DRIVE } from './drive';
 import type { EstadoDoPlayer } from './PlayerRetrospectiva';
 
 const baixarPlayer = comNovaTentativa(() => import('./PlayerRetrospectiva'));
 const PlayerRetrospectiva = lazy(() => baixarPlayer().then(m => ({ default: m.PlayerRetrospectiva })));
+
+const PlayerDrive = lazy(() => comNovaTentativa(() => import('./PlayerDrive'))().then(m => ({ default: m.PlayerDrive })));
 
 const NO_AR_MS = 2 * 60_000;
 const PARADO_MS = 5 * 60_000;
@@ -46,6 +49,8 @@ const temJanelaAberta = () => !!document.querySelector('[role="dialog"][aria-mod
 const lerLocal = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const gravarLocal = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } };
 const chaveEstado = (eu: string, versao: string) => `retro2026:estado:${eu}:${versao}`;
+/** Player do Drive: quando abriu pela primeira vez neste navegador (ms). */
+const chaveDrive = (eu: string, versao: string) => `retro2026:drive:${eu}:${versao}`;
 const chavePronto = (eu: string, versao: string) => `retro2026:pronto:${eu}:${versao}`;
 
 function lerEstado(eu: string, versao: string): EstadoDoPlayer | null {
@@ -71,7 +76,7 @@ function useCargaDoVideo(eu: string | null, minha: RetroParaMim | null, lancado:
   useEffect(() => {
     setCarga({ prontas: 0, erro: null });
     const m = atual.current.minha;
-    if (!eu || !versao || !m || assistiu || ehCelular()) return;
+    if (VIDEO_DO_DRIVE || !eu || !versao || !m || assistiu || ehCelular()) return;
     const { video } = m;
     const parar = new AbortController();
     let volta = 0;
@@ -206,7 +211,7 @@ export function AvisoRetrospectiva() {
 
   // ── Abre sozinha para quem não viu até o fim, com o vídeo já neste computador ──
   // (Quem não conseguiu guardar também abre: o vídeo desce no clique em «Assistir».)
-  const podeAbrir = lancado && !assistiu && (pronto || carga.erro !== null);
+  const podeAbrir = lancado && !assistiu && (!!VIDEO_DO_DRIVE || pronto || carga.erro !== null);
   useEffect(() => {
     if (!eu || !versao || !podeAbrir || aberto) return;
     let t = 0;
@@ -232,12 +237,35 @@ export function AvisoRetrospectiva() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a cada leitura do banco `video` é outro objeto com o mesmo conteúdo
   }, [versao]);
 
+  const doDrive = !!VIDEO_DO_DRIVE && aberto && !assistiu && !!eu && !!versao;
+  const [abertoEm, setAbertoEm] = useState<{ ms: number; antes: boolean } | null>(null);
+  useEffect(() => {
+    if (!doDrive) { setAbertoEm(null); return; }
+    const guardado = Number(lerLocal(chaveDrive(eu, versao)));
+    const ms = guardado || Date.now();
+    if (!guardado) gravarLocal(chaveDrive(eu, versao), String(ms));
+    setAbertoEm({ ms, antes: !!guardado });
+    void marcarVista(false).catch(() => {});
+  }, [doDrive, eu, versao]);
+
+  const viuAteOFim = () => {
+    void marcarVista(true).catch(() => {});
+    setLida(m => (m?.para_mim ? { ...m, vista: { vezes: m.vista?.vezes ?? 1, ate_o_fim: true } } : m));
+  };
+
   if (!eu || !versao || !lancado) return null;
   if (!aberto) {
     if (respondeu) return null;
     const rotulo = assistiu ? 'conte o que quer em 2027'
-      : pronto || carga.erro || ehCelular() ? 'assistir' : `preparando ${Math.floor((carga.prontas / (video?.partes ?? 1)) * 100)}%`;
+      : VIDEO_DO_DRIVE || pronto || carga.erro || ehCelular() ? 'assistir' : `preparando ${Math.floor((carga.prontas / (video?.partes ?? 1)) * 100)}%`;
     return <PilulaRetrospectiva rotulo={rotulo} onAbrir={() => { setClicou(true); setAberto(true); }} />;
+  }
+  if (VIDEO_DO_DRIVE && !assistiu) {
+    return abertoEm && (
+      <Suspense fallback={null}>
+        <PlayerDrive src={VIDEO_DO_DRIVE} comecaMini={abertoEm.antes && !clicou} abertoEm={abertoEm.ms} onAssisti={viuAteOFim} />
+      </Suspense>
+    );
   }
   return (
     <Suspense fallback={null}>
@@ -248,10 +276,7 @@ export function AvisoRetrospectiva() {
         comecarNoFim={assistiu && !respondeu}
         onEstado={e => gravarLocal(chaveEstado(eu, versao), JSON.stringify(e))}
         onComecar={() => { void marcarVista(false).catch(() => {}); }}
-        onAteOFim={() => {
-          void marcarVista(true).catch(() => {});
-          setLida(m => (m?.para_mim ? { ...m, vista: { vezes: m.vista?.vezes ?? 1, ate_o_fim: true } } : m));
-        }}
+        onAteOFim={viuAteOFim} semRever={!!VIDEO_DO_DRIVE}
         onEnviar={async texto => {
           try { await responder(texto); }
           catch (e) { throw new Error(mensagemDoErro(e)); }

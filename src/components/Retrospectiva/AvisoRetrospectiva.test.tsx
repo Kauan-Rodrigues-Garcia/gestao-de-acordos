@@ -10,6 +10,7 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ perfil: PERFIL }) }));
 vi.mock('@/services/impersonacao.service', () => ({ getImpersonacaoAtiva: m.impersonando }));
 vi.mock('./banco', async original => ({ ...await original<typeof import('./banco')>(), lerMinha: m.lerMinha, informarCarga: m.informarCarga }));
 vi.mock('./cargaDoVideo', async original => ({ ...await original<typeof import('./cargaDoVideo')>(), carregarAosPoucos: m.carregarAosPoucos, limparVideos: m.limparVideos }));
+vi.mock('./drive', () => ({ VIDEO_DO_DRIVE: null }));
 vi.mock('./PlayerRetrospectiva', () => ({
   PlayerRetrospectiva: (p: { inicio: { mini: boolean } | null; podeFechar: boolean }) => <div data-testid="player" data-mini={String(!!p.inicio?.mini)} data-fecha={String(p.podeFechar)} />,
 }));

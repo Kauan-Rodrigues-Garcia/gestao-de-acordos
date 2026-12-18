@@ -47,6 +47,8 @@ export interface PropsDoPlayer {
   jaRespondeu?: boolean;
   /** Abre direto na caixa de texto (quem já viu e não escreveu). */
   comecarNoFim?: boolean;
+  /** Sem «Assistir de novo» (vídeo no player do Drive). */
+  semRever?: boolean;
   onEstado?: (e: EstadoDoPlayer) => void;
   onComecar?: () => void;
   onAteOFim?: () => void;
@@ -66,7 +68,7 @@ const dentroDaTela = (c: Canto, largura: number, altura: number): Canto => ({
 });
 
 export function PlayerRetrospectiva({
-  nome, montar, jaCarregado, podeFechar = false, inicio = null, textoInicial = '', jaRespondeu = false, comecarNoFim = false,
+  nome, montar, jaCarregado, podeFechar = false, inicio = null, textoInicial = '', jaRespondeu = false, comecarNoFim = false, semRever = false,
   onEstado, onComecar, onAteOFim, onEnviar, onFechar,
 }: PropsDoPlayer) {
   const raiz = useRef<HTMLDivElement>(null);
@@ -411,7 +413,7 @@ export function PlayerRetrospectiva({
               <h2>Recebido{nome ? `, ${nome}` : ''}!</h2>
               <p>A gente vai ler cada ideia com carinho. Boas férias e até 2027!</p>
               <div className="retro-rodape" style={{ justifyContent: 'center', marginTop: 22 }}>
-                <button type="button" className="retro-link" onClick={deNovo}><RotateCcw className="mr-1 inline h-4 w-4" />Assistir de novo</button>
+                {!semRever && <button type="button" className="retro-link" onClick={deNovo}><RotateCcw className="mr-1 inline h-4 w-4" />Assistir de novo</button>}
                 <Button onClick={fechar}>Voltar ao Gestão</Button>
               </div>
             </div>
@@ -428,7 +430,7 @@ export function PlayerRetrospectiva({
               {erro && <p className="retro-erro">{erro}</p>}
               <div className="retro-rodape">
                 <span className="retro-conta">{texto.length}/{MAX_TEXTO}</span>
-                <button type="button" className="retro-link" onClick={deNovo}>Assistir de novo</button>
+                {!semRever && <button type="button" className="retro-link" onClick={deNovo}>Assistir de novo</button>}
                 <button type="button" className="retro-link" onClick={fechar}>Agora não</button>
                 <Button onClick={() => void enviar()} disabled={enviando || !texto.trim()}>
                   {enviando && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
