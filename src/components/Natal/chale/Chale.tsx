@@ -149,6 +149,10 @@ export function Chale() {
     const el = raiz.current;
     if (!el) return;
     const atualizar = () => {
+      // Buraco negro sugando a página (encerramento do ano): as medidas vêm
+      // giradas e encolhidas, e o chalé caía no modo compacto (só a chaminé,
+      // gigante). Enquanto isso, fica como está.
+      if (document.documentElement.hasAttribute('data-buraco-negro-suga')) return;
       const l = medir(el);
       setLugar(v => (JSON.stringify(v) === JSON.stringify(l) ? v : l));
     };

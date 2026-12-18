@@ -31,6 +31,7 @@ beforeAll(async () => {
   mkdirSync(path.join(dist, 'assets'));
   writeFileSync(path.join(dist, 'assets', 'app-abc123.js'), 'console.log(1)');
   writeFileSync(path.join(dist, 'manifest.webmanifest'), '{}');
+  writeFileSync(path.join(dist, 'video.mp4'), Uint8Array.from({ length: 300000 }, (_, i) => i % 256));
   writeFileSync(path.join(path.dirname(dist), 'segredo-fora.txt'), 'não');
   servidor = criarServidor({ dist, rotas: { eco, 'com-cabecalho': comCabecalho, muda, quebra } });
   await new Promise<void>(ok => servidor.listen(0, '127.0.0.1', () => ok()));
@@ -84,6 +85,37 @@ describe('estático', () => {
   it('arquivo da raiz com o tipo certo', async () => {
     const r = await fetch(`${base}/manifest.webmanifest`);
     expect(r.headers.get('content-type')).toContain('application/manifest+json');
+  });
+
+  it('vídeo: Range devolve só o pedaço (206), faixa fora do arquivo dá 416', async () => {
+    const r = await fetch(`${base}/video.mp4`, { headers: { Range: 'bytes=10-19' } });
+    expect(r.status).toBe(206);
+    expect(r.headers.get('content-range')).toBe('bytes 10-19/300000');
+    expect(r.headers.get('accept-ranges')).toBe('bytes');
+    expect(r.headers.get('content-type')).toBe('video/mp4');
+    const b = new Uint8Array(await r.arrayBuffer());
+    expect([...b]).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    const fimAberto = await fetch(`${base}/video.mp4`, { headers: { Range: 'bytes=299990-' } });
+    expect(fimAberto.status).toBe(206);
+    expect((await fimAberto.arrayBuffer()).byteLength).toBe(10);
+    const ultimos = await fetch(`${base}/video.mp4`, { headers: { Range: 'bytes=-5' } });
+    expect(ultimos.headers.get('content-range')).toBe('bytes 299995-299999/300000');
+    const fora = await fetch(`${base}/video.mp4`, { headers: { Range: 'bytes=400000-' } });
+    expect(fora.status).toBe(416);
+    expect(fora.headers.get('content-range')).toBe('bytes */300000');
+  });
+
+  it('arquivo grande chega inteiro; com o mesmo ETag, 304 sem corpo', async () => {
+    const r = await fetch(`${base}/video.mp4`);
+    expect(r.status).toBe(200);
+    const b = new Uint8Array(await r.arrayBuffer());
+    expect(b.length).toBe(300000);
+    expect(b[123456]).toBe(123456 % 256);
+    const etag = r.headers.get('etag')!;
+    expect(etag).toBeTruthy();
+    const de = await fetch(`${base}/video.mp4`, { headers: { 'If-None-Match': etag } });
+    expect(de.status).toBe(304);
+    expect((await de.arrayBuffer()).byteLength).toBe(0);
   });
 
   it('não sai da pasta do site', async () => {

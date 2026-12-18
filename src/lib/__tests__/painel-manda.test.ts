@@ -291,6 +291,12 @@ const EXCECOES: Record<string, Excecao> = {
       + 'permissão de cargo abre isto». O banco recusa qualquer outro; uma chave no painel mostraria o botão '
       + 'a quem a RPC barra. A linha só decide se o botão aparece; não libera nada.',
   },
+  'components/BuracoNegro/creditos.ts': {
+    linhas: 3, familia: 'definicao-ou-dado',
+    motivo: 'os créditos do encerramento do ano (18/12/2026) AGRUPAM os nomes por cargo (diretoria, gerência) '
+      + 'e conferem o formato do `perfil` que vem da RPC. É texto na tela, não libera nem tira acesso: quem '
+      + 'comanda o evento é o banco (`fn_buraco_negro_comandar`, só super_admin).',
+  },
   'components/DesafioVale/visao.ts': {
     linhas: 1, familia: 'definicao-ou-dado',
     motivo: 'quem CONCORRE no Desafio do Vale (23/11/2026): operador e Elite fazem as médias e juntam cupons, '

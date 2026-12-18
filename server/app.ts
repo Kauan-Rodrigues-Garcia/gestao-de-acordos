@@ -19,7 +19,8 @@
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { Duplex } from 'node:stream';
-import { readFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface ReqDaApi {
@@ -159,18 +160,66 @@ function arquivoNoDist(dist: string, caminhoUrl: string): string | null {
   return alvo;
 }
 
+/**
+ * Manda o arquivo aos pedaços (stream), nunca inteiro na memória: centenas de
+ * PCs baixando o mesmo vídeo de 15 MB juntos (buraco negro, 18/12/2026) seriam
+ * centenas de cópias dele na RAM. Aceita `Range` (o `<video>` pula para o meio
+ * sem baixar tudo antes) e `If-None-Match` (F5 não baixa de novo: 304).
+ */
 async function enviarArquivo(
   req: IncomingMessage,
   res: ServerResponse,
   arquivo: string,
   cache: string,
 ): Promise<void> {
-  const conteudo = await readFile(arquivo);
-  res.statusCode = 200;
+  const info = await stat(arquivo);
+  const tamanho = info.size;
+  const etag = `W/"${tamanho.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
   res.setHeader('Content-Type', TIPOS[path.extname(arquivo).toLowerCase()] ?? 'application/octet-stream');
-  res.setHeader('Content-Length', String(conteudo.length));
   res.setHeader('Cache-Control', cache);
-  res.end(req.method === 'HEAD' ? undefined : conteudo);
+  res.setHeader('ETag', etag);
+  res.setHeader('Accept-Ranges', 'bytes');
+
+  const seTiver = req.headers['if-none-match'];
+  if (seTiver && seTiver.split(',').some((t) => t.trim() === etag || t.trim() === '*')) {
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+
+  let inicio = 0;
+  let fim = tamanho - 1;
+  const faixa = req.headers.range;
+  const casou = faixa ? /^bytes=(\d*)-(\d*)$/.exec(faixa.trim()) : null;
+  const vale = !req.headers['if-range'] || req.headers['if-range'] === etag;
+  if (casou && vale && (casou[1] || casou[2])) {
+    if (casou[1]) {
+      inicio = Number(casou[1]);
+      if (casou[2]) fim = Math.min(Number(casou[2]), tamanho - 1);
+    } else {
+      inicio = Math.max(0, tamanho - Number(casou[2])); // os últimos N bytes
+    }
+    if (inicio > fim || inicio >= tamanho) {
+      res.statusCode = 416;
+      res.setHeader('Content-Range', `bytes */${tamanho}`);
+      res.end();
+      return;
+    }
+    res.statusCode = 206;
+    res.setHeader('Content-Range', `bytes ${inicio}-${fim}/${tamanho}`);
+  } else {
+    res.statusCode = 200;
+  }
+  res.setHeader('Content-Length', String(fim - inicio + 1));
+  if (req.method === 'HEAD' || tamanho === 0) { res.end(); return; }
+
+  await new Promise<void>((resolve) => {
+    const leitura = createReadStream(arquivo, { start: inicio, end: fim });
+    const terminou = () => resolve();
+    leitura.on('error', () => { res.destroy(); resolve(); });
+    res.on('close', () => { leitura.destroy(); terminou(); });
+    leitura.pipe(res);
+  });
 }
 
 async function ehArquivo(caminho: string): Promise<boolean> {

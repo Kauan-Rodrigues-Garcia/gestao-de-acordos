@@ -20,7 +20,7 @@
 import { Suspense, lazy, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Flag, Siren, Medal, TrainFront, Vote, ListChecks, Megaphone, Loader2, Gift, Nut, Baby, Music, Clapperboard,
+  Flag, Siren, Medal, TrainFront, Vote, ListChecks, Megaphone, Loader2, Gift, Nut, Baby, Music, Clapperboard, Orbit,
   type LucideIcon,
 } from 'lucide-react';
 import { useSubAbaUso } from '@/providers/RastreioUsoProvider';
@@ -41,6 +41,7 @@ const NatalLiberacaoConfig = lazy(() => import('@/components/admin/NatalLiberaca
 const QuebraNozesConfig = lazy(() => import('@/components/admin/QuebraNozesConfig'));
 const AvisoNascimentoConfig = lazy(() => import('@/components/admin/AvisoNascimentoConfig'));
 const RetrospectivaConfig = lazy(() => import('@/components/admin/RetrospectivaConfig'));
+const BuracoNegroConfig = lazy(() => import('@/components/admin/BuracoNegroConfig'));
 
 interface Props {
   ehSuperAdmin: boolean;
@@ -49,9 +50,10 @@ interface Props {
   podeConfigurarRankingQuitacao: boolean;
 }
 
-type Grupo = 'natal' | 'gincanas' | 'votacoes' | 'avisos';
+type Grupo = 'encerramento' | 'natal' | 'gincanas' | 'votacoes' | 'avisos';
 
 const GRUPOS: { id: Grupo; titulo: string }[] = [
+  { id: 'encerramento', titulo: 'Encerramento do ano' },
   { id: 'natal', titulo: 'Temas de Natal' },
   { id: 'gincanas', titulo: 'Gincanas e disputas' },
   { id: 'votacoes', titulo: 'Votações' },
@@ -70,6 +72,12 @@ interface Evento {
 
 export default function AbaEventos({ ehSuperAdmin, veAvisoNascimento, podeConfigurarRankingQuitacao }: Props) {
   const EVENTOS: Evento[] = [
+    // ── Encerramento do ano (temporário, 18/12/2026) ──
+    {
+      id: 'buraco_negro', grupo: 'encerramento', rotulo: 'Buraco negro e créditos', icone: Orbit, visivel: ehSuperAdmin,
+      descricao: 'Ativar o buraco, iniciar a música (o sistema é sugado e os créditos sobem) e desligar. Para todos.',
+      conteudo: <BuracoNegroConfig />,
+    },
     // ── Temas de Natal ──
     {
       // 09/11/2026: liberar para todos, recolher, e quem já abriu o presente.

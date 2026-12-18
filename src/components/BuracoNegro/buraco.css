@@ -1,0 +1,309 @@
+/* Encerramento do ano: o buraco negro (BuracoNegro.tsx). Tudo por cima do
+   sistema, sem pegar clique, até a trava do «Iniciar». */
+
+/* O céu e os créditos (creditos.ts). Na sucção fica ATRÁS do sistema
+   (z-index −1, posto pelo laço); depois, por cima de tudo. */
+.bn-fundo {
+  display: none;
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+/* A cortina do Portão cobre a página só até a cena escondê-la (F5 no escuro).
+   Depois sai: o céu e o vídeo moram em z −1, atrás dela. */
+html[data-buraco-negro-escuro] .bn-cortina {
+  display: none;
+}
+
+/* O vídeo dos créditos: no lugar do canvas quando já carregou. */
+.bn-video {
+  display: none;
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  background: #000;
+  pointer-events: none;
+}
+
+.bn-baixo {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483050;
+  pointer-events: none;
+}
+.bn-topo {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483200;
+  pointer-events: none;
+}
+/* A trava: cobre tudo (o clique não chega ao sistema). */
+.bn-trava {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  cursor: default;
+}
+
+/* O volume da música: no canto de baixo, à esquerda. Entra e sai suave. */
+.bn-volume {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 10px 10px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(22, 18, 30, 0.78), rgba(8, 7, 12, 0.86));
+  border: 1px solid rgba(255, 214, 172, 0.18);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), 0 0 30px rgba(255, 150, 80, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: #f6efe6;
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  pointer-events: auto;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px) scale(0.96);
+  filter: blur(6px);
+  transition: opacity 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.9s;
+}
+.bn-volume[data-mostra='1'] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  filter: none;
+  transition: opacity 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+.bn-volume-teclas { display: flex; flex-direction: column; gap: 4px; }
+.bn-volume-teclas button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 24px;
+  border-radius: 7px;
+  color: #ffe3c4;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s, background 0.2s;
+}
+.bn-volume-teclas button:hover { background: rgba(255, 170, 90, 0.3); }
+.bn-volume-teclas button:active { transform: translateY(2px); box-shadow: none; }
+.bn-volume[data-toque='sobe'] .bn-volume-teclas button:first-child,
+.bn-volume[data-toque='desce'] .bn-volume-teclas button:last-child { animation: bn-tecla 0.35s ease-out; }
+@keyframes bn-tecla {
+  40% { transform: translateY(2px); background: rgba(255, 170, 90, 0.55); box-shadow: 0 0 14px rgba(255, 160, 80, 0.7); }
+}
+.bn-volume-corpo { display: flex; flex-direction: column; gap: 3px; min-width: 150px; }
+.bn-volume-titulo { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+.bn-volume-dica { font-size: 11px; color: rgba(246, 239, 230, 0.6); }
+.bn-volume-dica kbd {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  font: 600 10px/14px 'Inter', system-ui, sans-serif;
+  text-align: center;
+}
+.bn-volume-linha { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+.bn-volume-barra {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+.bn-volume-barra > i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #ff8a3d, #ffd29c);
+  box-shadow: 0 0 10px rgba(255, 170, 90, 0.8);
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.bn-volume-pct { font-size: 11px; font-variant-numeric: tabular-nums; color: rgba(255, 226, 190, 0.85); min-width: 32px; text-align: right; }
+.bn-volume[data-mudo='1'] .bn-volume-pct { color: #ff9b8a; }
+
+/* O botão do super_admin: no cantinho, quase sumido até passar o mouse. */
+.bn-desligar {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 9, 14, 0.55);
+  color: rgba(255, 236, 214, 0.75);
+  font: 500 11px/1 'Inter', system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0.28;
+  transition: opacity 0.25s, background 0.25s, color 0.25s, border-color 0.25s;
+}
+.bn-desligar:hover, .bn-desligar:focus-visible { opacity: 1; }
+.bn-desligar[data-confirma] {
+  opacity: 1;
+  color: #fff;
+  background: rgba(150, 40, 30, 0.85);
+  border-color: rgba(255, 160, 120, 0.6);
+}
+.bn-desligar:disabled { cursor: default; }
+
+.bn-raiz {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483100;
+  pointer-events: none;
+  contain: strict;
+}
+.bn-raiz > * { position: absolute; left: 0; top: 0; }
+
+.bn-vinheta {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 32%, rgba(0, 0, 0, 0.5) 72%, rgba(0, 0, 0, 0.9) 100%);
+}
+
+.bn-circulo,
+.bn-anel,
+.bn-clarao {
+  display: none;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+/* O anel de luz que acompanha a onda gravitacional. */
+.bn-anel {
+  box-shadow:
+    0 0 0 1.5px rgba(255, 232, 205, 0.6),
+    0 0 36px 8px rgba(255, 170, 90, 0.32),
+    inset 0 0 36px 6px rgba(255, 170, 90, 0.26);
+}
+
+/* O clarão da implosão. */
+.bn-clarao {
+  background: radial-gradient(circle,
+    transparent 52%,
+    rgba(255, 246, 232, 0.95) 63%,
+    rgba(255, 196, 120, 0.75) 69%,
+    rgba(255, 140, 60, 0.25) 76%,
+    transparent 84%);
+}
+
+.bn-canvas {
+  width: 100vw;
+  height: 100vh;
+}
+.bn-raiz[data-sem-webgl] .bn-canvas {
+  background: radial-gradient(circle at var(--bn-x, -100px) var(--bn-y, -100px),
+    #000 0 var(--bn-r, 0px),
+    rgba(255, 214, 170, 0.95) calc(var(--bn-r, 0px) + 1px),
+    rgba(255, 120, 40, 0.45) calc(var(--bn-r, 0px) * 1.35),
+    rgba(255, 90, 30, 0) calc(var(--bn-r, 0px) * 2.4));
+}
+
+.bn-raiz:is([data-fase='acende'], [data-fase='nada']) :is(.bn-circulo, .bn-anel, .bn-clarao, .bn-canvas) {
+  display: none !important;
+}
+
+/* O acender: um ponto vira linha, a imagem abre do meio, a sala ainda escura,
+   e as lâmpadas piscam até firmar. 7 s (ACENDE_S). */
+.bn-acende { display: none; width: 100vw; height: 100vh; pointer-events: auto; }
+.bn-raiz[data-fase='acende'] .bn-acende { display: block; }
+.bn-acende > * { position: absolute; left: 0; width: 100%; }
+.bn-escuro { top: 0; height: 100%; background: #04050a; animation: bn-lampadas 7s linear forwards; }
+.bn-luz {
+  top: 0;
+  height: 100%;
+  background: radial-gradient(ellipse at 50% 0%, rgba(255, 232, 190, 0.55), rgba(255, 232, 190, 0) 70%);
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  animation: bn-luz 7s ease-out forwards;
+}
+.bn-cortina { height: 50.5%; background: #000; }
+.bn-cima { top: 0; animation: bn-abre-cima 7s cubic-bezier(0.7, 0, 0.2, 1) forwards; }
+.bn-baixo-c { bottom: 0; animation: bn-abre-baixo 7s cubic-bezier(0.7, 0, 0.2, 1) forwards; }
+.bn-linha {
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: #fff;
+  box-shadow: 0 0 30px 8px rgba(200, 225, 255, 0.85);
+  animation: bn-linha 7s ease-out forwards;
+}
+@keyframes bn-abre-cima { 0%, 5% { transform: translateY(0); } 15%, 100% { transform: translateY(-101%); } }
+@keyframes bn-abre-baixo { 0%, 5% { transform: translateY(0); } 15%, 100% { transform: translateY(101%); } }
+@keyframes bn-linha {
+  0% { opacity: 0; transform: scaleX(0); }
+  1% { opacity: 1; transform: scaleX(0.004); }
+  5% { opacity: 1; transform: scaleX(1) scaleY(1); }
+  9% { opacity: 0.9; transform: scaleX(1) scaleY(6); }
+  15% { opacity: 0; transform: scaleX(1) scaleY(60); }
+  100% { opacity: 0; }
+}
+@keyframes bn-lampadas {
+  0%, 22% { opacity: 0.93; }
+  23.5% { opacity: 0.12; }
+  25% { opacity: 0.92; }
+  31% { opacity: 0.9; }
+  32% { opacity: 0.3; }
+  33.5% { opacity: 0.86; }
+  40% { opacity: 0.8; }
+  41% { opacity: 0.06; }
+  42.5% { opacity: 0.6; }
+  44% { opacity: 0.15; }
+  50% { opacity: 0; }
+  100% { opacity: 0; }
+}
+@keyframes bn-luz { 0%, 46% { opacity: 0; } 58% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Painel do ensaio (só no ensaio). */
+.bn-painel {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 2147483300;
+  pointer-events: auto;
+  font: 12px/1.2 'Inter', system-ui, sans-serif;
+  color: #f3eee8;
+  background: rgba(14, 12, 18, 0.82);
+  border: 1px solid rgba(255, 170, 90, 0.3);
+  border-radius: 12px;
+  padding: 6px 8px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+  opacity: 0.9;
+}
+.bn-painel button {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.bn-painel button:hover { background: rgba(255, 170, 90, 0.25); }
+.bn-painel-titulo { width: 100%; text-align: left; font-variant-numeric: tabular-nums; }
+.bn-painel-botoes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }

@@ -33,6 +33,7 @@ import { NotificacoesProvider } from '@/providers/NotificacoesProvider';
 import { MesProvider } from '@/providers/MesProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Despedida } from '@/components/Despedida/Despedida';
+import { PortaoBuracoNegro } from '@/components/BuracoNegro/Portao';
 import { useVersionCheck } from '@/hooks/useVersionCheck';
 import { CARGOS_MODO_TV, ROUTE_PATHS } from '@/lib/index';
 import { BANCO_HORAS_LIBERADO } from '@/lib/bancoHoras/liberacao';
@@ -1011,6 +1012,8 @@ export default function App() {
         <CortinaAbertura desligada={viNoCarregamento()} />
         {/* GTA VI (18 e 19/11/2026): o logo da Rockstar por cima de tudo enquanto carrega. */}
         <CortinaVi />
+        {/* Férias (18/12/2026): o buraco negro que engole o sistema às 16:48. */}
+        <PortaoBuracoNegro />
       </AuthProvider>
       </Despedida>
     </ThemeProvider>
