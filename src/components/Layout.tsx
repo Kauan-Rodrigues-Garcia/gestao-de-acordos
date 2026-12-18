@@ -94,6 +94,7 @@ import { AvisoVotacao } from './VotacaoLideres/AvisoVotacao';
 import { AvisoVotacaoOpcoes } from './VotacaoOpcoes/AvisoVotacaoOpcoes';
 import { AvisoArte } from './Artes/AvisoArte';
 import { AvisoPlayerVolta } from './PlayerVolta/AvisoPlayerVolta';
+import { AvisoRetrospectiva } from './Retrospectiva/AvisoRetrospectiva';
 import { AvisoNascimento } from './AvisoNascimento/AvisoNascimento';
 import { BingoNoSistema } from '@/pages/ModoTV/bingo/jogador/BingoNoSistema';
 import { BatalhaNoSistema } from '@/pages/ModoTV/batalha/jogador/BatalhaNoSistema';
@@ -1285,6 +1286,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <AvisoArte />
       {/* O player vai voltar (30/11/2026): líder e gerência escolhem as músicas da base. */}
       <AvisoPlayerVolta />
+      {/* Retrospectiva 2026 (18/12/2026): o vídeo carrega antes no computador; lançado, abre na capa e só minimiza até o fim. */}
+      <AvisoRetrospectiva />
       {/* Aviso de nascimento (18/11/2026): a cegonha traz o livro só para o setor do aviso. */}
       <AvisoNascimento />
 

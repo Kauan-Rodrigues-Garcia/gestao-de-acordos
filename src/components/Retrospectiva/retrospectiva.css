@@ -1,0 +1,129 @@
+/* Retrospectiva 2026 do Gestão — o vídeo em tela cheia e a caixa de texto do fim.
+   Animação SEMPRE ligada (sem prefers-reduced-motion): é passada em PCs da
+   empresa com «Mostrar animações» desligado no Windows. */
+
+.retro-raiz {
+  position: fixed; background: #000; pointer-events: auto; color: #fff; overflow: hidden;
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.retro-grande { inset: 0; z-index: 2147483000; }
+/* O vídeo grande cobre tudo: o Gestão atrás para de ser desenhado e o
+   computador fraco só cuida do vídeo. Volta ao minimizar. */
+.retro-cheia #root { visibility: hidden; }
+.retro-raiz.retro-sem-cursor { cursor: none; }
+.retro-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+/* ── Capa ─────────────────────────────────────────────────────────────── */
+.retro-capa { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.retro-capa-fundo {
+  position: absolute; inset: 0; background-size: cover; background-position: center;
+  /* Desfocada: a arte da capa já tem título, e o texto por cima não se lia. */
+  filter: blur(22px) brightness(.5) saturate(1.2); transform: scale(1.04); animation: retro-respira 14s ease-in-out infinite alternate;
+}
+.retro-capa-conteudo { position: relative; padding: 24px; animation: retro-sobe .9s cubic-bezier(.16, 1, .3, 1) both; }
+.retro-capa h1 { margin: 0; font-size: clamp(36px, 6vw, 84px); font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.retro-capa h1 b { color: #ffd27a; }
+.retro-capa p { margin: 16px auto 0; max-width: 560px; font-size: clamp(15px, 1.5vw, 20px); color: rgba(255, 255, 255, .82); line-height: 1.5; }
+.retro-assistir {
+  margin-top: 32px; display: inline-flex; align-items: center; gap: 12px; padding: 16px 34px 16px 22px; border-radius: 999px; border: 0;
+  background: #fff; color: #0b0f1a; font: 800 20px/1 Inter, sans-serif; cursor: pointer;
+  box-shadow: 0 0 0 0 rgba(255, 255, 255, .5); animation: retro-pulso 2.2s ease-out infinite;
+}
+.retro-assistir:disabled { cursor: progress; animation: none; }
+.retro-assistir:hover:not(:disabled) { transform: scale(1.04); }
+.retro-assistir i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #0b0f1a; color: #fff; }
+.retro-capa small { display: block; margin-top: 14px; font-size: 13px; color: rgba(255, 255, 255, .55); }
+
+/* ── Controles do vídeo ───────────────────────────────────────────────── */
+.retro-canto { position: absolute; top: 18px; right: 18px; z-index: 5; display: flex; gap: 10px; transition: opacity .3s; }
+.retro-fechar, .retro-minimizar {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 999px; border: 0;
+  background: rgba(0, 0, 0, .5); color: #fff; cursor: pointer; font: 600 14px/1 Inter, sans-serif;
+}
+.retro-fechar { width: 44px; }
+.retro-minimizar { padding: 0 18px; }
+.retro-fechar:hover, .retro-minimizar:hover { background: rgba(0, 0, 0, .75); }
+.retro-controles {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; padding: 40px 28px 22px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .75)); transition: opacity .35s;
+}
+.retro-controles.escondido, .retro-canto.escondido { opacity: 0; pointer-events: none; }
+.retro-barra { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .22); cursor: pointer; }
+.retro-barra:hover { height: 8px; }
+.retro-barra > span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: #fff; }
+.retro-botoes { margin-top: 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.retro-botoes button {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 0;
+  background: transparent; color: #fff; cursor: pointer;
+}
+.retro-botoes button:hover { background: rgba(255, 255, 255, .14); }
+.retro-botoes .retro-espaco { flex: 1; }
+.retro-pausa-aviso { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 3; }
+.retro-pausa-aviso i { display: grid; place-items: center; width: 110px; height: 110px; border-radius: 50%; background: rgba(0, 0, 0, .5); }
+.retro-carregando { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 3; }
+
+/* ── Mini: o quadro no canto ──────────────────────────────────────────── */
+/* Acima das janelas do app (z-50) e do chat: não fecha, então não pode sumir atrás. */
+.retro-mini {
+  right: 24px; bottom: 104px; z-index: 60; width: min(380px, 60vw); aspect-ratio: 16 / 9; border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 18px 50px rgba(0, 0, 0, .45); cursor: grab; touch-action: none; user-select: none;
+}
+.retro-mini:active { cursor: grabbing; }
+.retro-mini-controles {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: linear-gradient(rgba(0, 0, 0, .62), transparent 32%, transparent 58%, rgba(0, 0, 0, .78)); opacity: 0; transition: opacity .25s;
+}
+.retro-mini:hover .retro-mini-controles, .retro-mini:focus-within .retro-mini-controles, .retro-mini.retro-com-controles .retro-mini-controles { opacity: 1; }
+.retro-mini-topo { position: absolute; top: 6px; left: 12px; right: 6px; display: flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; }
+.retro-mini-topo span { flex: 1; }
+.retro-mini button { cursor: pointer; }
+.retro-mini-topo button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #fff; }
+.retro-mini-topo button:hover { background: rgba(255, 255, 255, .18); }
+.retro-mini-assistir {
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; border: 0;
+  background: #fff; color: #0b0f1a; font: 700 14px/1 Inter, sans-serif; box-shadow: 0 6px 20px rgba(0, 0, 0, .4);
+}
+.retro-mini-pe { position: absolute; left: 8px; right: 8px; bottom: 8px; }
+.retro-mini-pe .retro-botoes { margin: 0 0 4px; gap: 2px; font-size: 12px; }
+.retro-mini-pe .retro-botoes button { width: 32px; height: 32px; }
+.retro-mini-pe .retro-barra { margin: 0 4px; height: 4px; }
+.retro-mini-fim {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 18px; text-align: center; background: rgba(5, 9, 22, .9); font-size: 17px; line-height: 1.3;
+}
+.retro-mini-fim > div { display: flex; align-items: center; gap: 10px; }
+
+/* ── Fim: a caixa de texto ────────────────────────────────────────────── */
+.retro-fim {
+  position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 24px;
+  background: radial-gradient(ellipse 80% 70% at 50% 45%, rgba(12, 20, 50, .82), rgba(0, 0, 0, .94));
+  animation: retro-aparece .6s ease both;
+}
+.retro-cartao {
+  width: min(680px, 100%); border-radius: 24px; padding: 34px 34px 28px; background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 40px 120px rgba(0, 0, 0, .6); backdrop-filter: blur(6px);
+  animation: retro-sobe .7s cubic-bezier(.16, 1, .3, 1) both;
+}
+.retro-cartao h2 { margin: 0; font-size: clamp(26px, 3.2vw, 40px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.retro-cartao h2 b { color: #ffd27a; }
+.retro-cartao > p { margin: 10px 0 0; color: rgba(255, 255, 255, .75); font-size: 16px; line-height: 1.5; }
+.retro-cartao textarea {
+  margin-top: 20px; width: 100%; min-height: 160px; resize: vertical; border-radius: 14px; padding: 14px 16px; box-sizing: border-box;
+  background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .2); color: #fff; font: 400 17px/1.5 Inter, sans-serif; outline: none;
+}
+.retro-cartao textarea:focus { border-color: #ffd27a; box-shadow: 0 0 0 3px rgba(255, 210, 122, .2); }
+.retro-cartao textarea::placeholder { color: rgba(255, 255, 255, .4); }
+.retro-rodape { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.retro-rodape .retro-conta { flex: 1; font-size: 12px; color: rgba(255, 255, 255, .5); font-variant-numeric: tabular-nums; }
+.retro-erro { margin-top: 12px; font-size: 14px; color: #fca5a5; }
+.retro-link { background: none; border: 0; color: rgba(255, 255, 255, .7); font: 600 14px Inter, sans-serif; cursor: pointer; padding: 8px 6px; }
+.retro-link:hover { color: #fff; }
+.retro-enviado { text-align: center; }
+.retro-enviado .retro-icone { font-size: 56px; line-height: 1; animation: retro-pula 1s cubic-bezier(.3, 1.6, .5, 1) both; }
+
+@keyframes retro-sobe { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+@keyframes retro-aparece { from { opacity: 0; } to { opacity: 1; } }
+@keyframes retro-respira { from { transform: scale(1.1); } to { transform: scale(1.18); } }
+@keyframes retro-pulso { 0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, .45); } 100% { box-shadow: 0 0 0 26px rgba(255, 255, 255, 0); } }
+@keyframes retro-pula { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
