@@ -127,3 +127,12 @@
 @keyframes retro-respira { from { transform: scale(1.1); } to { transform: scale(1.18); } }
 @keyframes retro-pulso { 0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, .45); } 100% { box-shadow: 0 0 0 26px rgba(255, 255, 255, 0); } }
 @keyframes retro-pula { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+/* ── Player do Google Drive ───────────────────────────────────────────── */
+.retro-drive { display: flex; flex-direction: column; }
+.retro-drive.retro-mini { width: min(440px, 80vw); aspect-ratio: auto; height: 288px; cursor: default; }
+.retro-drive iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #000; }
+.retro-drive-barra { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; background: #0b0f1a; font-size: 14px; font-weight: 600; }
+.retro-drive-barra span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.retro-drive-barra button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font: 600 13px/1 Inter, sans-serif; cursor: pointer; }
+.retro-drive-barra button:hover { background: rgba(255, 255, 255, .26); }

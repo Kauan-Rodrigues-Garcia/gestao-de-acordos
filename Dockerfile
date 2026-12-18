@@ -32,6 +32,7 @@ ARG VITE_APP_CELULAR
 ARG VITE_YOUTUBE_API_KEY
 ARG VITE_SUPABASE_STUDIO_URL
 ARG VITE_SENTRY_DSN
+ARG VITE_RETROSPECTIVA_DRIVE_ID
 
 # NODE_ENV=production: o vite.config usa para carimbar dist/version.json, que
 # o aviso de «versão nova» do app compara.
