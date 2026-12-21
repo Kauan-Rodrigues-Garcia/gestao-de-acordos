@@ -53,6 +53,16 @@ export function QuadroDeCategorias({ cedula, pessoas, eleitorId, meus, onEscolhe
   const [soFaltando, setSoFaltando] = useState(false);
   const [recente, setRecente] = useState<string | null>(null);
   const cartoes = useRef(new Map<string, HTMLElement>());
+  // Fechar a votação com um destes pendente não pode mexer numa tela que já saiu.
+  const esperas = useRef(new Set<number>());
+  const daquiA = (ms: number, fazer: () => void) => {
+    const id = window.setTimeout(() => { esperas.current.delete(id); fazer(); }, ms);
+    esperas.current.add(id);
+  };
+  useEffect(() => {
+    const pendentes = esperas.current;
+    return () => { pendentes.forEach(id => window.clearTimeout(id)); pendentes.clear(); };
+  }, []);
 
   const porId = useMemo(() => new Map(cedula.map(c => [c.pergunta.id, c])), [cedula]);
   const respondidas = cedula.filter(c => meus[c.pergunta.id]).length;
@@ -78,13 +88,13 @@ export function QuadroDeCategorias({ cedula, pessoas, eleitorId, meus, onEscolhe
   const fechar = () => {
     const pid = aberta;
     setAberta(null);
-    if (pid) window.setTimeout(() => cartoes.current.get(pid)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+    if (pid) daquiA(60, () => cartoes.current.get(pid)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   };
   const escolher = (id: string) => {
     if (!aberta || id === eleitorId || bloqueados.has(id)) return;
     onEscolher(aberta, id);
     setRecente(aberta);
-    window.setTimeout(fechar, 380);
+    daquiA(380, fechar);
   };
 
   // Esc fecha o seletor antes de fechar a votação (captura: roda antes do Esc da tela).

@@ -1479,7 +1479,7 @@ transformaria uma preferência visual em concessão de acesso.
 | **Testes** | Vitest + Testing Library (happy-dom). 3694 testes em 214 arquivos. Os `.test.ts` ficam **ao lado** do código, não numa pasta separada. |
 | **Cobertura** | `vitest.config.ts` tem thresholds como **catraca**: cada valor fica logo abaixo do que a suíte entrega hoje. Ao subir a cobertura, suba os números **no mesmo commit**. |
 | **E2E** | Playwright em `tests/e2e/`. |
-| **CI** | `.github/workflows/ci.yml`: lint → typecheck → testes com cobertura → build. |
+| **CI** | `.github/workflows/ci.yml`: lint, tipos, testes em 4 pedaços e imagem ao mesmo tempo; a imagem só é publicada com tudo verde. |
 | **Type-check** | `npm run typecheck` roda os **dois** projetos (`tsconfig.app` + `tsconfig.node`). `npx tsc --noEmit` na raiz não checa nada — o `tsconfig.json` tem `"files": []` e sem `-b` o tsc não segue as referências. |
 | **Lint** | ESLint 9 flat config + `import-x` + react-hooks. Husky/lint-staged no pre-commit. |
 | **Bundle** | 8 vendor chunks manuais em `vite.config.ts` (react, radix, supabase, charts, xlsx, forms, sentry). `npm run analyze` gera `stats.html`. |

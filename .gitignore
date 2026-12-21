@@ -39,6 +39,8 @@ pids/
 
 # --- Coverage ---
 coverage/
+pedacos/
+.vitest/
 .nyc_output/
 
 # --- Build outputs / caches ---

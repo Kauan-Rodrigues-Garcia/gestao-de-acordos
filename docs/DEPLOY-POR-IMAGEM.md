@@ -4,7 +4,7 @@ Estado em 17/12/2026:
 
 - **GitHub: ligado.** `IMAGEM_LIGADA=true`, variáveis `VITE_*` e segredo
   `VITE_YOUTUBE_API_KEY` criados. Cada push na main com CI verde vira imagem em
-  ghcr.io (~3 min).
+  ghcr.io. Desde 21/12 testes e imagem rodam ao mesmo tempo, no `ci.yml`.
 - **Servidor: pronto.** `docker login ghcr.io` feito no `srv-gestao` (token
   clássico só `read:packages`, da conta do Kauan). Quem só faz deploy não
   precisa de login nenhum no Docker nem no ghcr.io.
@@ -55,8 +55,8 @@ depois do FROM, então não atrapalham o ARG de antes.
 ## Quem faz deploy: a ordem muda
 
 1. Push na main.
-2. **Esperar** o «Imagem e deploy» ficar verde em Actions (CI ~8 min + imagem
-   ~3 min).
+2. **Esperar** «Publicar a imagem» ficar verde no fluxo «CI e imagem», em Actions
+   (~4 min; antes de 21/12 eram ~14).
 3. Deploy no Coolify, pelo botão ou pela API, igual a antes.
 
 Deploy antes do passo 2 terminar falha com `not found` na imagem. Não derruba

@@ -15,6 +15,11 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react-swc';
 import path from 'path';
 
+// No CI a suíte roda em pedaços (`--shard=1/4`), cada um numa máquina. Um pedaço
+// sozinho nunca chega à cobertura mínima: quem confere é a junção (ci.yml, trabalho
+// «cobertura»), que lê o resultado de todos.
+const PEDACO = process.argv.some(a => a.startsWith('--shard'));
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -61,7 +66,7 @@ export default defineConfig({
     exclude: ['**/node_modules/**', '**/dist/**', 'src/test/__mocks__/**'],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html', 'lcov'],
+      reporter: PEDACO ? [] : ['text', 'html', 'lcov'],
       include: ['src/**/*.{ts,tsx}'],
       exclude: [
         'src/**/*.{test,spec}.{ts,tsx}',
@@ -77,7 +82,7 @@ export default defineConfig({
         // isto só troca o erro por uma exclusão declarada.
         'src/lib/react-router-dom-proxy.tsx',
       ],
-      thresholds: {
+      thresholds: PEDACO ? undefined : {
         // Catraca: cada valor fica logo abaixo do que a suíte entrega hoje
         // (37,52 / 31,39 / 29,99 / 35,81 em 2026-09-07, depois da faxina dos
         // 26 arquivos órfãos). Boa parte desta subida NÃO é teste novo: é
