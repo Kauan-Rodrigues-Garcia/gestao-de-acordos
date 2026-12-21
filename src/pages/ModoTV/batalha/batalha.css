@@ -71,11 +71,13 @@
 
 .naval-selo { flex: none; padding: 1px 14px 4px; border: 4px solid var(--tinta); border-radius: 14px; font: 400 23px/1.2 'Lilita One', sans-serif; color: var(--tinta); }
 .naval-selo[data-tom='bom'] { background: #58d08b; }
+.naval-selo[data-tom='ouro'] { background: var(--sol); }
 .naval-selo[data-tom='agua'] { background: #8fd6f5; }
 .naval-selo[data-tom='bomba'] { background: var(--coral); color: #fff; }
 .naval-selo[data-tom='nada'] { background: #ded3bd; }
 .naval-frota { padding: 48px 18px 12px; display: grid; grid-template-columns: 12fr 13fr 10fr; gap: 4px 10px; flex: none; }
 .naval-frota-item { display: flex; align-items: center; gap: 12px; font-size: 29px; font-weight: 800; height: 42px; }
+.naval-frota-item[data-tesouro] span { color: #6f3fd0; }
 .naval-frota-item[data-acabou] { opacity: .38; }
 .naval-frota-item[data-acabou] span { text-decoration: line-through; text-decoration-thickness: 4px; }
 
@@ -129,6 +131,10 @@
 .naval-cartaz .naval-letra { font-size: 112px; text-shadow: 0 10px 0 var(--tinta); color: var(--creme); max-width: 1500px; }
 .naval-cartaz p { margin: 18px 0 0; font-size: 42px; color: #fff; max-width: 1200px; line-height: 1.25; }
 .naval-premio { margin-top: 26px; background: var(--creme); border: 7px solid var(--tinta); border-radius: 34px; padding: 18px 60px 24px; font: 400 76px/1.1 'Lilita One', sans-serif; color: var(--coral); box-shadow: 0 12px 0 var(--tinta); max-width: 1300px; animation: naval-pula .6s .1s cubic-bezier(.3, 1.8, .5, 1) both; }
+.naval-do-tesouro { display: flex; align-items: center; gap: 40px; margin-bottom: 18px; }
+.naval-do-tesouro canvas { animation: naval-navega 1.1s ease-in-out infinite alternate; }
+.naval-cena[data-tesouro] .naval-letra { color: var(--sol); }
+.naval-cena[data-tesouro] .naval-premio { background: var(--sol); color: #5a2fb8; font-size: 92px; }
 .naval-raios { position: absolute; left: 50%; top: 50%; width: 2300px; height: 2300px; margin: -1150px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 224, 120, .2) 0 10deg, transparent 10deg 20deg); -webkit-mask: radial-gradient(#000 20%, transparent 68%); mask: radial-gradient(#000 20%, transparent 68%); animation: naval-gira 26s linear infinite; }
 @keyframes naval-gira { to { transform: rotate(360deg); } }
 
@@ -171,5 +177,12 @@
 .naval-card[data-minha-vez] { background: #f0475a; color: #fff; }
 .naval-card[data-minha-vez] small { color: #fff; }
 .naval-card[data-minha-vez] .naval-card-barco { animation: naval-navega .9s ease-in-out infinite alternate; }
+.naval-chamado { cursor: default; max-width: min(430px, calc(100vw - 24px)); padding: 12px 12px 12px 12px; gap: 14px; }
+.naval-chamado:hover { transform: none; }
+.naval-chamado strong { font-size: 25px; }
+.naval-chamado small { font-size: 15.5px; }
+.naval-chamado .naval-card-barco { width: 78px; height: 62px; }
+.naval-chamado button { align-self: flex-start; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; cursor: pointer; }
+.naval-chamado button:hover { background: rgba(255, 255, 255, .22); }
 .naval-card-barco { width: 58px; height: 46px; border-radius: 14px; background: #35b3e0; display: grid; place-items: center; flex: none; border: 3px solid #1a1430; overflow: hidden; }
 @keyframes naval-navega { from { transform: rotate(-7deg); } to { transform: rotate(7deg) translateY(-2px); } }

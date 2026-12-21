@@ -10,11 +10,11 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { logger } from '@/lib/logger';
-import { desenharBarco, desenharMina, NOMES_DOS_BARCOS } from './arte/navios';
+import { desenharBarco, desenharMina, NOME_DO_TESOURO, NOMES_DOS_BARCOS } from './arte/navios';
 import { desenharOnda, LUZ_DO_FAROL } from './arte/cenario';
 import { Motor } from './motor';
 import {
-  afundadosPorTamanho, casaEm, centro, comoFoi, geometria, nomeCurto, nomeDaCasa, primeiroNome,
+  acharamTesouro, afundadosPorTamanho, casaEm, centro, comoFoi, geometria, nomeCurto, nomeDaCasa, primeiroNome, soNaTv,
 } from './regras';
 import { aquiQuando, ate, horaDoBanco } from './relogio';
 import { noTempo, programa, ROLETA_MS, type Item, type TiroNoAr } from './roteiro';
@@ -42,9 +42,9 @@ export interface PropsDoPalco {
 }
 
 type Cena =
-  | { tipo: 'grito'; r: ResultadoTiro; casa: number; chave: number; dura: number }
+  | { tipo: 'grito'; r: ResultadoTiro; tesouro: boolean; casa: number; chave: number; dura: number }
   | { tipo: 'resultado'; feita: VezFeita; premios: Premio[]; sorteio: boolean; decorrido: number }
-  | { tipo: 'vez'; vez: NaVez; minha: boolean }
+  | { tipo: 'vez'; vez: NaVez; minha: boolean; naTv: boolean }
   | { tipo: 'mar' }
   | { tipo: 'limpo' };
 
@@ -184,12 +184,13 @@ export const PalcoBatalha = memo(function PalcoBatalha(props: PropsDoPalco) {
         if (certo?.tipo === 'tiro' && certo.tiro) {
           const { tiro, revela, fim } = certo, g = GRITO[tiro.r];
           if (fim - horaDoBanco() > QUASE_NADA_MS) {
-            motor.current?.impacto(casa, tiro.r, estadoRef.current.afundados.find(a => a.n === tiro.n));
+            const afundado = estadoRef.current.afundados.find(a => a.n === tiro.n);
+            motor.current?.impacto(casa, tiro.r, afundado);
             som(g.som, impacto);
             await ate(revela);
             if (parou()) return;
             mostrar(Math.max(revela, horaDoBanco()));
-            setCena({ tipo: 'grito', r: tiro.r, casa, chave: tiro.n, dura: fim - revela });
+            setCena({ tipo: 'grito', r: tiro.r, tesouro: !!afundado?.especial, casa, chave: tiro.n, dura: fim - revela });
             await ate(fim);
           }
         }
@@ -198,13 +199,13 @@ export const PalcoBatalha = memo(function PalcoBatalha(props: PropsDoPalco) {
         if (i.sorteio) { som('tambor', i.inicio); await ate(i.revela); }
         if (parou()) return;
         mostrar(Math.max(i.revela, horaDoBanco()));
-        if (i.feita.acertos > 0) { som('premio', i.revela); motor.current?.chuvaDePapel(); }
+        if (i.feita.acertos > 0) { som('premio', i.revela); motor.current?.chuvaDePapel(i.feita.especial ? 130 : 70); }
         await ate(i.fim);
       } else {
         mostrar(Math.max(i.revela, horaDoBanco()));
         if (i.tipo === 'vez') {
           som('vez', atrasada ? horaDoBanco() : i.inicio);
-          setCena({ tipo: 'vez', vez: i.vez, minha: i.vez.perfil_id === meuIdRef.current });
+          setCena({ tipo: 'vez', vez: i.vez, minha: i.vez.perfil_id === meuIdRef.current, naTv: soNaTv(estadoRef.current.partida) });
           if (atrasada) {
             // Se a pessoa atirar no meio, o letreiro sai da frente do foguete.
             const acaba = horaDoBanco() + CHAMADA_ATRASADA_MS;
@@ -466,7 +467,7 @@ const PlacaDasJogadas = memo(function PlacaDasJogadas({ estado, meuId }: { estad
 });
 
 function PlacaDaFrota({ estado }: { estado: EstadoBatalha }) {
-  const foram = afundadosPorTamanho(estado), bombas = estado.tiros.filter(t => t.r === 'bomba').length;
+  const foram = afundadosPorTamanho(estado), bombas = estado.tiros.filter(t => t.r === 'bomba').length, achado = acharamTesouro(estado);
   return (
     <div className="naval-placa naval-frota">
       <div className="naval-faixa" style={{ background: '#1d9a66' }}>Ainda escondidos</div>
@@ -480,12 +481,17 @@ function PlacaDaFrota({ estado }: { estado: EstadoBatalha }) {
           <IconeBarco tamanho={0} largura={40} /><span>{estado.partida.bombas - bombas}</span>
         </div>
       )}
+      {estado.partida.tesouro && (
+        <div className="naval-frota-item" data-tesouro data-acabou={achado || undefined} title={NOME_DO_TESOURO}>
+          <IconeBarco tamanho={1} especial largura={46} /><span>{achado ? 0 : 1}</span>
+        </div>
+      )}
     </div>
   );
 }
 
 /** Um barco da frota em miniatura (0 = a mina). */
-export function IconeBarco({ tamanho, largura }: { tamanho: number; largura: number }) {
+export function IconeBarco({ tamanho, largura, especial = false }: { tamanho: number; largura: number; especial?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const casas = Math.max(1, tamanho), altura = Math.round((largura / casas) * 1.12);
   useEffect(() => {
@@ -493,8 +499,8 @@ export function IconeBarco({ tamanho, largura }: { tamanho: number; largura: num
     c.width = largura * k; c.height = altura * k;
     g.setTransform(k, 0, 0, k, 0, 0);
     if (tamanho === 0) desenharMina(g, largura / 2, altura / 2, largura * 0.3);
-    else desenharBarco(g, tamanho, largura / 2, altura / 2 + (tamanho === 1 ? largura * 0.07 : 0), (largura / casas) * 0.98, false);
-  }, [tamanho, largura, altura, casas]);
+    else desenharBarco(g, tamanho, largura / 2, altura / 2, (largura / casas) * 0.98, false, 0, especial);
+  }, [tamanho, largura, altura, casas, especial]);
   return <canvas ref={ref} style={{ position: 'static', width: largura, height: altura, flex: 'none' }} />;
 }
 
@@ -543,7 +549,7 @@ function Onda({ y, altura, periodo, segundos, cor, crista }: { y: number; altura
 
 function CenaNaTela({ cena, geo, regra }: { cena: Cena; geo: ReturnType<typeof geometria>; regra: 'manual' | 'sorteio' }) {
   if (cena.tipo === 'grito') {
-    const { x, y } = centro(geo, cena.casa), g = GRITO[cena.r];
+    const { x, y } = centro(geo, cena.casa), g = cena.tesouro ? { texto: 'TESOURO!', cor: '#ffd23e' } : GRITO[cena.r];
     return (
       <div key={cena.chave} className="naval-grito" style={{ left: Math.min(Math.max(x, 470), 1230), top: y > 560 ? y - 190 : y + 190 }}>
         <span className="naval-letra" style={{ color: g.cor, animationDuration: `${cena.dura}ms` }}>{g.texto}</span>
@@ -554,7 +560,7 @@ function CenaNaTela({ cena, geo, regra }: { cena: Cena; geo: ReturnType<typeof g
     return (
       <div className="naval-vez"><div>
         <div className="naval-boia" style={{ width: 270, height: 270 }}><Foto pessoa={cena.vez} tamanho={198} /></div>
-        <div className="naval-letra"><small>{cena.minha ? 'É a sua vez!' : 'Agora é a vez de'}</small>{nomeCurto(cena.vez.nome)}</div>
+        <div className="naval-letra"><small>{cena.minha ? 'É a sua vez!' : cena.naTv ? 'Venha jogar aqui na TV!' : 'Agora é a vez de'}</small>{nomeCurto(cena.vez.nome)}</div>
       </div></div>
     );
   }
@@ -588,6 +594,17 @@ function CenaResultado({ feita, premios, sorteio, decorrido, manual }: { feita: 
           <div className="naval-boia" style={{ width: 250, height: 250, marginBottom: 26 }}><Foto pessoa={feita} tamanho={182} /></div>
           <div className="naval-letra">Não foi dessa vez, {nome}!</div>
           <p>{feita.fim === 'bomba' ? 'Tinha uma bomba no caminho.' : 'Só água. A próxima chance vem aí.'}</p>
+        </div>
+      </div>
+    );
+  }
+  if (feita.especial) {
+    return (
+      <div className="naval-cena" data-tesouro><div className="naval-veu" /><div className="naval-raios" />
+        <div className="naval-cartaz">
+          <div className="naval-do-tesouro"><div className="naval-boia" style={{ width: 230, height: 230 }}><Foto pessoa={feita} tamanho={168} /></div><IconeBarco tamanho={1} especial largura={300} /></div>
+          <div className="naval-letra">{nome} achou o tesouro!</div>
+          {feita.premio ? <><p>O prêmio maior desta batalha:</p><div className="naval-premio">{feita.premio}</div></> : <p>O prêmio maior é seu. Fale com a liderança para receber.</p>}
         </div>
       </div>
     );

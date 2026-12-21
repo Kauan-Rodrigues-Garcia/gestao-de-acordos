@@ -2,7 +2,7 @@
  * lab-batalha-banco.ts — o banco de mentira da Batalha Naval.
  *
  * Um Postgres de verdade (PGlite, em memória) com o mínimo de tabelas do
- * sistema e a migration REAL por cima (`20261217160000_modo_tv_batalha_naval`).
+ * sistema e as migrations REAIS por cima (`MIGRATIONS`).
  * Serve ao gestão aberto no localhost (só no `npm run dev`) e ao teste
  * (`batalha.sql.test.ts`): o que roda aqui é o mesmo SQL que vai para produção.
  * Gente, setores e valores inventados. Nada aqui fala com a produção.
@@ -11,6 +11,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+export const MIGRATIONS = ['20261217160000_modo_tv_batalha_naval.sql', '20261221120000_batalha_tesouro_e_so_na_tv.sql'];
 export const TOKEN_TV = 'a'.repeat(64);
 const id = (grupo: string, n: number) => `00000000-0000-4000-8000-${grupo}${String(n).padStart(12 - grupo.length, '0')}`;
 export const EMPRESA = [id('e0', 1), id('e0', 2)];
@@ -102,7 +103,7 @@ export async function criarBancoDaBatalha(raiz: string): Promise<PGlite> {
   for (const [n, v] of [[1, 320], [1, 410], [4, 1250], [8, 560], [9, 180], [13, 900.5], [16, 505]] as const) {
     await db.query(`insert into public.analitico_recebimentos (operador_id, valor_recebido, data_pagamento) values ($1, $2, ${hoje})`, [pessoa(n), v]);
   }
-  await db.exec(readFileSync(resolve(raiz, 'supabase/migrations/20261217160000_modo_tv_batalha_naval.sql'), 'utf8'));
+  for (const m of MIGRATIONS) await db.exec(readFileSync(resolve(raiz, 'supabase/migrations', m), 'utf8'));
   return db;
 }
 

@@ -7,7 +7,9 @@
  */
 import { bola, brilho, caixa, dado, estrela, LAMPADAS, pinta, poligono, TAU, TINTA, type G } from './pincel';
 
-export const NOMES_DOS_BARCOS = ['Patinho', 'Lancha', 'Rebocador', 'Cruzeiro'];
+export const NOMES_DOS_BARCOS = ['Barquinho', 'Lancha', 'Rebocador', 'Cruzeiro'];
+/** O especial, de um lugar só. */
+export const NOME_DO_TESOURO = 'Barco do tesouro';
 
 function casco(g: G, c: number, l: number, popa = 16): void {
   const x0 = -c / 2, x1 = c / 2, b = l / 2;
@@ -50,21 +52,55 @@ function boia(g: G, x: number, y: number, r: number): void {
   }
 }
 
-function patinho(g: G): void {
-  // Uma casa só: o patinho de borracha com gorro, olhando para quem joga.
-  g.beginPath(); g.moveTo(-38, 2); g.quadraticCurveTo(-46, -12, -36, -16); g.quadraticCurveTo(-26, -8, -16, -8);
-  g.bezierCurveTo(10, -14, 36, -2, 36, 14); g.bezierCurveTo(34, 38, -28, 42, -36, 16); g.closePath();
-  pinta(g, '#ffd23e', 4.5);
-  g.beginPath(); g.moveTo(-16, 12); g.bezierCurveTo(-4, 0, 14, 4, 12, 16); g.bezierCurveTo(8, 28, -12, 26, -16, 12); g.closePath();
-  pinta(g, '#f7b21e', 3.5);
-  bola(g, 14, -14, 20); pinta(g, '#ffd23e', 4.5);
-  g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(6, -20, 6, 4, -0.6, 0, TAU); g.fill();
-  g.beginPath(); g.moveTo(30, -18); g.quadraticCurveTo(47, -16, 46, -9); g.quadraticCurveTo(38, -4, 29, -7); g.closePath(); pinta(g, '#ff8a2b', 3.5);
-  bola(g, 20, -18, 3.6); g.fillStyle = TINTA; g.fill();
-  bola(g, 21.3, -19.2, 1.3); g.fillStyle = '#fff'; g.fill();
-  g.beginPath(); g.moveTo(-4, -26); g.quadraticCurveTo(4, -48, -18, -44); g.quadraticCurveTo(4, -58, 30, -30); g.closePath(); pinta(g, '#e8414f', 3.5);
-  g.save(); g.translate(13, -29); g.rotate(0.12); caixa(g, -20, -5, 40, 10, 5); pinta(g, '#fff6e6', 3); g.restore();
-  bola(g, -18, -43, 5.5); pinta(g, '#fff6e6', 3);
+/** Um lugar: o barquinho a remo, com banco listrado e luzinhas. */
+function barquinho(g: G, t: number): void {
+  const c = 90, l = 52;
+  // Os remos saem dos dois lados, por baixo da borda.
+  for (const s of [-1, 1]) {
+    g.beginPath(); g.moveTo(2, s * 16); g.lineTo(-13, s * 37); pinta(g, null, 8.5);
+    g.beginPath(); g.moveTo(2, s * 16); g.lineTo(-13, s * 37); pinta(g, null, 4, '#f4cb96');
+    g.save(); g.translate(-16, s * 41); g.rotate(s * 2.2); caixa(g, -9, -4.5, 18, 9, 4.5); pinta(g, '#ffd23e', 3); g.restore();
+  }
+  casco(g, c, l, 13); pinta(g, '#1aa7c4', 5);
+  g.save(); casco(g, c, l, 13); g.clip();
+  g.fillStyle = 'rgba(255,255,255,.34)'; g.fillRect(-c / 2, -l / 2, c, 9);
+  g.fillStyle = 'rgba(26,20,48,.18)'; g.fillRect(-c / 2, l / 2 - 9, c, 9);
+  g.restore();
+  g.save(); g.translate(-4, 0); casco(g, c - 24, l - 18, 8); g.restore(); pinta(g, '#e2a869', 3.5);
+  // Os dois bancos: um de madeira clara, outro listrado de vermelho.
+  caixa(g, -34, -16, 11, 32, 3); pinta(g, '#fff3d9', 3);
+  caixa(g, -11, -17, 14, 34, 4); g.save(); g.clip(); g.fillStyle = '#fff6e6'; g.fillRect(-11, -17, 14, 34);
+  g.fillStyle = '#e8414f'; for (let y = -17; y < 17; y += 11) g.fillRect(-11, y, 14, 5.5);
+  g.restore(); caixa(g, -11, -17, 14, 34, 4); pinta(g, null, 3);
+  bola(g, 18, 0, 7); pinta(g, '#e8414f', 3); bola(g, 18, 0, 3); pinta(g, '#fff6e6', 2);
+  luzes(g, [[-30, -22], [-30, 22], [6, -22], [6, 22], [38, 0]], t);
+}
+
+/** Um lugar e vale o prêmio maior: casco de ouro, baú aberto e joias. Só aparece depois de achado. */
+function tesouro(g: G, t: number): void {
+  const c = 94, l = 66;
+  casco(g, c, l, 15); pinta(g, '#ffc42e', 5);
+  g.save(); casco(g, c, l, 15); g.clip();
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(-c / 2, -l / 2, c, 9);
+  g.fillStyle = 'rgba(158,84,0,.34)'; g.fillRect(-c / 2, l / 2 - 11, c, 11);
+  g.restore();
+  g.save(); g.translate(-4, 0); casco(g, c - 24, l - 21, 9); g.restore(); pinta(g, '#6f3fd0', 3.5);
+  // O baú: a tampa caída para trás e as moedas transbordando.
+  caixa(g, -37, -19, 14, 38, 4); pinta(g, '#8a4a22', 3.5);
+  for (const y of [-12, 8]) { g.fillStyle = '#ffd23e'; g.fillRect(-35.5, y, 11, 4.5); }
+  caixa(g, -24, -20, 34, 40, 4); pinta(g, '#a85f2c', 3.5);
+  caixa(g, -19, -15, 24, 30, 3); pinta(g, '#4a2413', 2.5);
+  for (const [x, y, r] of [[-14, -9, 6], [-3, -10, 6.5], [-15, 2, 6], [0, 1, 6.5], [-12, 11, 6], [0, 11, 5.5], [-7, -3, 7], [-6, 6, 6.5]] as const) {
+    bola(g, x, y, r); pinta(g, '#ffd84d', 2.4);
+    g.beginPath(); g.arc(x, y, r * 0.5, 3.6, 5.4); g.lineWidth = 1.6; g.strokeStyle = '#fff6c9'; g.stroke();
+  }
+  for (const [x, y, cor] of [[-16, -4, '#ff4d5e'], [2, 6, '#35d6a0']] as const) { poligono(g, [[x - 5, y], [x, y - 5.5], [x + 5, y], [x, y + 5.5]]); pinta(g, cor, 2.4); }
+  estrela(g, 24, 0, 11, 5, 5, 0); pinta(g, '#fff0a8', 3);
+  // O brilho que passeia: uma faísca de cada vez.
+  [[-36, -26], [12, -24], [30, 10], [-6, 24], [-7, -6]].forEach(([x, y], i) => {
+    const r = 9 * Math.max(0, Math.sin(t * 2.6 + i * 1.26));
+    if (r > 1 || !t) { estrela(g, x, y, r || 7, (r || 7) * 0.26, 4, 0); g.fillStyle = '#fff'; g.fill(); }
+  });
 }
 
 function lancha(g: G, t: number): void {
@@ -135,7 +171,7 @@ function cruzeiro(g: G, t: number): void {
  * O barquinho de quem acertou e ainda não afundou: SEMPRE o mesmo, deitado, numa
  * casa só. O barco de verdade ali contaria o tamanho e para que lado ele segue.
  */
-function barquinho(g: G): void {
+function barcoQualquer(g: G): void {
   casco(g, 84, 52, 13); pinta(g, '#dd9256', 4.5);
   g.save(); casco(g, 84, 52, 13); g.clip();
   g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(-42, -26, 84, 8);
@@ -171,7 +207,7 @@ function chamuscar(g: G, x: number, y: number, casa: number, lado: number, semen
 
 export function desenharBarquinhoQueimado(g: G, x: number, y: number, casa: number, semente: number): void {
   chamuscar(g, x, y, casa, 1, semente, f => {
-    f.scale(casa / 88, casa / 88); f.rotate(-0.16); barquinho(f);
+    f.scale(casa / 88, casa / 88); f.rotate(-0.16); barcoQualquer(f);
     // O rombo na borda, com a beirada ainda quente.
     estrela(f, 12, 24, 11, 6, 7, 0.3); pinta(f, '#241a2c', 3, '#e0763a');
     f.beginPath(); f.moveTo(10, 8); f.lineTo(2, 1); f.lineTo(5, -6); f.lineTo(-4, -13); pinta(f, null, 2.6);
@@ -179,19 +215,19 @@ export function desenharBarquinhoQueimado(g: G, x: number, y: number, casa: numb
   });
 }
 
-/** O barco inteiro, depois de afundado: ele mesmo, um pouco queimado. */
-export function desenharBarcoQueimado(g: G, tamanho: number, x: number, y: number, casa: number, emPe: boolean, semente: number): void {
+/** O barco inteiro, depois de afundado: ele mesmo, um pouco queimado. O do tesouro continua reluzindo. */
+export function desenharBarcoQueimado(g: G, tamanho: number, x: number, y: number, casa: number, emPe: boolean, semente: number, especial = false): void {
+  if (especial) { desenharBarco(g, 1, x, y, casa, false, 0, true); return; }
   chamuscar(g, x, y, casa, tamanho + 0.2, semente, f => desenharBarco(f, tamanho, 0, 0, casa, emPe));
 }
 
-/** Um barco inteiro, centrado em (x, y). `casa` = lado da casa em pixels do palco. */
-export function desenharBarco(g: G, tamanho: number, x: number, y: number, casa: number, emPe: boolean, t = 0): void {
+/** Um barco inteiro, centrado em (x, y). `casa` = lado da casa em pixels do palco. `especial` = o do tesouro. */
+export function desenharBarco(g: G, tamanho: number, x: number, y: number, casa: number, emPe: boolean, t = 0, especial = false): void {
   g.save();
   g.translate(x, y);
-  // O patinho tem cara: nunca vira de lado.
-  if (emPe && tamanho > 1) g.rotate(-Math.PI / 2);
+  if (emPe) g.rotate(-Math.PI / 2);
   g.scale(casa / 100, casa / 100);
-  [patinho, lancha, rebocador, cruzeiro][tamanho - 1]?.(g, t);
+  (especial ? tesouro : [barquinho, lancha, rebocador, cruzeiro][tamanho - 1])?.(g, t);
   g.restore();
 }
 

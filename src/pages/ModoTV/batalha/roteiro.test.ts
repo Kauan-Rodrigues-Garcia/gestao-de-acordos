@@ -6,14 +6,14 @@ import type { EstadoBatalha, NaVez, ResultadoTiro, Tiro, VezFeita } from './tipo
 const T0 = Date.parse('2026-12-17T10:00:00Z');
 const h = (s: number) => new Date(T0 + s * 1000).toISOString();
 const vez = (id: string, s: number, extra: Partial<NaVez> = {}): NaVez => ({ id, perfil_id: `p-${id}`, nome: `Pessoa ${id}`, foto: null, motivo: null, tiros: 0, acertos: 0, em: h(s), ...extra });
-const feita = (id: string, chamada: number, fim: number, extra: Partial<VezFeita> = {}): VezFeita => ({ ...vez(id, fim), chamada: h(chamada), fim: 'agua', premio: null, nivel: null, ...extra });
+const feita = (id: string, chamada: number, fim: number, extra: Partial<VezFeita> = {}): VezFeita => ({ ...vez(id, fim), chamada: h(chamada), fim: 'agua', premio: null, nivel: null, especial: false, ...extra });
 const tiro = (n: number, s: number, r: ResultadoTiro = 'agua', v = 'a'): Tiro => ({ n, casa: n, r, vez: v, em: h(s) });
 function estado(e: Partial<Omit<EstadoBatalha, 'partida'>> & { partida?: Partial<EstadoBatalha['partida']> } = {}): EstadoBatalha {
   return {
     tiros: [], afundados: [], vez: null, fila: [], feitas: [], bandeiras: [], premios: [], agora: h(0), ...e,
     partida: {
       id: 'b1', painel_id: 't', nome: 'Batalha', linhas: 8, colunas: 12, frota: [1, 1, 1, 1], bombas: 2, bomba_efeito: 'vez', regra_tiro: 'um', premio_modo: 'manual',
-      valor_minimo: null, valor_modo: 'acumulado', valor_desde: '2026-12-17', som_na_tv: true, na_tv: true, pausada: false, mar: 1, mar_em: h(0), estado: 'aberta', criada_em: '',
+      valor_minimo: null, valor_modo: 'acumulado', valor_desde: '2026-12-17', som_na_tv: true, na_tv: true, so_na_tv: false, tv: null, tesouro: false, premio_especial: null, pausada: false, mar: 1, mar_em: h(0), estado: 'aberta', criada_em: '',
       mar_limpo: false, participantes: 2, ...e.partida,
     },
   };
@@ -29,6 +29,13 @@ describe('o roteiro', () => {
     const p = programa(errou);
     for (let i = 1; i < p.length; i++) expect(p[i].inicio).toBeGreaterThanOrEqual(p[i - 1].fim);
     expect(p[1]).toMatchObject({ inicio: T0 + 10_000 + LARGADA_MS, revela: T0 + 10_000 + LARGADA_MS + VOO_MS });
+  });
+
+  it('o prêmio do tesouro não passa pela roleta', () => {
+    const ganhou = (especial: boolean) => programa(estado({ partida: { premio_modo: 'sorteio' }, tiros: [tiro(1, 10, 'afundou')], feitas: [feita('a', 0, 10.001, { tiros: 1, acertos: 1, premio: 'Air fryer', especial })] }))
+      .find(i => i.tipo === 'resultado');
+    expect(ganhou(false)).toMatchObject({ sorteio: true });
+    expect(ganhou(true)).toMatchObject({ sorteio: false });
   });
 
   it('quem recebeu tudo de uma vez e quem viu passo a passo marcam as mesmas horas', () => {

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { NOMES_DOS_BARCOS } from '../arte/navios';
+import { NOME_DO_TESOURO, NOMES_DOS_BARCOS } from '../arte/navios';
 import { IconeBarco } from '../PalcoBatalha';
 import { casasDaFrota, lerValor, REGRAS, TABULEIROS } from '../regras';
 import { criarBatalha, listarCandidatos } from '../servico';
@@ -38,7 +38,7 @@ function Contador({ valor, rotulo, aoMudar }: { valor: number; rotulo: string; a
   );
 }
 
-export function NovaBatalha({ painelId, aoCriar }: { painelId: string; aoCriar: () => void }) {
+export function NovaBatalha({ painelId, semTv, aoCriar }: { painelId: string; semTv: string | null; aoCriar: () => void }) {
   const [nome, setNome] = useState('Batalha Naval');
   const [tabuleiro, setTabuleiro] = useState<typeof TABULEIROS[number]>(TABULEIROS[1]);
   const [frota, setFrota] = useState<number[]>([...TABULEIROS[1].frota]);
@@ -51,6 +51,9 @@ export function NovaBatalha({ painelId, aoCriar }: { painelId: string; aoCriar: 
   const [valorModo, setValorModo] = useState<ValorModo>('acumulado');
   const [desde, setDesde] = useState(hoje);
   const [som, setSom] = useState(true);
+  const [tesouro, setTesouro] = useState(true);
+  const [premioMaior, setPremioMaior] = useState('');
+  const [soNaTv, setSoNaTv] = useState(false);
   const [candidatos, setCandidatos] = useState<CandidatoBatalha[] | null>(null);
   const [escolhidos, setEscolhidos] = useState<Set<string>>(new Set());
   const [criando, setCriando] = useState(false);
@@ -60,7 +63,7 @@ export function NovaBatalha({ painelId, aoCriar }: { painelId: string; aoCriar: 
   }, [painelId]);
 
   // Os mesmos limites do banco (`fn_batalha_criar`).
-  const total = tabuleiro.linhas * tabuleiro.colunas, casas = casasDaFrota(frota);
+  const total = tabuleiro.linhas * tabuleiro.colunas, casas = casasDaFrota(frota) + Number(tesouro);
   const cheio = casas > total * 0.28 || casas + bombas > total * 0.5;
   const comPremio = premios.filter(p => p.nome.trim());
   const falta = !casas ? 'Coloque pelo menos um barco.'
@@ -75,6 +78,7 @@ export function NovaBatalha({ painelId, aoCriar }: { painelId: string; aoCriar: 
       await criarBatalha(painelId, {
         nome: nome.trim() || 'Batalha Naval', linhas: tabuleiro.linhas, colunas: tabuleiro.colunas, frota, bombas, bomba_efeito: efeito,
         regra_tiro: regra, premio_modo: premioModo, valor_minimo: lerValor(valor), valor_modo: valorModo, valor_desde: desde || hoje(), som_na_tv: som,
+        especial: tesouro, premio_especial: tesouro ? premioMaior.trim() || null : null, so_na_tv: soNaTv,
         premios: premioModo === 'sorteio' ? comPremio.map(p => ({ nivel: p.nivel, nome: p.nome.trim(), quantidade: Number(p.quantidade) || null })) : [],
       }, [...escolhidos]);
       toast.success('Batalha aberta! A frota já está escondida.');
@@ -116,6 +120,11 @@ export function NovaBatalha({ painelId, aoCriar }: { painelId: string; aoCriar: 
               <span className="flex-1 text-sm">Bombas<span className="block text-xs text-muted-foreground">pode ser zero</span></span>
               <Contador valor={bombas} rotulo="bombas" aoMudar={setBombas} />
             </div>
+            <label className="flex cursor-pointer items-center gap-3">
+              <span className="flex w-28 shrink-0 justify-center"><IconeBarco tamanho={1} especial largura={38} /></span>
+              <span className="flex-1 text-sm">{NOME_DO_TESOURO}<span className="block text-xs text-muted-foreground">1 lugar, só um no mar, vale o prêmio maior</span></span>
+              <Switch checked={tesouro} onCheckedChange={setTesouro} aria-label={NOME_DO_TESOURO} />
+            </label>
           </div>
           <p className={`text-sm ${cheio ? 'text-destructive' : 'text-muted-foreground'}`}>
             {cheio ? MUITO_BARCO : (
@@ -134,12 +143,31 @@ export function NovaBatalha({ painelId, aoCriar }: { painelId: string; aoCriar: 
         </section>
 
         <section className="space-y-3 rounded-xl border p-4">
+          <h3 className="font-semibold">Onde se joga</h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Opcao ativa={!soNaTv} aoEscolher={() => setSoNaTv(false)} nome="No gestão e na TV" texto="Cada um acompanha, marca bandeirinha e atira pelo próprio gestão." />
+            <Opcao ativa={soNaTv} aoEscolher={() => setSoNaTv(true)} nome="Só na TV" texto="Quem está na vez atira pelo mouse da TV. O gestão só avisa a pessoa quando chega a vez dela." />
+          </div>
+          {soNaTv && semTv && <p className="text-sm text-destructive">Nenhuma TV deste painel está ligada. Ligue uma antes de começar, senão ninguém consegue jogar.</p>}
+        </section>
+
+        <section className="space-y-3 rounded-xl border p-4">
           <h3 className="font-semibold">Cada chance vale</h3>
           <div className="grid gap-2 sm:grid-cols-3">{REGRAS.map(r => <Opcao key={r.id} ativa={r.id === regra} aoEscolher={() => setRegra(r.id)} nome={r.nome} texto={r.texto} />)}</div>
         </section>
 
         <section className="space-y-3 rounded-xl border p-4">
           <h3 className="font-semibold">Prêmio</h3>
+          {tesouro && (
+            <div className="flex items-center gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-3">
+              <IconeBarco tamanho={1} especial largura={58} />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Label htmlFor="naval-maior">Prêmio maior, de quem achar o tesouro</Label>
+                <Input id="naval-maior" maxLength={80} placeholder="Ex.: air fryer" value={premioMaior} onChange={e => setPremioMaior(e.target.value)} />
+                <p className="text-xs text-muted-foreground">Quem acha ganha na hora, e a vez acaba ali. Em branco, a TV manda falar com a liderança.</p>
+              </div>
+            </div>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             <Opcao ativa={premioModo === 'manual'} aoEscolher={() => setPremioModo('manual')} nome="Escolhe com a liderança" texto="A TV avisa que ganhou e você anota o que a pessoa escolheu." />
             <Opcao ativa={premioModo === 'sorteio'} aoEscolher={() => setPremioModo('sorteio')} nome="Sorteado na hora" texto="Quanto mais acertos na mesma chance, melhor o nível do prêmio." />

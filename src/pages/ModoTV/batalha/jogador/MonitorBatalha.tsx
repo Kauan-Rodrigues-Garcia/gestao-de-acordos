@@ -4,13 +4,16 @@
  * Fechado, é um card pequeno com o que importa para a pessoa: é a minha vez,
  * quantos faltam, quem está jogando. Aberto, é o mesmo palco da TV: ela atira na
  * vez dela e marca bandeirinhas nas outras.
+ *
+ * Com a batalha só na TV (`soNaTv`), nada disso aparece: só o aviso de que chegou
+ * a vez da pessoa.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Eye, EyeOff, Flag, Volume2, VolumeX } from 'lucide-react';
+import { Eye, EyeOff, Flag, Volume2, VolumeX, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { IconeBarco, PalcoBatalha } from '../PalcoBatalha';
-import { meuLugar, primeiroNome } from '../regras';
+import { meuLugar, primeiroNome, soNaTv } from '../regras';
 import { atirar, marcarBandeira, mirar, ouvirPartida, verBatalha } from '../servico';
 import { tocar } from '../som';
 import type { EstadoBatalha } from '../tipos';
@@ -27,6 +30,12 @@ function usePreferencia(chave: string) {
   }] as const;
 }
 
+/** A pessoa está em outra janela: avisa pelo Windows, se ela já deixou o navegador avisar. */
+function avisarForaDaTela(): void {
+  if (document.hasFocus() || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  try { new Notification('É a sua vez na Batalha Naval!', { body: 'Vá até a TV para jogar.', tag: 'batalha-vez' }); } catch { /* celular: só pelo aviso na tela */ }
+}
+
 export default function MonitorBatalha({ inicial, perfilId, somenteVer, menuAberto, indice, aoSumir }: {
   inicial: EstadoBatalha; perfilId: string; somenteVer: boolean; menuAberto: boolean; indice: number; aoSumir: () => void;
 }) {
@@ -37,6 +46,8 @@ export default function MonitorBatalha({ inicial, perfilId, somenteVer, menuAber
   const [bandeiras, setBandeiras] = usePreferencia('batalha:bandeiras');
   const [som, setSom] = usePreferencia('batalha:som');
   const [marcando, setMarcando] = useState(false);
+  /** A chamada (só na TV) que a pessoa já dispensou. */
+  const [dispensada, setDispensada] = useState<string | null>(null);
 
   useEffect(() => ouvirPartida(id, aoAviso, () => { reler().catch(() => {}); }), [id, aoAviso, reler]);
 
@@ -44,20 +55,39 @@ export default function MonitorBatalha({ inicial, perfilId, somenteVer, menuAber
   const acabou = !estado || estado.partida.estado !== 'aberta';
   useEffect(() => { if (acabou && !aberta) aoSumir(); }, [acabou, aberta, aoSumir]);
 
+  const soTv = !!estado && soNaTv(estado.partida);
+  useEffect(() => { if (soTv) setAberta(false); }, [soTv]);
+
   // O card anda junto com a TV: a vez só vira quando ela vira lá.
   const visto = useNoTempo(estado);
   const lugar = visto ? meuLugar(visto, perfilId) : null;
   const minhaVez = lugar === 0 && !estado?.partida.pausada;
   const antes = useRef(minhaVez);
   useEffect(() => {
-    if (minhaVez && !antes.current && !aberta && som) tocar('vez');
+    if (minhaVez && !antes.current && !aberta) {
+      if (som || soTv) tocar('vez');
+      if (soTv) avisarForaDaTela();
+    }
     if (!minhaVez) setMarcando(false);
     antes.current = minhaVez;
-  }, [minhaVez, aberta, som]);
+  }, [minhaVez, aberta, som, soTv]);
 
   if (!estado || !visto || (acabou && !aberta)) return null;
 
   const { vez, fila } = visto;
+  const lugarDoCard = { '--menu': menuAberto ? '240px' : '64px', '--andar': indice } as CSSProperties;
+  if (soTv) {
+    const chamada = vez && `${vez.id}:${vez.em}`;
+    if (!minhaVez || chamada === dispensada) return null;
+    return (
+      <div role="alert" className="naval-card naval-chamado" data-anima-sempre data-nao-pausa data-minha-vez style={lugarDoCard}>
+        <span className="naval-card-barco"><IconeBarco tamanho={2} largura={64} /></span>
+        <span style={{ minWidth: 0 }}><strong>É a sua vez!</strong><small>Vá até a TV para jogar a Batalha Naval{estado.partida.tv ? ` (${estado.partida.tv})` : ''}.</small></span>
+        <button type="button" aria-label="Fechar o aviso" onClick={() => setDispensada(chamada)}><X size={18} strokeWidth={3} /></button>
+      </div>
+    );
+  }
+
   const titulo = minhaVez ? 'É a sua vez!' : estado.partida.nome;
   const texto = minhaVez ? 'Clique aqui para atirar.'
     : estado.partida.pausada ? 'Pausada pela liderança.'
@@ -71,7 +101,7 @@ export default function MonitorBatalha({ inicial, perfilId, somenteVer, menuAber
     <>
       {!aberta && (
         <button type="button" className="naval-card" data-anima-sempre data-nao-pausa data-minha-vez={minhaVez || undefined}
-          style={{ '--menu': menuAberto ? '240px' : '64px', '--andar': indice } as CSSProperties} onClick={() => setAberta(true)} aria-label={`${titulo} ${texto} Abrir a Batalha Naval`}>
+          style={lugarDoCard} onClick={() => setAberta(true)} aria-label={`${titulo} ${texto} Abrir a Batalha Naval`}>
           <span className="naval-card-barco"><IconeBarco tamanho={2} largura={46} /></span>
           <span style={{ minWidth: 0 }}><strong>{titulo}</strong><small>{texto}</small></span>
         </button>

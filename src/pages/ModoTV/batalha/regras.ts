@@ -5,7 +5,7 @@
  * medida do tabuleiro, o nome das casas e o lugar na fila. O que vira animação, e
  * quando, está em `roteiro.ts`.
  */
-import type { EstadoBatalha, RegraTiro, VezFeita } from './tipos';
+import type { EstadoBatalha, PartidaBatalha, RegraTiro, VezFeita } from './tipos';
 
 export const TABULEIROS = [
   { id: 'pequeno', nome: 'Pequeno', linhas: 8, colunas: 12, frota: [3, 3, 2, 1], bombas: 3 },
@@ -65,15 +65,22 @@ export function lugarDoBarco(g: Geometria, casas: readonly number[]) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, emPe: casas.length > 1 && casas[1] - casas[0] === g.colunas, tamanho: casas.length };
 }
 
-/** Quantos barcos de cada tamanho já afundaram. */
+/** Quantos barcos de cada tamanho já afundaram, sem o do tesouro. */
 export function afundadosPorTamanho(e: Pick<EstadoBatalha, 'afundados'>): number[] {
   const r = [0, 0, 0, 0];
-  for (const a of e.afundados) r[a.casas.length - 1]++;
+  for (const a of e.afundados) if (!a.especial) r[a.casas.length - 1]++;
   return r;
 }
 
+/** Já acharam o barco do tesouro deste mar? */
+export const acharamTesouro = (e: Pick<EstadoBatalha, 'afundados'>) => e.afundados.some(a => a.especial);
+
+/** A liderança escolheu: joga-se na TV, e o gestão só avisa a vez. Com a batalha fora da TV, a trava não vale (o banco faz a mesma conta). */
+export const soNaTv = (p: Pick<PartidaBatalha, 'so_na_tv' | 'na_tv'>) => !!p.so_na_tv && p.na_tv;
+
 /** O selo da jogada: acertou (quantos), errou, caiu na bomba ou só passou. */
-export function comoFoi(f: Pick<VezFeita, 'acertos' | 'fim'>): { texto: string; tom: 'bom' | 'agua' | 'bomba' | 'nada' } {
+export function comoFoi(f: Pick<VezFeita, 'acertos' | 'fim' | 'especial'>): { texto: string; tom: 'ouro' | 'bom' | 'agua' | 'bomba' | 'nada' } {
+  if (f.especial) return { texto: 'Tesouro', tom: 'ouro' };
   if (f.acertos > 1) return { texto: `Acertou ${f.acertos}`, tom: 'bom' };
   if (f.acertos) return { texto: f.fim === 'afundou' ? 'Afundou' : 'Acertou', tom: 'bom' };
   if (f.fim === 'bomba') return { texto: 'Bomba', tom: 'bomba' };

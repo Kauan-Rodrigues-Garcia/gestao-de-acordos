@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  ArrowDown, ArrowUp, ChevronsUp, Clock, Gift, Loader2, MonitorOff, MonitorPlay, Pause, Play, Search, Shuffle, Sparkles, Square, UserPlus, Volume2, VolumeX, X,
+  ArrowDown, ArrowUp, ChevronsUp, Clock, Gift, Loader2, MonitorOff, MonitorPlay, Pause, Play, Search, Shuffle, Sparkles, Square, Tv, UserPlus, Users, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -15,8 +15,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Foto, PalcoBatalha } from '../PalcoBatalha';
-import { REGRAS, semAcento } from '../regras';
+import { Switch } from '@/components/ui/switch';
+import { NOME_DO_TESOURO } from '../arte/navios';
+import { Foto, IconeBarco, PalcoBatalha } from '../PalcoBatalha';
+import { acharamTesouro, REGRAS, semAcento, soNaTv } from '../regras';
 import {
   ajustar, anotarPremio, darChance, embaralhar, encerrarBatalha, incluirPessoas, lerControle, listarCandidatos, mexerNaFila, ouvirPartida, recomendados, tirarPessoa,
   type AcaoNaFila,
@@ -38,6 +40,9 @@ export function ComandoBatalha({ inicial, semTv, aoEncerrar }: { inicial: Contro
   const visto = useNoTempo(estado);
   const [ocupado, setOcupado] = useState(false);
   const [confirmar, setConfirmar] = useState<'embaralhar' | 'encerrar' | null>(null);
+  // O mar novo: com ou sem o barco do tesouro, e o que ele vale.
+  const [tesouro, setTesouro] = useState(false);
+  const [premioMaior, setPremioMaior] = useState('');
   const [incluindo, setIncluindo] = useState(false);
   const [pessoasAbertas, setPessoasAbertas] = useState(false);
   const [motivo, setMotivo] = useState('');
@@ -81,7 +86,7 @@ export function ComandoBatalha({ inicial, semTv, aoEncerrar }: { inicial: Contro
   }, [pessoas, busca]);
 
   if (!estado || !visto) return null;
-  const { partida } = estado, { vez, fila, feitas } = visto;
+  const { partida } = estado, { vez, fila, feitas } = visto, soTv = soNaTv(partida);
   const acumulado = partida.valor_modo === 'acumulado';
   const chance = async (p: { id: string; nome: string }, porValor: boolean, texto: string) => {
     if (await fazer(() => darChance(id, [p.id], texto, porValor), `${p.nome} ganhou uma chance.`) && porValor) lerDicas();
@@ -92,7 +97,8 @@ export function ComandoBatalha({ inicial, semTv, aoEncerrar }: { inicial: Contro
   return (
     <div className="space-y-4">
       {(semTv || !partida.na_tv) && (
-        <p className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">{partida.na_tv ? semTv : 'A TV voltou para o rodízio. A batalha segue nos computadores de quem participa.'}</p>
+        <p className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">{!partida.na_tv ? 'A TV voltou para o rodízio. A batalha segue nos computadores de quem participa.'
+          : soTv ? 'Esta batalha é só na TV e nenhuma TV deste painel está ligada: ninguém consegue jogar. Ligue uma TV ou libere o jogo no gestão.' : semTv}</p>
       )}
 
       <div className="grid items-start gap-4 xl:grid-cols-[1fr_400px]">
@@ -104,10 +110,15 @@ export function ComandoBatalha({ inicial, semTv, aoEncerrar }: { inicial: Contro
             <Button variant={partida.pausada ? 'default' : 'outline'} disabled={ocupado} onClick={() => void fazer(() => ajustar(id, { pausada: !partida.pausada }))}>
               {partida.pausada ? <Play className="mr-2 h-4 w-4" /> : <Pause className="mr-2 h-4 w-4" />}{partida.pausada ? 'Continuar' : 'Pausar'}
             </Button>
-            <Button variant="outline" disabled={ocupado} onClick={() => setConfirmar('embaralhar')}><Shuffle className="mr-2 h-4 w-4" />Embaralhar o mar</Button>
+            <Button variant="outline" disabled={ocupado} onClick={() => { setTesouro(!!partida.tesouro && !acharamTesouro(estado)); setPremioMaior(partida.premio_especial ?? ''); setConfirmar('embaralhar'); }}><Shuffle className="mr-2 h-4 w-4" />Embaralhar o mar</Button>
             <Button variant="outline" disabled={ocupado} onClick={() => void fazer(() => ajustar(id, { naTv: !partida.na_tv }))}>
               {partida.na_tv ? <MonitorOff className="mr-2 h-4 w-4" /> : <MonitorPlay className="mr-2 h-4 w-4" />}{partida.na_tv ? 'Tirar da TV' : 'Pôr na TV'}
             </Button>
+            {partida.na_tv && (
+              <Button variant="outline" disabled={ocupado} onClick={() => void fazer(() => ajustar(id, { soNaTv: !soTv }), soTv ? 'Liberado: cada um joga pelo próprio gestão.' : 'Agora se joga só na TV. O gestão avisa quem está na vez.')}>
+                {soTv ? <Users className="mr-2 h-4 w-4" /> : <Tv className="mr-2 h-4 w-4" />}{soTv ? 'Liberar no gestão' : 'Jogar só na TV'}
+              </Button>
+            )}
             <Button variant="outline" disabled={ocupado} onClick={() => void fazer(() => ajustar(id, { som: !partida.som_na_tv }))}>
               {partida.som_na_tv ? <VolumeX className="mr-2 h-4 w-4" /> : <Volume2 className="mr-2 h-4 w-4" />}{partida.som_na_tv ? 'Calar a TV' : 'Som na TV'}
             </Button>
@@ -115,6 +126,8 @@ export function ComandoBatalha({ inicial, semTv, aoEncerrar }: { inicial: Contro
           </div>
           <p className="text-sm text-muted-foreground">
             <b className="text-foreground">{regra.nome}.</b> {regra.texto}
+            {soTv && ' Só se joga na TV: o gestão avisa quem está na vez.'}
+            {partida.tesouro && (acharamTesouro(visto) ? ' O barco do tesouro já foi achado.' : ` O barco do tesouro ainda está escondido${partida.premio_especial ? ` e vale: ${partida.premio_especial}` : ''}.`)}
             {partida.bombas > 0 && (partida.bomba_efeito === 'acertos' ? ' Bomba tira a vez e os acertos.' : ' Bomba só tira a vez.')}
             {partida.valor_minimo != null && (acumulado ? ` A cada ${reais(partida.valor_minimo)} somados, uma chance.` : ` Pagamento de ${reais(partida.valor_minimo)} ou mais, uma chance.`)}
           </p>
@@ -218,10 +231,20 @@ export function ComandoBatalha({ inicial, semTv, aoEncerrar }: { inicial: Contro
                 : 'Os barcos e as bombas trocam de lugar por sorteio, o tabuleiro fica limpo e as bandeirinhas saem. A fila e os prêmios continuam.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmar === 'embaralhar' && (
+            <div className="space-y-3 rounded-xl border p-3">
+              <label className="flex cursor-pointer items-center gap-3 text-sm">
+                <IconeBarco tamanho={1} especial largura={42} />
+                <span className="flex-1">{NOME_DO_TESOURO}<span className="block text-xs text-muted-foreground">Esconder um neste mar novo</span></span>
+                <Switch checked={tesouro} onCheckedChange={setTesouro} aria-label={NOME_DO_TESOURO} />
+              </label>
+              {tesouro && <Input maxLength={80} aria-label="Prêmio maior" placeholder="Prêmio maior. Ex.: air fryer" value={premioMaior} onChange={e => setPremioMaior(e.target.value)} />}
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Voltar</AlertDialogCancel>
             <AlertDialogAction onClick={() => {
-              if (confirmar === 'embaralhar') void fazer(() => embaralhar(id), 'Mar embaralhado.');
+              if (confirmar === 'embaralhar') void fazer(() => embaralhar(id, tesouro, premioMaior), 'Mar embaralhado.');
               else encerrarBatalha(id).then(() => { toast.success('Batalha encerrada.'); aoEncerrar(); }, e => toast.error(e instanceof Error ? e.message : 'Não deu para encerrar.'));
             }}>{confirmar === 'encerrar' ? 'Encerrar' : 'Embaralhar'}</AlertDialogAction>
           </AlertDialogFooter>
@@ -256,7 +279,7 @@ function BotaoFila({ nome, aoClicar, parado, children }: { nome: string; aoClica
 function LinhaFeita({ feita, aoAnotar }: { feita: VezFeita; aoAnotar: (premio: string) => Promise<boolean> }) {
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState('');
-  const como = feita.acertos ? conta(feita.acertos, 'acerto', 'acertos') : feita.fim === 'bomba' ? 'Caiu na bomba' : feita.fim === 'lider' ? 'Vez encerrada' : 'Só água';
+  const como = feita.especial ? 'Achou o tesouro' : feita.acertos ? conta(feita.acertos, 'acerto', 'acertos') : feita.fim === 'bomba' ? 'Caiu na bomba' : feita.fim === 'lider' ? 'Vez encerrada' : 'Só água';
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
       <span className="min-w-40 flex-1"><b>{feita.nome}</b>

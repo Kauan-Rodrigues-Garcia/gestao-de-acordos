@@ -1,5 +1,5 @@
 /**
- * servico.ts — a Batalha Naval conversando com o banco (migration 20261217160000).
+ * servico.ts — a Batalha Naval conversando com o banco (migrations 20261217160000 e 20261221120000).
  *
  * Quem decide o que cada um pode, onde estão os barcos e o que cada tiro
  * acertou é o banco. Daqui só saem pedidos.
@@ -96,9 +96,11 @@ export const darChance = (id: string, pessoas: string[], motivo: string, porValo
   rpc<number>('fn_batalha_dar_chance', { p_partida: id, p_pessoas: pessoas, p_motivo: motivo, p_por_valor: porValor });
 export type AcaoNaFila = 'primeiro' | 'subir' | 'descer' | 'remover' | 'adiar' | 'encerrar';
 export const mexerNaFila = (vezId: string, acao: AcaoNaFila) => rpc<void>('fn_batalha_fila', { p_vez: vezId, p_acao: acao });
-export const ajustar = (id: string, d: { pausada?: boolean; naTv?: boolean; som?: boolean }) =>
-  rpc<void>('fn_batalha_ajustar', { p_partida: id, p_pausada: d.pausada ?? null, p_na_tv: d.naTv ?? null, p_som: d.som ?? null });
-export const embaralhar = (id: string) => rpc<void>('fn_batalha_embaralhar', { p_partida: id });
+export const ajustar = (id: string, d: { pausada?: boolean; naTv?: boolean; som?: boolean; soNaTv?: boolean }) =>
+  rpc<void>('fn_batalha_ajustar', { p_partida: id, p_pausada: d.pausada ?? null, p_na_tv: d.naTv ?? null, p_som: d.som ?? null, p_so_na_tv: d.soNaTv ?? null });
+/** `tesouro`: esconder o barco do tesouro no mar novo, e o que ele vale. */
+export const embaralhar = (id: string, tesouro: boolean, premio: string) =>
+  rpc<void>('fn_batalha_embaralhar', { p_partida: id, p_especial: tesouro, p_premio_especial: premio });
 export const incluirPessoas = (id: string, pessoas: string[]) => rpc<number>('fn_batalha_incluir', { p_partida: id, p_pessoas: pessoas });
 export const tirarPessoa = (id: string, pessoa: string) => rpc<void>('fn_batalha_tirar', { p_partida: id, p_pessoa: pessoa });
 export const anotarPremio = (vezId: string, premio: string) => rpc<void>('fn_batalha_anotar_premio', { p_vez: vezId, p_premio: premio });

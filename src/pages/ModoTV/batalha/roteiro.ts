@@ -67,9 +67,10 @@ export function programa(e: EstadoBatalha, noAr?: TiroNoAr | null): Item[] {
   });
   for (const f of e.feitas) {
     if (f.chamada) vez(f, f.chamada);
-    const sorteio = premio_modo === 'sorteio' && !!f.premio && f.acertos > 0;
+    // O prêmio do tesouro é um só: não tem roleta.
+    const sorteio = premio_modo === 'sorteio' && !f.especial && !!f.premio && f.acertos > 0;
     // A liderança passou a vez de quem não acertou nada: não precisa de plateia.
-    const dura = f.acertos > 0 ? 6000 : f.fim === 'lider' ? 0 : 3000;
+    const dura = f.especial ? 8500 : f.acertos > 0 ? 6000 : f.fim === 'lider' ? 0 : 3000;
     crus.push({
       quando: ms(f.em), peso: 1,
       montar: (inicio, pula) => {

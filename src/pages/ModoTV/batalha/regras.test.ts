@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  casaEm, casasDaFrota, centro, comoFoi, geometria, lerValor, lugarDoBarco, maisNovo, meuLugar, nomeCurto, nomeDaCasa, TABULEIROS,
+  acharamTesouro, afundadosPorTamanho, casaEm, casasDaFrota, centro, comoFoi, geometria, lerValor, lugarDoBarco, maisNovo, meuLugar, nomeCurto, nomeDaCasa, soNaTv, TABULEIROS,
 } from './regras';
 import type { EstadoBatalha, NaVez, ResultadoTiro, Tiro } from './tipos';
 
@@ -11,7 +11,7 @@ function estado(e: Partial<Omit<EstadoBatalha, 'partida'>> & { partida?: Partial
     tiros: [], afundados: [], vez: null, fila: [], feitas: [], bandeiras: [], premios: [], agora: '2026-12-17T10:00:00Z', ...e,
     partida: {
       id: 'b1', painel_id: 't', nome: 'Batalha', linhas: 8, colunas: 12, frota: [1, 1, 1, 1], bombas: 2, bomba_efeito: 'vez', regra_tiro: 'um', premio_modo: 'manual',
-      valor_minimo: null, valor_modo: 'acumulado', valor_desde: '2026-12-17', som_na_tv: true, na_tv: true, pausada: false, mar: 1, mar_em: '', estado: 'aberta', criada_em: '',
+      valor_minimo: null, valor_modo: 'acumulado', valor_desde: '2026-12-17', som_na_tv: true, na_tv: true, so_na_tv: false, tv: null, tesouro: false, premio_especial: null, pausada: false, mar: 1, mar_em: '', estado: 'aberta', criada_em: '',
       mar_limpo: false, participantes: 2, ...e.partida,
     },
   };
@@ -60,5 +60,19 @@ describe('leituras fora de ordem e lugar na fila', () => {
   it('meu lugar', () => {
     const e = estado({ vez: vez('a'), fila: [vez('b'), vez('c')] });
     expect([meuLugar(e, 'p-a'), meuLugar(e, 'p-c'), meuLugar(e, 'p-x')]).toEqual([0, 2, null]);
+  });
+});
+
+describe('o tesouro e a batalha só na TV', () => {
+  it('o tesouro não entra na conta dos barquinhos de um lugar', () => {
+    const e = estado({ afundados: [{ n: 1, casas: [3], especial: false }, { n: 2, casas: [9], especial: true }] });
+    expect(afundadosPorTamanho(e)).toEqual([1, 0, 0, 0]);
+    expect(acharamTesouro(e)).toBe(true);
+    expect(acharamTesouro(estado())).toBe(false);
+  });
+  it('só vale com a batalha na TV, e banco sem a coluna conta como liberado', () => {
+    expect(soNaTv({ so_na_tv: true, na_tv: true })).toBe(true);
+    expect(soNaTv({ so_na_tv: true, na_tv: false })).toBe(false);
+    expect(soNaTv({ na_tv: true } as EstadoBatalha['partida'])).toBe(false);
   });
 });

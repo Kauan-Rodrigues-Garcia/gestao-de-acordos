@@ -193,7 +193,8 @@ export class Motor {
       for (let i = 0; i < 12; i++) this.soltar('fagulha', x, y, 1, 520, '#ffe68f', 500, 0.8);
       this.fumaca(x, y, c, 5, '#6f6a8e');
       if (r === 'afundou' && afundado) this.naufragio(afundado);
-      this.show(r === 'afundou' ? 10 : 3);
+      if (afundado?.especial) for (let i = 0; i < 34; i++) this.soltar('fagulha', x, y, 1, 760, i % 3 ? '#ffd23e' : '#fff6c9', 620, 1.7, 7 + Math.random() * 6);
+      this.show(afundado?.especial ? 16 : r === 'afundou' ? 10 : 3);
     }
     this.acordar();
   }
@@ -297,7 +298,7 @@ export class Motor {
         for (let i = 0; i < 12; i++) { g.rotate(TAU / 12); poligono(g, [[0, 0], [c * (a.casas.length * 0.5 + 1.5), -c * 0.2], [c * (a.casas.length * 0.5 + 1.5), c * 0.2]]); g.fillStyle = '#fff3c4'; g.fill(); }
         g.restore();
         g.save(); g.translate(b.x, b.y - alto); g.rotate(Math.sin(u * 9) * 0.09 * (1 - p)); g.scale(k, k);
-        desenharBarco(g, b.tamanho, 0, 0, c * 0.9, b.emPe, agora());
+        desenharBarco(g, b.tamanho, 0, 0, c * (a.especial ? 1.35 : 0.9), b.emPe, agora(), a.especial);
         g.restore();
       },
     });

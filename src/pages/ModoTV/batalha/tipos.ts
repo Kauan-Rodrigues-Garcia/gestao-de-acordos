@@ -1,4 +1,4 @@
-/** tipos.ts — a Batalha Naval como o banco a conta (migration 20261217160000). */
+/** tipos.ts — a Batalha Naval como o banco a conta (migrations 20261217160000 e 20261221120000). */
 
 export type ResultadoTiro = 'agua' | 'acerto' | 'afundou' | 'bomba';
 export type RegraTiro = 'um' | 'ate_afundar' | 'enquanto_acertar';
@@ -23,6 +23,13 @@ export interface PartidaBatalha {
   valor_desde: string;
   som_na_tv: boolean;
   na_tv: boolean;
+  /** Ninguém joga pelo próprio gestão: ele só avisa quando chega a vez (`soNaTv`). */
+  so_na_tv: boolean;
+  /** O nome da TV (do painel). */
+  tv: string | null;
+  /** Neste mar há (ou havia) o barco do tesouro. Onde, só depois de achado. */
+  tesouro: boolean;
+  premio_especial: string | null;
   pausada: boolean;
   mar: number;
   mar_em: string;
@@ -33,7 +40,7 @@ export interface PartidaBatalha {
 }
 
 export interface Tiro { n: number; casa: number; r: ResultadoTiro; vez: string | null; em: string }
-export interface Afundado { n: number; casas: number[] }
+export interface Afundado { n: number; casas: number[]; especial: boolean }
 export interface Gente { id: string; nome: string; foto: string | null }
 export interface Bandeira { casa: number; pessoas: Gente[] }
 export interface Premio { nivel: number; nome: string; restam: number | null }
@@ -45,6 +52,8 @@ export interface VezFeita extends NaVez {
   fim: ResultadoTiro | 'lider';
   premio: string | null;
   nivel: number | null;
+  /** Achou o barco do tesouro. */
+  especial: boolean;
   chamada: string | null;
 }
 
@@ -84,4 +93,7 @@ export interface ConfigBatalha {
   valor_modo: ValorModo;
   valor_desde: string;
   som_na_tv: boolean;
+  especial: boolean;
+  premio_especial: string | null;
+  so_na_tv: boolean;
 }

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * batalha.sql.test.ts — a migration da Batalha Naval (20261217160000) num
+ * batalha.sql.test.ts — as migrations da Batalha Naval (20261217160000 e 20261221120000) num
  * Postgres de verdade (PGlite, em memória; não é o banco).
  *
  * O que mais importa provar: a posição dos barcos NÃO sai do banco. Depois, as
@@ -9,7 +9,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PAINEL, TOKEN_TV, chamar, criarBancoDaBatalha, pessoa } from '../../../../vite-plugins/lab-batalha-banco';
+import { MIGRATIONS, PAINEL, TOKEN_TV, chamar, criarBancoDaBatalha, pessoa } from '../../../../vite-plugins/lab-batalha-banco';
 import type { EstadoBatalha, RespostaTiro } from './tipos';
 
 const LIDER = pessoa(0), CAIO = pessoa(1), BIANCA = pessoa(4), SOFIA = pessoa(8), FORA = pessoa(19), OUTRO_LIDER = pessoa(6);
@@ -341,7 +341,94 @@ it('bandeirinha: até 3 por pessoa, clicar de novo tira, quem está fora não ma
   expect((await ver(id)).bandeiras.map(b => [b.casa, b.pessoas.length])).toEqual([[1, 1], [3, 1], [4, 2]]);
 });
 
-it('a migration pode ser aplicada de novo', async () => {
+describe('o barco do tesouro', () => {
+  const tesouro = async () => (await db.query<{ casas: number[] }>('select casas from public.batalha_segredo where especial')).rows;
+
+  it('um só, de um lugar; achou, ganha o prêmio maior e a vez acaba, mesmo atirando enquanto acerta', async () => {
+    const id = await criar({ especial: true, premio_especial: 'Air fryer', premio_modo: 'sorteio', premios: [{ nivel: 1, nome: 'Bombom', quantidade: null }] });
+    const t = await tesouro();
+    expect(t.map(x => x.casas.length)).toEqual([1]);
+    expect((await segredo()).filter(x => x.tipo === 'barco' && x.casas.length === 1)).toHaveLength(CONFIG.frota[0] + 1);
+    let e = await ver(id);
+    expect(e.partida).toMatchObject({ tesouro: true, premio_especial: 'Air fryer', frota: CONFIG.frota });
+    await chance(id, [CAIO]);
+    const r = await atirar(id, CAIO, t[0].casas[0]);
+    expect(r).toMatchObject({ resultado: 'afundou', fim: true });
+    e = await ver(id);
+    expect(e.feitas[0]).toMatchObject({ especial: true, premio: 'Air fryer', nivel: null, acertos: 1 });
+    expect(e.afundados).toEqual([{ n: 1, casas: t[0].casas, especial: true }]);
+    // Já foi achado, mas este mar continua sabendo que teve um.
+    expect(e.partida.tesouro).toBe(true);
+  });
+
+  it('achado, não volta sozinho no mar novo; volta se a liderança pedir', async () => {
+    const id = await criar({ especial: true, premio_especial: 'Air fryer' });
+    await rpc(LIDER, 'fn_batalha_embaralhar', { p_partida: id });
+    expect(await tesouro()).toHaveLength(1);
+    await chance(id, [CAIO]);
+    await atirar(id, CAIO, (await tesouro())[0].casas[0]);
+    await rpc(LIDER, 'fn_batalha_embaralhar', { p_partida: id });
+    expect(await tesouro()).toHaveLength(0);
+    await rpc(LIDER, 'fn_batalha_embaralhar', { p_partida: id, p_especial: true, p_premio_especial: 'Folga' });
+    expect(await tesouro()).toHaveLength(1);
+    expect((await ver(id)).partida.premio_especial).toBe('Folga');
+  });
+
+  it('o mar só fica limpo com o tesouro achado, e dá para jogar só com ele', async () => {
+    const id = await criar({ frota: [1, 0, 0, 0], bombas: 0, especial: true });
+    await chance(id, [CAIO, BIANCA]);
+    const comum = (await db.query<{ casas: number[] }>('select casas from public.batalha_segredo where not especial')).rows[0].casas[0];
+    await atirar(id, CAIO, comum);
+    expect((await ver(id)).partida.mar_limpo).toBe(false);
+    await atirar(id, CAIO, (await tesouro())[0].casas[0]);
+    expect((await ver(id)).partida.mar_limpo).toBe(true);
+    await rpc(LIDER, 'fn_batalha_encerrar', { p_partida: id });
+    await expect(criar({ frota: [0, 0, 0, 0], bombas: 0, especial: true })).resolves.toBeTruthy();
+  });
+
+  it('nada conta onde ele está: mudar o lugar não muda a resposta', async () => {
+    const id = await criar({ especial: true });
+    const foto = async () => JSON.stringify([await ver(id), await rpc(LIDER, 'fn_batalha_controle', { p_partida: id }), await rpc(null, 'fn_tv_batalha', { p_token: TOKEN_TV })],
+      (k, v) => (k === 'agora' ? undefined : v));
+    const antes = await foto(), lugar = JSON.stringify(await segredo());
+    await db.query('select public.fn_batalha_esconder($1)', [id]);
+    expect(JSON.stringify(await segredo())).not.toBe(lugar);
+    expect(await foto()).toBe(antes);
+  });
+});
+
+describe('só na TV', () => {
+  it('pelo gestão ninguém atira, mira nem marca; pela TV, sim', async () => {
+    const id = await criar({ so_na_tv: true });
+    await chance(id, [CAIO]);
+    expect(await atirar(id, CAIO, 3)).toMatchObject({ ok: false, motivo: expect.stringContaining('na TV') });
+    expect(await rpc(BIANCA, 'fn_batalha_bandeira', { p_partida: id, p_casa: 1 })).toMatchObject({ ok: false });
+    await db.exec('truncate realtime.enviados');
+    await rpc(CAIO, 'fn_batalha_mirar', { p_partida: id, p_casa: 5 });
+    expect((await db.query('select 1 from realtime.enviados')).rows).toHaveLength(0);
+    const e = await ver(id);
+    expect(e.partida).toMatchObject({ so_na_tv: true, tv: 'TV da sala' });
+    expect(await rpc(null, 'fn_tv_batalha_atirar', { p_token: TOKEN_TV, p_vez: e.vez!.id, p_casa: 3 })).toMatchObject({ ok: true });
+  });
+
+  it('a liderança libera no meio do jogo; fora da TV, a trava não vale', async () => {
+    const id = await criar({ so_na_tv: true, regra_tiro: 'um' });
+    await chance(id, [CAIO, CAIO]);
+    const ajuste = (a: object) => rpc(LIDER, 'fn_batalha_ajustar', { p_partida: id, p_pausada: null, p_na_tv: null, p_som: null, ...a });
+    await ajuste({ p_na_tv: false });
+    expect(await atirar(id, CAIO, 3)).toMatchObject({ ok: true });
+    await ajuste({ p_na_tv: true });
+    expect(await atirar(id, CAIO, 4)).toMatchObject({ ok: false });
+    await ajuste({ p_so_na_tv: false });
+    expect(await atirar(id, CAIO, 4)).toMatchObject({ ok: true });
+  });
+});
+
+it('a migration nova pode ser aplicada de novo, e as funções recriadas seguem fechadas para quem não entrou', async () => {
   const { readFileSync } = await import('node:fs');
-  await db.exec(readFileSync(resolve(__dirname, '../../../../supabase/migrations/20261217160000_modo_tv_batalha_naval.sql'), 'utf8'));
+  await db.exec(readFileSync(resolve(__dirname, '../../../../supabase/migrations', MIGRATIONS[1]), 'utf8'));
+  for (const f of ['fn_batalha_embaralhar', 'fn_batalha_ajustar', 'fn_batalha_so_na_tv', 'fn_batalha_atirar']) {
+    const { rows } = await db.query<{ n: number; anon: boolean }>(`select count(*)::int as n, bool_or(has_function_privilege('anon', oid, 'execute')) as anon from pg_proc where proname = $1`, [f]);
+    expect(rows[0]).toEqual({ n: 1, anon: false });
+  }
 });

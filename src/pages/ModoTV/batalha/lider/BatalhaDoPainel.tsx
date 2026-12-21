@@ -38,12 +38,13 @@ export default function BatalhaDoPainel({ painelId, tvs }: { painelId: string; t
       </div>
     );
   }
+  const semTv = LOCAL || tvs.ligadas ? null : tvs.total ? SEM_TV_LIGADA : SEM_TV;
   return (
     <>
       {LOCAL && <FaixaDeTeste painelId={painelId} />}
       {controle
-        ? <ComandoBatalha key={controle.partida.id} inicial={controle} aoEncerrar={encerrou} semTv={LOCAL || tvs.ligadas ? null : tvs.total ? SEM_TV_LIGADA : SEM_TV} />
-        : <NovaBatalha painelId={painelId} aoCriar={() => void ler()} />}
+        ? <ComandoBatalha key={controle.partida.id} inicial={controle} aoEncerrar={encerrou} semTv={semTv} />
+        : <NovaBatalha painelId={painelId} semTv={semTv} aoCriar={() => void ler()} />}
     </>
   );
 }

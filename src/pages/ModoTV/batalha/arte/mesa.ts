@@ -160,9 +160,9 @@ export function desenharMarcas(g: G, m: Geometria, tiros: readonly Tiro[], afund
     const b = lugarDoBarco(m, a.casas), comp = a.casas.length * m.casa * 0.96, larg = m.casa * 0.96;
     g.save();
     caixa(g, b.x - (b.emPe ? larg : comp) / 2, b.y - (b.emPe ? comp : larg) / 2, b.emPe ? larg : comp, b.emPe ? comp : larg, m.casa * 0.22);
-    pinta(g, degrade(g, b.y - comp / 2, b.y + comp / 2, [[0, '#ffd76a'], [1, '#f29a2e']]), m.casa * 0.06);
+    pinta(g, degrade(g, b.y - comp / 2, b.y + comp / 2, a.especial ? [[0, '#a77bff'], [1, '#5a2fb8']] : [[0, '#ffd76a'], [1, '#f29a2e']]), m.casa * 0.06);
     brilho(g, b.x, b.y, comp * 0.5, '255,255,220', 0.5);
     g.restore();
-    desenharBarcoQueimado(g, b.tamanho, b.x, b.y, m.casa * 0.9, b.emPe, a.n);
+    desenharBarcoQueimado(g, b.tamanho, b.x, b.y, m.casa * 0.9, b.emPe, a.n, a.especial);
   }
 }
