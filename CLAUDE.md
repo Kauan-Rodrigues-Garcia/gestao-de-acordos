@@ -77,8 +77,8 @@ Desde 17/12/2026 o Coolify **não monta** o app: ele baixa a imagem que o GitHub
 monta para cada commit da main (`Dockerfile.coolify`). A ordem é:
 
 1. Push na `main`.
-2. Esperar o fluxo «Imagem e deploy» ficar verde em Actions (CI ~8 min +
-   imagem ~3 min). Com CI vermelho não há imagem.
+2. Esperar «Publicar a imagem» ficar verde no fluxo «CI e imagem», em Actions
+   (~4 min). Com lint, tipos ou teste vermelho não há imagem.
 3. Deploy no Coolify (botão ou `POST /api/v1/deploy?uuid=...`).
 
 Deploy antes do passo 2 falha com `not found` na imagem. Não derruba nada (o

@@ -16,7 +16,7 @@ Configure as seguintes proteções em:
 | → Required approvals | `1` |
 | → Dismiss stale pull request approvals when new commits are pushed | ✅ |
 | **Require status checks to pass before merging** | ✅ Ativado |
-| → Required checks | `Lint & Build` (workflow `ci.yml`) |
+| → Required checks | `Lint`, `Tipos` e `Testes 1/4` a `4/4` (workflow `ci.yml`) |
 | → Require branches to be up to date before merging | ✅ |
 | **Require conversation resolution before merging** | ✅ Ativado |
 | **Do not allow bypassing the above settings** | ✅ Ativado |

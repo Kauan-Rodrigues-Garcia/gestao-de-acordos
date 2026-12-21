@@ -1,7 +1,7 @@
 # Deploy do Coolify sem montar nada no servidor de produção.
 #
-# A imagem é montada no GitHub (Dockerfile + .github/workflows/imagem.yml), depois
-# do CI verde, e guardada em ghcr.io com a tag `commit-<sha completo>`. Aqui o
+# A imagem é montada no GitHub (Dockerfile + .github/workflows/ci.yml), só ganha
+# nome com o CI verde, e guardada em ghcr.io com a tag `commit-<sha completo>`. Aqui o
 # Coolify só baixa a imagem do commit que está fazendo deploy: o build leva
 # segundos e quase não usa CPU.
 #

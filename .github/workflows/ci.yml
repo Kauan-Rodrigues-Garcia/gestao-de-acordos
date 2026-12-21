@@ -1,25 +1,39 @@
-name: CI — Lint & Build
+# Testes, imagem e (se ligado) deploy, num fluxo só.
+#
+# Tudo o que pode rodar ao mesmo tempo roda: lint, tipos, a suíte em 4 pedaços e a
+# montagem da imagem. A imagem sobe para o ghcr.io SEM NOME; o trabalho «publicar»
+# só dá o nome `commit-<sha completo>` (o que o Coolify procura) com lint, tipos e
+# testes verdes. Commit que quebrou teste continua sem imagem para deploy.
+#
+# Ligado por variáveis, em Settings › Secrets and variables › Actions › Variables:
+#   IMAGEM_LIGADA=true      monta e publica a imagem de cada commit da main
+#   DEPLOY_AUTOMATICO=true  além disso, pede o deploy ao Coolify (precisa do
+#                           executor dentro da empresa, rótulo `gestao-deploy`)
+# Guia: docs/DEPLOY-POR-IMAGEM.md.
+name: CI e imagem
 
 on:
   push:
-    branches:
-      - main
-      - develop
+    branches: [main, develop]
   pull_request:
-    branches:
-      - main
-      - develop
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# PR: push novo cancela a rodada do anterior. Na main cada commit roda até o fim.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lint-and-build:
-    name: Lint & Build
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
+      - uses: actions/checkout@v6
       - name: Validate Supabase migration filenames
         shell: bash
         run: |
@@ -39,46 +53,170 @@ jobs:
             fi
           done
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
 
-      - name: Install dependencies
-        run: npm ci
+  tipos:
+    name: Tipos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci --no-audit --no-fund
+      # `npx tsc --noEmit` na raiz não checa arquivo nenhum (o tsconfig.json só
+      # referencia os projetos reais): use sempre `npm run typecheck`.
+      - run: npm run typecheck
 
-      - name: Run ESLint
-        run: npm run lint
-
-      # `npx tsc --noEmit` NÃO checava nada: o tsconfig.json da raiz tem
-      # "files": [] e só referencia os projetos reais, e sem `-b` o tsc não
-      # segue as referências — checava zero arquivo e passava sempre.
-      # Verificado com um erro deliberado (string em number): saída vazia.
-      - name: TypeScript type-check
-        run: npm run typecheck
-
-      - name: Run tests (Vitest) with coverage
-        run: npm run test:coverage -- --run
-
-      - name: Upload coverage report
+  testes:
+    name: Testes ${{ matrix.pedaco }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Um pedaço vermelho não esconde o que os outros achariam.
+      fail-fast: false
+      matrix:
+        pedaco: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run --coverage --shard=${{ matrix.pedaco }}/4 --reporter=default --reporter=blob --outputFile.blob=pedacos/pedaco-${{ matrix.pedaco }}.json
+      - uses: actions/upload-artifact@v6
         if: always()
-        uses: actions/upload-artifact@v6
+        with:
+          name: pedaco-${{ matrix.pedaco }}
+          path: pedacos/
+          retention-days: 1
+
+  # Junta os 4 pedaços e confere a cobertura mínima (vitest.config.ts). Avisa em
+  # vermelho, mas não segura a imagem: cobertura baixa não é teste quebrado.
+  cobertura:
+    name: Cobertura mínima
+    needs: testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: pedaco-*
+          path: pedacos
+          merge-multiple: true
+      - run: npx vitest run --merge-reports=pedacos --coverage
+      - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: coverage
           path: coverage/
           retention-days: 14
 
-      - name: Build (production)
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-        run: npm run build
-
-      - name: Upload build artifact
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v6
+  montar:
+    name: Montar a imagem
+    if: vars.IMAGEM_LIGADA == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      imagem: ${{ steps.nome.outputs.imagem }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: nome
+        # O registro só aceita minúsculas; o dono do repositório tem maiúsculas.
+        run: echo "imagem=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
-          name: dist
-          path: dist/
-          retention-days: 7
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          # Sem nome (só o digest): quem nomeia é o «publicar».
+          outputs: type=image,name=${{ steps.nome.outputs.imagem }},push-by-digest=true,name-canonical=true,push=true
+          # Sem cache do GitHub de propósito: guardar levava 100 s e poupava 12 s.
+          # Só as VITE_ (vão para o navegador de qualquer jeito). Service role,
+          # Giphy e proxy NUNCA vêm para cá: ficam no Coolify, em tempo de execução.
+          build-args: |
+            VITE_SUPABASE_URL=${{ vars.VITE_SUPABASE_URL }}
+            VITE_SUPABASE_ANON_KEY=${{ vars.VITE_SUPABASE_ANON_KEY }}
+            VITE_TENANT_SLUG=${{ vars.VITE_TENANT_SLUG }}
+            VITE_APP_CELULAR=${{ vars.VITE_APP_CELULAR }}
+            VITE_SUPABASE_STUDIO_URL=${{ vars.VITE_SUPABASE_STUDIO_URL }}
+            VITE_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
+            VITE_YOUTUBE_API_KEY=${{ secrets.VITE_YOUTUBE_API_KEY }}
+            VITE_RETROSPECTIVA_DRIVE_ID=${{ secrets.VITE_RETROSPECTIVA_DRIVE_ID }}
+
+  publicar:
+    name: Publicar a imagem
+    needs: [lint, tipos, testes, montar]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    outputs:
+      commit: ${{ steps.nomes.outputs.commit }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # `commit-<sha completo>` é a que o Coolify baixa (Dockerfile.coolify). `main`
+      # aponta para a última; `sha-<8>` é o nome curto, para achar a olho.
+      - id: nomes
+        env:
+          IMAGEM: ${{ needs.montar.outputs.imagem }}
+          DIGEST: ${{ needs.montar.outputs.digest }}
+        run: |
+          docker buildx imagetools create \
+            -t "$IMAGEM:commit-$GITHUB_SHA" -t "$IMAGEM:sha-${GITHUB_SHA::8}" -t "$IMAGEM:main" \
+            "$IMAGEM@$DIGEST"
+          echo "commit=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Pedir o deploy ao Coolify
+    needs: publicar
+    if: vars.DEPLOY_AUTOMATICO == 'true'
+    # Executor DENTRO da empresa: o Coolify (192.168.9.50) não tem endereço
+    # público, então só uma máquina da rede consegue chamá-lo. Este trabalho só
+    # faz uma chamada HTTP; o peso do build ficou no trabalho de cima.
+    runs-on: [self-hosted, gestao-deploy]
+    timeout-minutes: 20
+    # Um deploy por vez, e nunca cancelar um que já começou no meio.
+    concurrency:
+      group: deploy-coolify
+      cancel-in-progress: false
+    steps:
+      - name: Deploy da imagem ${{ needs.publicar.outputs.commit }}
+        shell: bash
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_APP_UUID: ${{ vars.COOLIFY_APP_UUID }}
+          COOLIFY_DEPLOY_TOKEN: ${{ secrets.COOLIFY_DEPLOY_TOKEN }}
+        run: |
+          set -euo pipefail
+          resposta=$(curl -sS --fail-with-body -m 60 -X POST \
+            -H "Authorization: Bearer ${COOLIFY_DEPLOY_TOKEN}" \
+            "${COOLIFY_URL%/}/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=false")
+          echo "$resposta"
