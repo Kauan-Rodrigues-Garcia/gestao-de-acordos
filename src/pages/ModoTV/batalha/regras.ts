@@ -21,6 +21,21 @@ export const REGRAS: { id: RegraTiro; nome: string; texto: string }[] = [
 
 export const casasDaFrota = (frota: readonly number[]) => frota.reduce((s, q, i) => s + q * (i + 1), 0);
 
+/** As chances prontas da tela de criar. A primeira é a frota de sempre de cada tabuleiro. */
+export const CHANCES = [0.5, 0.7, 0.9] as const;
+
+/** A frota do tabuleiro, na mesma proporção, aumentada até os barcos (com o tesouro) ocuparem esta parte do mar. */
+export function frotaParaChance(t: typeof TABULEIROS[number], chance: number, tesouro: boolean): number[] {
+  const alvo = Math.round(t.linhas * t.colunas * chance) - Number(tesouro);
+  const vezes = alvo / casasDaFrota(t.frota);
+  const frota = t.frota.map(q => Math.floor(q * vezes));
+  // O que o arredondamento deixou de fora volta em barcos pequenos, que sempre cabem.
+  for (let falta = alvo - casasDaFrota(frota), i = 2; falta > 0; i = (i + 2) % 3) {
+    if (i + 1 <= falta) { frota[i]++; falta -= i + 1; }
+  }
+  return frota;
+}
+
 /** «B7»: a linha em letra, a coluna em número. */
 export const nomeDaCasa = (casa: number, colunas: number) =>
   `${String.fromCharCode(65 + Math.floor(casa / colunas))}${(casa % colunas) + 1}`;

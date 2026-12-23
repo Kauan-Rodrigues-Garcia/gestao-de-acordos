@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acharamTesouro, afundadosPorTamanho, casaEm, casasDaFrota, centro, comoFoi, geometria, lerValor, lugarDoBarco, maisNovo, meuLugar, nomeCurto, nomeDaCasa, soNaTv, TABULEIROS,
+  acharamTesouro, afundadosPorTamanho, casaEm, casasDaFrota, centro, CHANCES, comoFoi, frotaParaChance, geometria, lerValor, lugarDoBarco, maisNovo, meuLugar, nomeCurto, nomeDaCasa, soNaTv, TABULEIROS,
 } from './regras';
 import type { EstadoBatalha, NaVez, ResultadoTiro, Tiro } from './tipos';
 
@@ -26,8 +26,15 @@ describe('o tabuleiro', () => {
       expect(g.y + g.altura).toBeLessThanOrEqual(1040);
       for (let c = 0; c < t.linhas * t.colunas; c++) { const p = centro(g, c); expect(casaEm(g, p.x, p.y)).toBe(c); }
       expect(casaEm(g, g.x - 1, g.y + 5)).toBeNull();
-      // O mesmo limite de `fn_batalha_criar`: a sugestão do sistema nunca é recusada.
+      // Até 28% do mar, `fn_batalha_esconder` deixa água em volta de cada barco: a frota de sempre é assim.
       expect(casasDaFrota(t.frota)).toBeLessThanOrEqual(t.linhas * t.colunas * 0.28);
+    }
+  });
+  it('a frota pronta dá a chance pedida e cabe com as bombas', () => {
+    for (const t of TABULEIROS) for (const c of CHANCES) for (const tesouro of [true, false]) {
+      const total = t.linhas * t.colunas, casas = casasDaFrota(frotaParaChance(t, c, tesouro)) + Number(tesouro);
+      expect(casas).toBe(Math.round(total * c));
+      expect(casas + t.bombas).toBeLessThanOrEqual(total);
     }
   });
   it('nomes e lugar do barco', () => {

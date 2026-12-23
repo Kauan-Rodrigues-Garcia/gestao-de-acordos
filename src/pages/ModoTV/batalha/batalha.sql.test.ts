@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * batalha.sql.test.ts — as migrations da Batalha Naval (20261217160000 e 20261221120000) num
+ * batalha.sql.test.ts — as migrations da Batalha Naval (20261217160000, 20261221120000 e 20261223110000) num
  * Postgres de verdade (PGlite, em memória; não é o banco).
  *
  * O que mais importa provar: a posição dos barcos NÃO sai do banco. Depois, as
@@ -10,6 +10,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS, PAINEL, TOKEN_TV, chamar, criarBancoDaBatalha, pessoa } from '../../../../vite-plugins/lab-batalha-banco';
+import { CHANCES, frotaParaChance, TABULEIROS } from './regras';
 import type { EstadoBatalha, RespostaTiro } from './tipos';
 
 const LIDER = pessoa(0), CAIO = pessoa(1), BIANCA = pessoa(4), SOFIA = pessoa(8), FORA = pessoa(19), OUTRO_LIDER = pessoa(6);
@@ -139,7 +140,36 @@ describe('o mar', () => {
   });
 
   it('recusa frota que não cabe', async () => {
-    await expect(criar({ frota: [0, 0, 0, 30] })).rejects.toThrow(/barco demais/);
+    await expect(criar({ frota: [0, 0, 0, 30], bombas: 41 })).rejects.toThrow(/Não cabe/);
+    await expect(criar({ frota: [0, 0, 0, 41], bombas: 0 })).rejects.toThrow(/Não cabe/);
+    await expect(criar({ frota: [241, 0, 0, 0] })).rejects.toThrow(/Frota inválida/);
+  });
+
+  it.each(TABULEIROS.flatMap(t => CHANCES.map(c => [t.nome, c, t] as const)))('mar %s com chance %d: cabe tudo, sem um barco em cima do outro', async (_n, c, t) => {
+    const frota = frotaParaChance(t, c, true), total = t.linhas * t.colunas;
+    const id = await criar({ linhas: t.linhas, colunas: t.colunas, frota, bombas: t.bombas, especial: true });
+    let pior = 0;
+    for (let rodada = 0; rodada < 6; rodada++) {
+      const s = await segredo(), barcos = s.filter(x => x.tipo === 'barco'), casas = s.flatMap(x => x.casas);
+      expect([1, 2, 3, 4].map(n => barcos.filter(b => b.casas.length === n).length)).toEqual(frota.map((q, i) => (i ? q : q + 1)));
+      expect(new Set(casas).size).toBe(casas.length);
+      expect(casas.every(x => x >= 0 && x < total)).toBe(true);
+      expect(s.filter(x => x.tipo === 'bomba')).toHaveLength(t.bombas);
+      for (const { casas: b } of barcos) {
+        const passos = b.slice(1).map((x, k) => x - b[k]);
+        expect(passos.every(p => p === passos[0] && (p === 1 || p === t.colunas))).toBe(true);
+        if (passos[0] === 1) expect(new Set(b.map(x => Math.floor(x / t.colunas))).size).toBe(1);
+      }
+      const t0 = performance.now();
+      await rpc(LIDER, 'fn_batalha_embaralhar', { p_partida: id });
+      pior = Math.max(pior, performance.now() - t0);
+    }
+    expect(pior).toBeLessThan(4000);
+  }, 60_000);
+
+  it('só barco grande até a borda: enche o mar inteiro', async () => {
+    await criar({ linhas: 8, colunas: 12, frota: [0, 0, 0, 24], bombas: 0 });
+    expect(new Set((await segredo()).flatMap(s => s.casas)).size).toBe(96);
   });
 });
 

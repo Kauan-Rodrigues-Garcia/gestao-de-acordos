@@ -11,7 +11,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export const MIGRATIONS = ['20261217160000_modo_tv_batalha_naval.sql', '20261221120000_batalha_tesouro_e_so_na_tv.sql'];
+export const MIGRATIONS = ['20261217160000_modo_tv_batalha_naval.sql', '20261221120000_batalha_tesouro_e_so_na_tv.sql', '20261223110000_batalha_frota_livre.sql'];
 export const TOKEN_TV = 'a'.repeat(64);
 const id = (grupo: string, n: number) => `00000000-0000-4000-8000-${grupo}${String(n).padStart(12 - grupo.length, '0')}`;
 export const EMPRESA = [id('e0', 1), id('e0', 2)];

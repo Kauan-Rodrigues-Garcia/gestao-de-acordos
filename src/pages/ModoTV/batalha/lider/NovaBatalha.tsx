@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { NOME_DO_TESOURO, NOMES_DOS_BARCOS } from '../arte/navios';
 import { IconeBarco } from '../PalcoBatalha';
-import { casasDaFrota, lerValor, REGRAS, TABULEIROS } from '../regras';
+import { casasDaFrota, CHANCES, frotaParaChance, lerValor, REGRAS, TABULEIROS } from '../regras';
 import { criarBatalha, listarCandidatos } from '../servico';
 import type { BombaEfeito, CandidatoBatalha, PremioModo, RegraTiro, ValorModo } from '../tipos';
 import { SeletorPessoas } from './SeletorPessoas';
@@ -17,7 +17,7 @@ interface PremioNovo { chave: number; nivel: number; nome: string; quantidade: s
 let ultimaChave = 0;
 const premioVazio = (nivel: number): PremioNovo => ({ chave: ++ultimaChave, nivel, nome: '', quantidade: '' });
 const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-const MUITO_BARCO = 'É barco demais para esse mar. Diminua a frota ou aumente o tabuleiro.';
+const MUITO_BARCO = 'Não cabe: tem mais barco e bomba do que quadradinho. Diminua a frota ou aumente o tabuleiro.';
 
 function Opcao({ ativa, aoEscolher, nome, texto }: { ativa: boolean; aoEscolher: () => void; nome: string; texto: string }) {
   return (
@@ -28,12 +28,13 @@ function Opcao({ ativa, aoEscolher, nome, texto }: { ativa: boolean; aoEscolher:
   );
 }
 
-function Contador({ valor, rotulo, aoMudar }: { valor: number; rotulo: string; aoMudar: (n: number) => void }) {
+function Contador({ valor, rotulo, maximo, aoMudar }: { valor: number; rotulo: string; maximo: number; aoMudar: (n: number) => void }) {
   return (
     <div className="flex items-center gap-1">
       <Button type="button" size="icon" variant="outline" className="h-8 w-8" aria-label={`Menos ${rotulo}`} disabled={valor <= 0} onClick={() => aoMudar(valor - 1)}><Minus className="h-3.5 w-3.5" /></Button>
-      <span className="w-7 text-center font-semibold tabular-nums">{valor}</span>
-      <Button type="button" size="icon" variant="outline" className="h-8 w-8" aria-label={`Mais ${rotulo}`} disabled={valor >= 30} onClick={() => aoMudar(valor + 1)}><Plus className="h-3.5 w-3.5" /></Button>
+      <Input className="h-8 w-12 px-1 text-center font-semibold tabular-nums" inputMode="numeric" aria-label={`Quantidade: ${rotulo}`} value={valor}
+        onFocus={e => e.target.select()} onChange={e => aoMudar(Math.min(maximo, Number(e.target.value.replace(/\D/g, '').slice(0, 3))))} />
+      <Button type="button" size="icon" variant="outline" className="h-8 w-8" aria-label={`Mais ${rotulo}`} disabled={valor >= maximo} onClick={() => aoMudar(valor + 1)}><Plus className="h-3.5 w-3.5" /></Button>
     </div>
   );
 }
@@ -64,7 +65,8 @@ export function NovaBatalha({ painelId, semTv, aoCriar }: { painelId: string; se
 
   // Os mesmos limites do banco (`fn_batalha_criar`).
   const total = tabuleiro.linhas * tabuleiro.colunas, casas = casasDaFrota(frota) + Number(tesouro);
-  const cheio = casas > total * 0.28 || casas + bombas > total * 0.5;
+  const cheio = casas + bombas > total;
+  const chance = Math.round((casas / total) * 100);
   const comPremio = premios.filter(p => p.nome.trim());
   const falta = !casas ? 'Coloque pelo menos um barco.'
     : cheio ? MUITO_BARCO
@@ -107,18 +109,30 @@ export function NovaBatalha({ painelId, semTv, aoCriar }: { painelId: string; se
                 aoEscolher={() => { setTabuleiro(t); setFrota([...t.frota]); setBombas(t.bombas); }} />
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm">Chance de acertar:</span>
+            {[null, ...CHANCES].map(c => {
+              const pronta = c ? frotaParaChance(tabuleiro, c, tesouro) : tabuleiro.frota, ativa = pronta.every((q, i) => q === frota[i]);
+              return (
+                <Button key={c ?? 0} type="button" size="sm" variant={ativa ? 'default' : 'outline'} aria-pressed={ativa} onClick={() => setFrota([...pronta])}>
+                  {c ? `${c * 100}%` : 'Difícil'}
+                </Button>
+              );
+            })}
+            <span className="text-xs text-muted-foreground">Ou escolha a quantidade de cada barco.</span>
+          </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-x-6 gap-y-2">
             {frota.map((q, i) => (
               <div key={i} className="flex items-center gap-3">
                 <span className="flex w-28 shrink-0 justify-center"><IconeBarco tamanho={i + 1} largura={[30, 56, 82, 106][i]} /></span>
                 <span className="flex-1 text-sm">{NOMES_DOS_BARCOS[i]}<span className="block text-xs text-muted-foreground">{i + 1} {i ? 'lugares' : 'lugar'}</span></span>
-                <Contador valor={q} rotulo={NOMES_DOS_BARCOS[i]} aoMudar={n => setFrota(f => f.map((x, j) => (j === i ? n : x)))} />
+                <Contador valor={q} rotulo={NOMES_DOS_BARCOS[i]} maximo={total} aoMudar={n => setFrota(f => f.map((x, j) => (j === i ? n : x)))} />
               </div>
             ))}
             <div className="flex items-center gap-3">
               <span className="flex w-28 shrink-0 justify-center"><IconeBarco tamanho={0} largura={34} /></span>
               <span className="flex-1 text-sm">Bombas<span className="block text-xs text-muted-foreground">pode ser zero</span></span>
-              <Contador valor={bombas} rotulo="bombas" aoMudar={setBombas} />
+              <Contador valor={bombas} rotulo="bombas" maximo={30} aoMudar={setBombas} />
             </div>
             <label className="flex cursor-pointer items-center gap-3">
               <span className="flex w-28 shrink-0 justify-center"><IconeBarco tamanho={1} especial largura={38} /></span>
@@ -129,7 +143,7 @@ export function NovaBatalha({ painelId, semTv, aoCriar }: { painelId: string; se
           <p className={`text-sm ${cheio ? 'text-destructive' : 'text-muted-foreground'}`}>
             {cheio ? MUITO_BARCO : (
               <>
-                Chance de acertar um barco no primeiro tiro: <b className="text-foreground">{Math.round((casas / total) * 100)}%</b>.
+                Chance de acertar um barco no primeiro tiro: <b className="text-foreground">{chance}%</b>.
                 {bombas > 0 && <> De cair em bomba: <b className="text-foreground">{Math.round((bombas / total) * 100)}%</b>.</>}
               </>
             )}
