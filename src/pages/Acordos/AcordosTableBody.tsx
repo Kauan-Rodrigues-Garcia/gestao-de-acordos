@@ -55,7 +55,8 @@ const CABECALHO = 'px-3 py-3 font-semibold text-muted-foreground';
 
 export interface AcordosTableBodyProps {
   acordosParaExibir: AcordoComVinculo[];
-  acordosCount: number;
+  /** Todos os acordos da página marcados: a caixinha do cabeçalho. */
+  paginaToda: boolean;
   isPP: boolean;
   colSpanFull: number;
   mostrarColunaOperador: boolean;
@@ -103,6 +104,9 @@ export interface AcordosTableBodyProps {
 /**
  * Larguras das colunas. Só o nome do cliente divide o que sobra; o resto é
  * número, data ou etiqueta, de largura conhecida.
+ *
+ * Apertadas até 1536 px de janela (25/12/2026): com o menu aberto num monitor de
+ * 1366 px sobravam 12 px para o nome, e o líder via a coluna vazia.
  */
 function Colunas({ isPP, mostrarColunaOperador }: { isPP: boolean; mostrarColunaOperador: boolean }) {
   return (
@@ -120,16 +124,16 @@ function Colunas({ isPP, mostrarColunaOperador }: { isPP: boolean; mostrarColuna
         </>
       ) : (
         <>
-          <col className="w-[120px]" />
+          <col className="w-[100px] 2xl:w-[120px]" />
           <col />
-          <col className="w-[100px]" />
-          <col className="w-[110px]" />
-          <col className="w-[132px]" />
-          <col className="w-[80px]" />
-          <col className="w-[104px]" />
+          <col className="w-[94px] 2xl:w-[100px]" />
+          <col className="w-[100px] 2xl:w-[110px]" />
+          <col className="w-[106px] 2xl:w-[132px]" />
+          <col className="w-[62px] 2xl:w-[80px]" />
+          <col className="w-[100px] 2xl:w-[104px]" />
         </>
       )}
-      {mostrarColunaOperador && <col className="w-[170px]" />}
+      {mostrarColunaOperador && <col className="w-[128px] 2xl:w-[170px]" />}
       {/* 208: pendente com calendário = 6 botões + separador + setinha. */}
       <col className="w-[208px]" />
     </colgroup>
@@ -266,7 +270,7 @@ const LinhaAcordo = memo(function LinhaAcordo({
             ) : '—'}
           </td>
           <td className={cn(CELULA, 'overflow-hidden')}>
-            <span className={cn('inline-flex max-w-full truncate px-2 py-0.5 rounded-full text-[10px] font-medium border', TIPO_COLORS[a.tipo])}>
+            <span title={TIPO_LABELS[a.tipo]} className={cn('inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full text-[10px] font-medium border', TIPO_COLORS[a.tipo])}>
               {TIPO_LABELS_PAGUEPLAY[a.tipo] || TIPO_LABELS[a.tipo]}
             </span>
           </td>
@@ -296,18 +300,20 @@ const LinhaAcordo = memo(function LinhaAcordo({
             <CodigoAcordoCopiavel codigo={a.nr_cliente} label="NR" className="max-w-full" />
           </td>
           <td className={cn(CELULA, 'overflow-hidden')}>
-            <div className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
-              <p className="min-w-0 truncate font-medium text-foreground" title={a.nome_cliente}>{a.nome_cliente}</p>
-              <AcordoTags tagIds={a.tag_ids} tags={empresaTags} />
+            {/* O nome tem a linha inteira. As etiquetas moravam ao lado dele e o
+                reduziam a uma letra em coluna estreita. */}
+            <p className="truncate font-medium text-foreground" title={a.nome_cliente}>{a.nome_cliente}</p>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
               <VinculoTag acordo={a} />
+              <AcordoTags tagIds={a.tag_ids} tags={empresaTags} />
+              {secundaria && (
+                <p className="min-w-0 truncate text-[10px] text-muted-foreground/70" title={secundaria}>
+                  {a.instituicao}
+                  {a.instituicao && a.whatsapp && ' · '}
+                  {a.whatsapp && <span className="font-mono">{a.whatsapp}</span>}
+                </p>
+              )}
             </div>
-            {secundaria && (
-              <p className="mt-0.5 truncate text-[10px] text-muted-foreground/70" title={secundaria}>
-                {a.instituicao}
-                {a.instituicao && a.whatsapp && ' · '}
-                {a.whatsapp && <span className="font-mono">{a.whatsapp}</span>}
-              </p>
-            )}
           </td>
           <td className={cn(CELULA, 'whitespace-nowrap')}>
             <span className={cn('font-mono', atrasado && 'text-destructive font-semibold', venceHoje && 'text-warning font-semibold')}>
@@ -318,7 +324,7 @@ const LinhaAcordo = memo(function LinhaAcordo({
             {formatCurrency(a.valor)}
           </td>
           <td className={cn(CELULA, 'overflow-hidden')}>
-            <span className={cn('inline-flex max-w-full truncate px-2 py-0.5 rounded-full text-[10px] font-medium border', TIPO_COLORS[a.tipo])}>
+            <span title={TIPO_LABELS[a.tipo]} className={cn('inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full text-[10px] font-medium border', TIPO_COLORS[a.tipo])}>
               {TIPO_LABELS[a.tipo]}
             </span>
           </td>
@@ -414,7 +420,7 @@ const LinhaAcordo = memo(function LinhaAcordo({
 }, mesmaLinha);
 
 export function AcordosTableBody({
-  acordosParaExibir, acordosCount, isPP, colSpanFull, mostrarColunaOperador, podeEditar, podeExcluir, novoInlineAberto,
+  acordosParaExibir, paginaToda, isPP, colSpanFull, mostrarColunaOperador, podeEditar, podeExcluir, novoInlineAberto,
   hoje, highlightedId, selecionados, editandoInlineId, detalheInlineId,
   atualizandoStatus, excluindoId, operadoresMap, empresaTags, temFiltros,
   selecionarTodos, toggleSelecionado, alternarDia, setNovoInlineAberto,
@@ -442,7 +448,7 @@ export function AcordosTableBody({
             <input
               type="checkbox"
               className="rounded border-border"
-              checked={selecionados.length === acordosCount && acordosCount > 0}
+              checked={paginaToda}
               onChange={selecionarTodos}
             />
           </th>
@@ -463,7 +469,9 @@ export function AcordosTableBody({
               <th className={cn(CABECALHO, 'text-left')}>VENCIMENTO</th>
               <th className={cn(CABECALHO, 'text-right')}>VALOR</th>
               <th className={cn(CABECALHO, 'text-left')}>TIPO</th>
-              <th className={cn(CABECALHO, 'text-center')}>PARCELAS</th>
+              <th className={cn(CABECALHO, 'text-center')} title="Parcelas">
+                <span className="2xl:hidden">PARC.</span><span className="hidden 2xl:inline">PARCELAS</span>
+              </th>
               <th className={cn(CABECALHO, 'text-left')}>STATUS</th>
             </>
           )}

@@ -84,7 +84,7 @@ import {
   progressoDaMeta, ehRegua, fatorDePresenca, ajustarMetaPorPresenca,
   type ReguaMeta,
 } from '@/lib/vendasMeta';
-import { serieDoMes } from '@/lib/vendasDashboard';
+import { metaDoRecorte, serieDoMes } from '@/lib/vendasDashboard';
 import { buscarMetasDoMes, type MetaDeRecorte } from '@/services/vendas/metasVendas.service';
 import { saudacao } from '@/pages/Dashboard/helpers';
 import { AndamentoDasMetas } from './AndamentoDasMetas';
@@ -194,8 +194,8 @@ export default function DashboardComercial() {
    * leitura que a operação faz primeiro quando ninguém disse qual vale.
    */
   /*
-   * A meta do recorte: a do setor escolhido, quando há um; senão a primeira
-   * com régua.
+   * A meta do SETOR em foco: a do setor escolhido, ou o da equipe escolhida;
+   * senão a primeira com régua. É dela que sai a régua que ordena o pódio.
    *
    * Sem isto, escolher um setor recortaria os NÚMEROS e deixaria a meta de
    * outro setor no anel — o erro mais caro que um filtro pode cometer, porque
@@ -203,9 +203,22 @@ export default function DashboardComercial() {
    */
   const metaDoSetor = useMemo(() => {
     const comRegua = metas.filter(m => m.tipo === 'setor' && ehRegua(m.regua));
-    if (filtroSetor !== TODOS) return comRegua.find(m => m.referencia_id === filtroSetor) ?? null;
+    const setorEmFoco = filtroSetor !== TODOS ? filtroSetor
+      : filtroEquipe !== TODOS ? placar.pessoas.find(p => p.equipe_id === filtroEquipe)?.setor_id
+      : null;
+    if (setorEmFoco) return comRegua.find(m => m.referencia_id === setorEmFoco) ?? null;
     return comRegua[0] ?? null;
-  }, [metas, filtroSetor]);
+  }, [metas, filtroSetor, filtroEquipe, placar.pessoas]);
+
+  /*
+   * A meta que o anel compara. Com equipe escolhida é a DELA (25/12/2026): antes
+   * as vendas da equipe eram medidas contra a meta do setor inteiro. Equipe sem
+   * meta fica sem meta, e não com a do setor.
+   */
+  const metaDoFoco = useMemo(
+    () => metaDoRecorte(metas, metaDoSetor, filtroEquipe === TODOS ? null : filtroEquipe),
+    [metas, filtroEquipe, metaDoSetor],
+  );
 
   /** As metas que o recorte deixa ver — o bloco de andamento não fala de fora. */
   const metasNoRecorte = useMemo(() => {
@@ -219,7 +232,7 @@ export default function DashboardComercial() {
     }
     return metas;
   }, [metas, filtroSetor, filtroEquipe]);
-  const regua: ReguaMeta = (metaDoSetor?.regua as ReguaMeta | undefined) ?? 'valor';
+  const regua: ReguaMeta = ((metaDoFoco ?? metaDoSetor)?.regua as ReguaMeta | undefined) ?? 'valor';
 
   const total = useMemo(() => totalDoRecorte(vendas, placar.indice), [vendas, placar.indice]);
   const viaIa = useMemo(() => resumoDeIa(vendas), [vendas]);
@@ -242,30 +255,32 @@ export default function DashboardComercial() {
   const serie = useMemo(() => serieDoMes(serieDiaria(vendas, eixo), mes), [vendas, eixo, mes]);
 
   /*
-   * A meta do setor, já descontada a ausência — a mesma conta que a linha do
+   * A meta do foco, já descontada a ausência — a mesma conta que a linha do
    * `AndamentoDasMetas` faz, e de propósito: dois números de meta na mesma tela
    * com regras diferentes é como os dois lados divergem sem ninguém notar.
    */
   const metaAjustada = useMemo(() => {
-    if (!metaDoSetor) return null;
-    const presenca = placar.presencaPorRecorte.get(metaDoSetor.referencia_id);
+    if (!metaDoFoco) return null;
+    const presenca = placar.presencaPorRecorte.get(metaDoFoco.referencia_id);
     const fator = presenca ? fatorDePresenca(presenca) : null;
     return ajustarMetaPorPresenca(
-      { regua: metaDoSetor.regua, quantidade: metaDoSetor.quantidade, valor: metaDoSetor.valor },
+      { regua: metaDoFoco.regua, quantidade: metaDoFoco.quantidade, valor: metaDoFoco.valor },
       fator,
     );
-  }, [metaDoSetor, placar.presencaPorRecorte]);
+  }, [metaDoFoco, placar.presencaPorRecorte]);
 
-  /** O resumo do SETOR da meta — e não o da tela, que poderia ter mais setores. */
-  const resumoDoSetor = useMemo(() => {
-    if (!metaDoSetor) return null;
-    return resumirVendas(vendas.filter(v => v.setor_id === metaDoSetor.referencia_id));
-  }, [vendas, metaDoSetor]);
+  /** O resumo do dono da meta — e não o da tela, que poderia ter mais setores. */
+  const resumoDoFoco = useMemo(() => {
+    if (!metaDoFoco) return null;
+    // Com equipe escolhida, `vendas` já é só o da equipe.
+    if (metaDoFoco.tipo === 'equipe') return resumirVendas(vendas);
+    return resumirVendas(vendas.filter(v => v.setor_id === metaDoFoco.referencia_id));
+  }, [vendas, metaDoFoco]);
 
   const andamento = useMemo(() => {
-    if (!metaAjustada || !resumoDoSetor) return null;
-    return progressoDaMeta({ meta: metaAjustada, resumo: resumoDoSetor, uteis, trabalhados });
-  }, [metaAjustada, resumoDoSetor, uteis, trabalhados]);
+    if (!metaAjustada || !resumoDoFoco) return null;
+    return progressoDaMeta({ meta: metaAjustada, resumo: resumoDoFoco, uteis, trabalhados });
+  }, [metaAjustada, resumoDoFoco, uteis, trabalhados]);
 
   /*
    * A régua do gráfico é sempre dinheiro, então a linha de meta diária também.
@@ -277,14 +292,14 @@ export default function DashboardComercial() {
   const metaDiaria = andamento?.ritmoValor?.porDia ?? null;
 
   const cardDaMeta = useMemo(() => {
-    if (!metaDoSetor || !metaAjustada || !andamento?.oficial) return null;
+    if (!metaDoFoco || !metaAjustada || !andamento?.oficial) return null;
     return {
       alvo: andamento.oficial.alvo,
       feito: andamento.oficial.feito,
       regua: (metaAjustada.regua ?? 'valor') as ReguaMeta,
-      nome: metaDoSetor.nome,
+      nome: metaDoFoco.nome,
     };
-  }, [metaDoSetor, metaAjustada, andamento]);
+  }, [metaDoFoco, metaAjustada, andamento]);
 
   /** O ritmo do mês na faixa de controles — os últimos dias, em miniatura. */
   const sparkline = useMemo(

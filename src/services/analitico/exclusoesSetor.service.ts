@@ -21,6 +21,8 @@ export interface ResultadoExclusoes {
   porSetor: Record<string, Set<OrigemKey>>;
   /** false = migration 20260812e pendente; o controle não deve ser exibido. */
   dbAtiva:  boolean;
+  /** A leitura falhou de verdade (não é migration ausente): `porSetor` vazio não quer dizer «tudo conta». */
+  erro?:    string;
 }
 
 /** Erro de "tabela/coluna não existe" — migration pendente, não falha real. */
@@ -48,7 +50,7 @@ export function buscarExclusoesSetor(
   // salva a composição do setor — `salvarExclusoesSetor` descarta na hora.
   return lerComCache(`${PREFIXO_EXCLUSOES}${empresaId}:${mes}`, 5 * 60_000,
     () => lerExclusoesSetor(empresaId, mes),
-    { guardarSe: r => r.dbAtiva });
+    { guardarSe: r => r.dbAtiva && !r.erro });
 }
 
 const PREFIXO_EXCLUSOES = 'exclusoes-setor:';
@@ -64,7 +66,7 @@ async function lerExclusoesSetor(empresaId: string, mes: string): Promise<Result
     if (error) {
       const pendente = ehMigrationAusente(error.message);
       if (!pendente) console.warn('[exclusoesSetor] erro na leitura:', error.message);
-      return { porSetor: {}, dbAtiva: !pendente };
+      return { porSetor: {}, dbAtiva: !pendente, ...(pendente ? {} : { erro: error.message }) };
     }
 
     const porSetor: Record<string, Set<OrigemKey>> = {};

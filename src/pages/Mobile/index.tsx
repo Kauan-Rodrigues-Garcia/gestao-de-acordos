@@ -182,6 +182,7 @@ function TelaDoOperador() {
               pctMeta={tela.pctMeta}
               unidadeHO={tela.emHO}
               semRelatorio={tela.semRelatorio}
+              erroLeitura={tela.erroLeitura}
             />
             {tela.alvo && (
               <CartaoAlvoDoDia alvo={tela.alvo} titulo="Onde você precisa estar" unidadeHO={tela.emHO} />

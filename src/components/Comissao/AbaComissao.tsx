@@ -185,8 +185,8 @@ export function AbaComissao({
   const temMetaEspecial = bonusDoSetor.some(b => b.tipo === 'especial');
   const analitico = useAnaliticoDashboard(temMetaEspecial, mesISO);
   const porDia = useMemo(
-    () => (temMetaEspecial && analitico.carregado ? recebidoPorDiaDasLinhas(analitico.linhas, isPaguePlay) : null),
-    [temMetaEspecial, analitico.carregado, analitico.linhas, isPaguePlay],
+    () => (temMetaEspecial && analitico.carregado && !analitico.erro ? recebidoPorDiaDasLinhas(analitico.linhas, isPaguePlay) : null),
+    [temMetaEspecial, analitico.carregado, analitico.erro, analitico.linhas, isPaguePlay],
   );
 
   const metaDoSetor = Number(

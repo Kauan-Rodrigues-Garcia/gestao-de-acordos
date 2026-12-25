@@ -183,7 +183,10 @@ export function useAnaliticoDashboard(ativo: boolean, mesRef?: string | null) {
     // mês inteiro — 17 mil chamadas em 5 dias, 4,1% do banco (13/10/2026).
     staleTime: STALE_DASHBOARD_MS,
     queryFn:  async () => {
-      const { data, dbAtiva } = await buscarAnaliticoDashboardMes(empresaId as string, mes);
+      const { data, dbAtiva, error } = await buscarAnaliticoDashboardMes(empresaId as string, mes);
+      // Falha LANÇA (25/12/2026): guardada como lista vazia, ela virava «nenhum
+      // recebimento importado neste mês» no Dashboard até o mês mudar de novo.
+      if (error) throw new Error(error);
       return { linhas: data, dbAtiva };
     },
   });
@@ -202,6 +205,9 @@ export function useAnaliticoDashboard(ativo: boolean, mesRef?: string | null) {
     // consumidor usa isso para decidir quando esconder o skeleton.
     carregado: habilitado ? query.isFetched : true,
     dbAtiva,
+    /** A leitura falhou e não há nada guardado para mostrar: vazio aqui não é zero. */
+    erro: query.isError && !query.data,
+    tentando: query.isFetching,
     refetch,
   };
 }

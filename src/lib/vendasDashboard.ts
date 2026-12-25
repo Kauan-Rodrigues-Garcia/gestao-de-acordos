@@ -19,6 +19,7 @@
  */
 import type { GavetaVenda, ResumoVendas } from '@/lib/vendas';
 import { GAVETA_LABELS } from '@/lib/vendas';
+import { ehRegua } from '@/lib/vendasMeta';
 import type { PontoDoDia } from '@/lib/vendasPlacar';
 import { diasNoMes } from '@/lib/mesReferencia';
 
@@ -224,4 +225,16 @@ export function variacao(atual: number, anterior: number): Variacao | null {
     // «Diferença para projeção» da cobrança usa, e os dois ficam lado a lado.
     rotulo: `${fracao > 0 ? '+' : '−'}${pct}%`,
   };
+}
+
+/**
+ * A meta que o anel do Dashboard compara: com equipe escolhida é a DELA; sem
+ * equipe, a do setor em foco. Equipe sem meta fica sem meta (`null`), nunca com
+ * a do setor inteiro.
+ */
+export function metaDoRecorte<M extends { tipo: string; referencia_id: string; regua: string | null }>(
+  metas: readonly M[], doSetor: M | null, equipeId: string | null,
+): M | null {
+  if (!equipeId) return doSetor;
+  return metas.find(m => m.tipo === 'equipe' && m.referencia_id === equipeId && ehRegua(m.regua)) ?? null;
 }

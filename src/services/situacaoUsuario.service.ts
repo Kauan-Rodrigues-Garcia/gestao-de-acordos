@@ -82,8 +82,14 @@ export async function definirSituacao(
    * lê para avisar que a pessoa esteve fora, e é lá que ele é zerado, quando a
    * próxima meta é configurada. Ver `limparAvisoDeFerias`.
    */
-  const { error } = await supabase.from('perfis').update(patch).eq('id', perfilId);
+  // `.select`: quando a permissão barra, o banco devolve zero linhas SEM erro.
+  // Lido como sucesso, a tela dizia «Usuário desligado» e a pessoa seguia com
+  // acesso (25/12/2026).
+  const { data, error } = await supabase.from('perfis').update(patch).eq('id', perfilId).select('id');
   if (error) return { error: error.message };
+  if (!data || data.length === 0) {
+    return { error: 'Nada foi alterado: seu cargo não tem permissão para mudar a situação desta pessoa.' };
+  }
   // A situação entra na composição de equipes guardada (`composicaoCache.ts`)
   // e em quem fica fora do ranking.
   invalidarComposicaoEquipes();

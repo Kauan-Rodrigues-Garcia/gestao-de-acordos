@@ -595,7 +595,7 @@ export function AnalyticsPanel({
               novo projeta contra a meta e os dias úteis, não contra dias
               corridos, e dois números chamados "projeção" na mesma tela
               discordariam por construção. */}
-          {!carregando && isPP && (
+          {!carregando && !analiticoDash.erro && isPP && (
             <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <motion.div
                 variants={itemVariants}

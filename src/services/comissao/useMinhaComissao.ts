@@ -153,7 +153,7 @@ export function useMinhaComissao(params: { aberto: boolean; mes: string }): Minh
 
   const pecasDoMes = pecas && pecas.chave === chave ? pecas : null;
   // Sem o analítico no banco, o realizado seria zero — e zero parece resultado.
-  const erro = !!pecasDoMes?.erro || !analitico.dbAtiva;
+  const erro = !!pecasDoMes?.erro || !analitico.dbAtiva || !!analitico.erro;
 
   const resultado = useMemo<ResultadoComissao | null>(() => {
     if (!ativo || !pecasDoMes || erro || !realizado || !analitico.carregado) return null;

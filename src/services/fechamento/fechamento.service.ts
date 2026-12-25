@@ -275,7 +275,7 @@ async function buscarMetasDoMes(
       .from('metas')
       .select('tipo, referencia_id, meta_valor')
       .eq('empresa_id', empresaId).eq('mes', mesNum).eq('ano', ano);
-    if (semExtras.error) return mapa;
+    if (semExtras.error) throw new Error(naoLeu('as metas', semExtras.error.message));
     data = semExtras.data as MetaLinha[] | null;
   } else {
     data = comExtras.data as MetaLinha[] | null;
@@ -319,6 +319,14 @@ function metaDoGrupo(
   return soma > 0 ? soma : null;
 }
 
+/**
+ * O relatório vai para reunião: se uma leitura falhou, ele NÃO sai (25/12/2026).
+ * Antes saía com R$ 0,00 e com cara de pronto.
+ */
+function naoLeu(oQue: string, detalhe: string): string {
+  return `O relatório não foi gerado porque não foi possível ler ${oQue}. Tente de novo. (${detalhe})`;
+}
+
 export async function montarFechamento(
   params: ParametrosFechamento,
 ): Promise<DadosFechamento> {
@@ -343,7 +351,17 @@ export async function montarFechamento(
     ehMesAtual(mes) ? Promise.resolve(null) : buscarSetoresDoRetrato(params.empresaId, mes),
   ]);
 
+  if (analitico.error)     throw new Error(naoLeu('os recebimentos do mês', analitico.error));
+  if (perfisResp.error)    throw new Error(naoLeu('os operadores', perfisResp.error.message));
+  if (setoresResp.error)   throw new Error(naoLeu('os setores', setoresResp.error.message));
+  if (exclusoesResp.erro)  throw new Error(naoLeu('a composição dos setores', exclusoesResp.erro));
+  if (cfg.erro)            throw new Error(naoLeu('os dias úteis do mês', cfg.erro));
+
   const linhas = analitico.data;
+  // A composição das equipes devolve vazio quando a leitura falha.
+  if (params.nivel !== 'operador' && linhas.length > 0 && Object.keys(fontes.operadorEquipeMap).length === 0) {
+    throw new Error(naoLeu('as equipes', 'nenhuma equipe retornada'));
+  }
   const config: MetasConfigMes | null = cfg.data;
   const quartisConfig: QuartilConfig[] = config?.quartis?.length ? config.quartis : QUARTIS_PADRAO;
   const temCarimbo = temCarimboDeSetor(linhas);
@@ -549,7 +567,8 @@ export async function montarFechamento(
   // Sai da RPC de resumo, e não da agregação local: para o OPERADOR a RPC
   // devolve apenas as linhas dele (é SECURITY DEFINER e deriva o escopo de
   // auth.uid()), o que já é a regra "cada um só baixa o que é seu".
-  const { data: resumoOperadores } = await buscarResumoOperadoresAnalitico(params.empresaId, mes);
+  const { data: resumoOperadores, error: erroResumo } = await buscarResumoOperadoresAnalitico(params.empresaId, mes);
+  if (erroResumo) throw new Error(naoLeu('o resumo por operador', erroResumo));
 
   const linhaDeOperador = (r: {
     operador_id: string; operador_usuario: string; operador_nome: string | null;
@@ -663,9 +682,10 @@ export async function montarFechamento(
   // sentido: "quem mais recebeu no dia" é comparação entre pessoas.
   let destaques: DestaqueDiaFechamento[] = [];
   if (params.nivel !== 'operador') {
-    const { data: dest } = await buscarDestaquesDoMes(
+    const { data: dest, error: erroDestaques } = await buscarDestaquesDoMes(
       params.empresaId, mes, null, params.nivel === 'setor' ? params.setorId : null,
     );
+    if (erroDestaques) avisos.push('Os destaques do dia não puderam ser lidos e ficaram fora deste relatório.');
     destaques = dest.map(d => ({
       dia: d.dia,
       diaRotulo: rotuloDiaCurto(d.dia),

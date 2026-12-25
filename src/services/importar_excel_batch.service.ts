@@ -6,22 +6,26 @@
  * categoria (novo/disponivel/extra/direto/duplicado-autorizado).
  *
  * Espelha os Casos A/B/C já implementados em `AcordoNovoInline` mas em
- * modo não-interativo (batch). Reutiliza os serviços existentes:
- *   - `enviarParaLixeira` (lixeira_acordos.service) — Caso C
- *   - `criarNotificacao` (notificacoes.service)    — A/B/C
- *   - `supabase.from('acordos')` / ('nr_registros') / ('logs_sistema')
+ * modo não-interativo (batch).
+ *
+ * O acordo do colega só é tocado pelas MESMAS funções do banco que a tela usa
+ * (25/12/2026): `fn_vincular_extra_ao_direto` (A), `fn_converter_para_extra`
+ * (B) e `fn_transferir_acordo_nr` com a sessão do líder que autorizou (C). Até
+ * então a planilha escrevia direto na tabela; o banco recusa escrita no acordo
+ * alheio devolvendo zero linhas, sem erro, e o NR acabava em duas mãos ou o
+ * acordo antigo sumia sem cópia na Lixeira.
  *
  * NÃO importa NRs 'duplicado' sem autorização — eles permanecem bloqueados
  * e são devolvidos em `bloqueados` para o caller exibir.
  */
 
 import { supabase } from '@/lib/supabase';
-import type { Acordo } from '@/lib/supabase';
 import type { Database } from '@/lib/database.types';
 import { ufDoAcordo } from '@/lib/index';
 import { acordoTemCpf } from '@/lib/cpf';
 import { criarNotificacao } from './notificacoes.service';
-import { enviarParaLixeira } from './lixeira.service';
+import { mensagemErroTransferencia, transferirAcordoNoServidor } from './desligamento.service';
+import { converterParaExtra, vincularExtraAoDireto } from './diretoExtraRpc';
 import { registrarLog } from './logs.service';
 import type { ClassificacaoNR } from './classificar_nrs_import.service';
 
@@ -51,6 +55,8 @@ export interface ProcessarBatchParams {
     uid:    string;
     nome:   string;
     perfil: string;
+    /** Sessão do líder: é com ela que o banco aceita a transferência. */
+    token?: string;
   } | null;
   /** Operador que está importando. */
   operadorAtual: { id: string; nome: string };
@@ -255,6 +261,22 @@ export async function processarImportacaoEmLote(
   return resultado;
 }
 
+/** Os dados do acordo no formato das funções de vínculo do banco. */
+function dadosDoVinculo(p: PayloadAcordoImport) {
+  const r = p.registro;
+  const texto = (v: unknown) => (typeof v === 'string' ? v : '');
+  return {
+    valor:       Number(r.valor) || 0,
+    vencimento:  texto(r.vencimento),
+    nomeCliente: texto(r.nome_cliente),
+    tipo:        texto(r.tipo) || 'boleto',
+    nrCliente:   texto(r.nr_cliente),
+    instituicao: texto(r.instituicao),
+    whatsapp:    texto(r.whatsapp) || null,
+    parcelas:    Number(r.parcelas) || 1,
+  };
+}
+
 /** ── CASO A: insere como EXTRA. ──────────────────────────────────────
  *  Com `donoAtual` → extra vinculado ao DIRETO do outro operador.
  *  Sem `donoAtual` (extra órfão, vindo da aba EXTRA) → extra sem vínculo;
@@ -275,9 +297,10 @@ async function aplicarCasoA(
     vinculo_operador_nome: dono?.operadorNome ?? null,
   };
 
-  const { error: errInsert } = await supabase.from('acordos').insert(registro as AcordoInsert);
-  if (errInsert) {
-    erros.push(`Linha ${p.linhaOriginal} (EXTRA): ${errInsert.message}`);
+  const { data: novo, error: errInsert } = await supabase
+    .from('acordos').insert(registro as AcordoInsert).select('id').single();
+  if (errInsert || !novo) {
+    erros.push(`Linha ${p.linhaOriginal} (EXTRA): ${errInsert?.message ?? 'o acordo não foi gravado'}`);
     return false;
   }
 
@@ -285,13 +308,18 @@ async function aplicarCasoA(
   if (!dono) return true;
 
   // Referencia o acordo EXTRA no DIRETO do outro operador.
-  await supabase
-    .from('acordos')
-    .update({
-      vinculo_operador_id:   params.operadorAtual.id,
-      vinculo_operador_nome: params.operadorAtual.nome,
-    })
-    .eq('id', dono.acordoId);
+  const errVinculo = await vincularExtraAoDireto({
+    diretoId:          dono.acordoId,
+    extraOperadorId:   params.operadorAtual.id,
+    extraOperadorNome: params.operadorAtual.nome,
+    ...dadosDoVinculo(p),
+  });
+  if (errVinculo) {
+    // Igual à tela: sem o vínculo não fica meia dupla gravada.
+    await supabase.from('acordos').delete().eq('id', novo.id);
+    erros.push(`Linha ${p.linhaOriginal} (EXTRA, vínculo com ${dono.operadorNome}): ${errVinculo.message}`);
+    return false;
+  }
   await criarNotificacao({
     usuario_id: dono.operadorId,
     titulo:     '📎 Novo acordo EXTRA vinculado ao seu',
@@ -316,22 +344,17 @@ async function aplicarCasoBCruzado(
   const dono = classif.donoAtual;
   if (!dono) { erros.push(`Linha ${p.linhaOriginal}: dono ausente no Caso B`); return false; }
 
-  // 1. Rebaixar o acordo anterior a EXTRA.
-  const { error: errRebaixar } = await supabase
-    .from('acordos')
-    .update({
-      tipo_vinculo:          'extra',
-      vinculo_operador_id:   params.operadorAtual.id,
-      vinculo_operador_nome: params.operadorAtual.nome,
-    })
-    .eq('id', dono.acordoId);
+  // 1 e 2. O acordo anterior vira EXTRA e solta o NR, juntos, no banco.
+  const errRebaixar = await converterParaExtra({
+    acordoId:               dono.acordoId,
+    novoDiretoOperadorId:   params.operadorAtual.id,
+    novoDiretoOperadorNome: params.operadorAtual.nome,
+    ...dadosDoVinculo(p),
+  });
   if (errRebaixar) {
-    erros.push(`Linha ${p.linhaOriginal} (rebaixar): ${errRebaixar.message}`);
+    erros.push(`Linha ${p.linhaOriginal} (rebaixar o acordo de ${dono.operadorNome}): ${errRebaixar.message}`);
     return false;
   }
-
-  // 2. Liberar o NR do operador anterior.
-  await supabase.from('nr_registros').delete().eq('acordo_id', dono.acordoId);
 
   // 3. Inserir novo acordo como DIRETO vinculado ao antigo EXTRA.
   const registroDireto = {
@@ -373,46 +396,29 @@ async function aplicarCasoC(
     return false;
   }
 
-  // 1. Buscar acordo anterior completo.
-  const { data: acordoAntData } = await supabase
-    .from('acordos')
-    .select(
-      'id, nome_cliente, valor, vencimento, status, operador_id, empresa_id, nr_cliente, instituicao',
-    )
-    .eq('id', dono.acordoId)
-    .maybeSingle();
-
-  // 2. Enviar para a lixeira.
-  if (acordoAntData) {
-    await enviarParaLixeira({
-      acordo:              acordoAntData as Acordo,
-      motivo:              'transferencia_nr',
-      operadorNome:        dono.operadorNome,
-      autorizadoPorId:     autorizador.uid,
-      autorizadoPorNome:   autorizador.nome,
-      transferidoParaId:   params.operadorAtual.id,
-      transferidoParaNome: params.operadorAtual.nome,
-    });
-  }
-
-  // 3. Deletar acordo anterior (trigger remove nr_registros).
-  const { error: errDelete } = await supabase
-    .from('acordos')
-    .delete()
-    .eq('id', dono.acordoId);
-  if (errDelete) {
-    erros.push(`Linha ${p.linhaOriginal} (DELETE anterior): ${errDelete.message}`);
+  // 1. Cópia na Lixeira e exclusão do anterior, juntas, no banco e com a sessão
+  //    do líder. Deu errado: nada saiu do lugar, e a linha não entra.
+  const anterior = await transferirAcordoNoServidor({
+    acordoId:       dono.acordoId,
+    novoOperadorId: params.operadorAtual.id,
+    token:          autorizador.token,
+  });
+  if (!anterior.ok) {
+    erros.push(`Linha ${p.linhaOriginal} (transferência): ${mensagemErroTransferencia(anterior.erro)}`);
     return false;
   }
 
-  // 4. Inserir novo acordo.
+  // 2. Inserir novo acordo.
   const { error: errInsert } = await supabase.from('acordos').insert(p.registro as AcordoInsert);
   if (errInsert) {
-    erros.push(`Linha ${p.linhaOriginal} (INSERT novo): ${errInsert.message}`);
+    erros.push(
+      `Linha ${p.linhaOriginal}: o ${params.labelNr} ${p.nr} já saiu de ${dono.operadorNome} (cópia na Lixeira), `
+      + `mas o acordo novo não foi gravado: ${errInsert.message}. Lance este acordo à mão.`,
+    );
     return false;
   }
 
-  // 5. Registro na trilha de auditoria.
+  // 3. Registro na trilha de auditoria.
   //
   // As triggers do banco registram o delete e o insert; o que só este ponto sabe
   // é que a troca de titularidade veio de uma PLANILHA e foi autorizada por um
@@ -428,14 +434,14 @@ async function aplicarCasoC(
     tabela:     'acordos',
     registroId: dono.acordoId,
     alvoTipo:   'acordo',
-    alvoRotulo: `NR ${p.nr} — ${acordoAntData?.nome_cliente ?? p.nomeCliente}`,
+    alvoRotulo: `NR ${p.nr} — ${anterior.nome_cliente ?? p.nomeCliente}`,
     origem:     'importacao',
     detalhes: {
       nr:                p.nr,
-      nome_cliente:      acordoAntData?.nome_cliente ?? p.nomeCliente,
-      valor:             acordoAntData?.valor ?? null,
-      vencimento:        acordoAntData?.vencimento ?? null,
-      status_anterior:   acordoAntData?.status ?? null,
+      nome_cliente:      anterior.nome_cliente ?? p.nomeCliente,
+      valor:             anterior.valor ?? null,
+      vencimento:        anterior.vencimento ?? null,
+      status_anterior:   anterior.status ?? null,
       aprovado_por:      autorizador.nome,
       aprovado_por_id:   autorizador.uid,
       operador_anterior: dono.operadorId,
@@ -446,12 +452,12 @@ async function aplicarCasoC(
     },
   });
 
-  // 6. Notificar operador anterior.
+  // 4. Notificar operador anterior.
   await criarNotificacao({
     usuario_id: dono.operadorId,
     titulo:     'Acordo transferido pelo líder (importação)',
     mensagem:
-      `O ${params.labelNr} "${p.nr}" (${acordoAntData?.nome_cliente ?? p.nomeCliente}) ` +
+      `O ${params.labelNr} "${p.nr}" (${anterior.nome_cliente ?? p.nomeCliente}) ` +
       `foi transferido para ${params.operadorAtual.nome} ` +
       `via importação de planilha com autorização de ${autorizador.nome}. ` +
       `Seu acordo foi movido para a lixeira.`,

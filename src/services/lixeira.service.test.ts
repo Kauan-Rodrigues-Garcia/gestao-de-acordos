@@ -4,7 +4,7 @@
  * Cobre as 4 funções exportadas do serviço de lixeira:
  *   - enviarParaLixeira (snapshot completo + motivo + autorização)
  *   - fetchLixeira (lista ordenada por excluido_em desc, com limit)
- *   - esvaziarLixeira (delete por empresa)
+ *   - esvaziarLixeira (delete só dos ids informados)
  *   - deletarItemLixeira (delete por id)
  *
  * Abordagem: builder chainable thenable (mesmo padrão adotado em
@@ -58,6 +58,10 @@ function createBuilder(table: string) {
     }),
     eq: vi.fn((col: string, val: unknown) => {
       currentCall!.filters.push(['eq', col, val]);
+      return builder;
+    }),
+    in: vi.fn((col: string, val: unknown) => {
+      currentCall!.filters.push(['in', col, val]);
       return builder;
     }),
     lt: vi.fn((col: string, val: unknown) => {
@@ -259,13 +263,11 @@ describe('fetchLixeira', () => {
     expect(calls[0].limit).toBe(50);
   });
 
-  it('retorna [] quando há erro', async () => {
+  it('lança quando há erro — falha não pode parecer lixeira vazia', async () => {
     nextResult = { data: null, error: { message: 'fail' } };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const r = await fetchLixeira('emp-1');
-
-    expect(r).toEqual([]);
+    await expect(fetchLixeira('emp-1')).rejects.toThrow('fail');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -280,22 +282,38 @@ describe('fetchLixeira', () => {
 // ── esvaziarLixeira ─────────────────────────────────────────────────────────
 
 describe('esvaziarLixeira', () => {
-  it('deleta todos os itens da empresa', async () => {
-    nextResult = { data: null, error: null };
-    const r = await esvaziarLixeira('emp-1');
+  it('apaga só os ids informados, e nunca a empresa inteira', async () => {
+    nextResult = { data: [{ id: 'l1' }, { id: 'l2' }], error: null };
+    const r = await esvaziarLixeira(['l1', 'l2']);
 
-    expect(r).toEqual({ ok: true });
+    expect(r).toEqual({ apagados: ['l1', 'l2'] });
     expect(calls[0].operation).toBe('delete');
-    expect(calls[0].filters).toEqual([['eq', 'empresa_id', 'emp-1']]);
+    expect(calls[0].filters).toEqual([['in', 'id', ['l1', 'l2']]]);
+  });
+
+  it('devolve só o que o banco deixou apagar', async () => {
+    nextResult = { data: [{ id: 'l1' }], error: null };
+    expect(await esvaziarLixeira(['l1', 'l2'])).toEqual({ apagados: ['l1'] });
+  });
+
+  it('vai em lotes de 100', async () => {
+    nextResult = { data: [], error: null };
+    await esvaziarLixeira(Array.from({ length: 201 }, (_, i) => `l${i}`));
+    expect(calls.map(c => (c.filters[0][2] as string[]).length)).toEqual([100, 100, 1]);
+  });
+
+  it('sem ids, não chama o banco', async () => {
+    expect(await esvaziarLixeira([])).toEqual({ apagados: [] });
+    expect(calls).toHaveLength(0);
   });
 
   it('retorna erro quando delete falha', async () => {
     nextResult = { data: null, error: { message: 'forbidden' } };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const r = await esvaziarLixeira('emp-1');
+    const r = await esvaziarLixeira(['l1']);
 
-    expect(r).toEqual({ ok: false, error: 'forbidden' });
+    expect(r).toEqual({ apagados: [], error: 'forbidden' });
     warn.mockRestore();
   });
 });
@@ -419,6 +437,15 @@ describe('regras de restaurar', () => {
 
   it('sem a chave, ninguém', () => {
     expect(podeRestaurarItemLixeira({ motivo: 'exclusao_manual', excluido_por_id: 'eu' }, { ...lider, temChave: false })).toBe(false);
+  });
+
+  it('traduz as recusas novas (migration 20261225100000)', () => {
+    expect(mensagemRestaurarLixeira('LIXEIRA_NR_OCUPADO: o NR 123 esta com Maria Silva hoje. Restaurar deixaria duas pessoas com ele.'))
+      .toBe('O NR 123 está com Maria Silva hoje. Restaurar deixaria duas pessoas com o mesmo acordo.');
+    expect(mensagemRestaurarLixeira('LIXEIRA_REFEITO: o Codigo 9 foi lancado de novo em 24/12 10:30 pelo proprio operador. Restaurar duplicaria.'))
+      .toBe('O Código 9 foi lançado de novo em 24/12 10:30 pelo próprio operador. Restaurar duplicaria o acordo.');
+    expect(mensagemRestaurarLixeira('LIXEIRA_PARCELA_OCUPADA: a parcela 2 do NR 123 ja foi lancada de novo.'))
+      .toBe('A parcela 2 do NR 123 já foi lançada de novo. Restaurar duplicaria a parcela.');
   });
 
   it('traduz a recusa de NR retomado com quem e quando', () => {

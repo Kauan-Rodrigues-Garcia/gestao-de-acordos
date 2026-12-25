@@ -33,7 +33,6 @@ import {
 } from '@/lib/desfazerPago';
 import { useTenant } from '@/lib/tenant-config';
 import { acordoTemCpf } from '@/lib/cpf';
-import { alternarSelecaoDoDia } from '@/lib/acordosPorDia';
 import { primeiroDiaDoMes, ultimoDiaDoMes } from '@/lib/mesReferencia';
 import { useMesGlobal } from '@/providers/MesProvider';
 import { useSubAbaUso } from '@/providers/RastreioUsoProvider';
@@ -45,9 +44,7 @@ import { useEmpresaTags } from '@/hooks/useEmpresaTags';
 import { toast } from 'sonner';
 import type { ItemFila } from '@/components/ModalFilaWhatsApp';
 import { comOcultarExtraComPar } from '@/services/acordos.service';
-import { liberarNrPorAcordoId } from '@/services/nr_registros.service';
-import { enviarParaLixeira } from '@/services/lixeira.service';
-import { registrarLog } from '@/services/logs.service';
+import { gravarNoAcordo } from '@/services/gravarNoAcordo.service';
 import type { ReagendarParams } from '@/components/ModalReagendar';
 import { useParcelasExistentes } from '@/hooks/useParcelasExistentes';
 import { podeReagendar, avisoParcelaJaAgendada } from '@/services/reagendamento/reagendamento';
@@ -55,6 +52,8 @@ import { agendarProximaParcela } from '@/services/reagendamento/agendarProximaPa
 import { PER_PAGE, buildMensagem, getPageNumbers } from '@/pages/Dashboard/helpers';
 import { TableSkeleton } from './TableSkeleton';
 import { useAlcanceAcordos } from './useAlcanceAcordos';
+import { useExclusaoDeAcordos } from './useExclusaoDeAcordos';
+import { FalhaNaLeitura } from '@/components/FalhaNaLeitura';
 import { SeletorAlcance } from './SeletorAlcance';
 import { PPTableFilters, SeletorMesCofen } from './cofen/PPTableFilters';
 import { PPTableBody, PPColunas } from './cofen/PPTableBody';
@@ -111,12 +110,9 @@ export function AcordosCofen() {
   // Monitoramento de uso: a sub-aba, como na mesa de Nosso produto.
   useSubAbaUso(activeTab);
 
-  const [selecionados,            setSelecionados]            = useState<string[]>([]);
-  useEffect(() => { setSelecionados([]); }, [currentPage, filtroStatus, filtroTipo, activeTab]);
   const [atualizandoStatus,       setAtualizandoStatus]       = useState<string | null>(null);
   const [filaAberta,              setFilaAberta]              = useState(false);
   const [filaWhatsApp,            setFilaWhatsApp]            = useState<ItemFila[]>([]);
-  const [excluindoId,             setExcluindoId]             = useState<string | null>(null);
   const [confirmandoExclusao,     setConfirmandoExclusao]     = useState<Acordo | null>(null);
   const [confirmandoExclusaoLote, setConfirmandoExclusaoLote] = useState(false);
   const [reagendarAcordo,         setReagendarAcordo]         = useState<AcordoComVinculo | null>(null);
@@ -162,7 +158,7 @@ export function AcordosCofen() {
     }, { replace: true });
   }
 
-  const { acordos, totalCount, loading, atualizando, refetch, patchAcordo, removeAcordo, addAcordo, realtimeStatus } = useAcordos(
+  const { acordos, totalCount, loading, atualizando, error: erroLeitura, refetch, patchAcordo, removeAcordo, addAcordo, realtimeStatus } = useAcordos(
     acordoFoco ? {
       // Os filtros da tela (mês, aba, visão) esconderiam o acordo de outro mês.
       ids: [acordoFoco], page: 1, perPage: PER_PAGE,
@@ -184,6 +180,15 @@ export function AcordosCofen() {
     // Acordo vinculado uma vez só (11/11/2026) — ver `comOcultarExtraComPar`.
     }, filtroVinculo === 'todos'),
   );
+
+  const exclusao = useExclusaoDeAcordos({
+    acordos, isPP, empresaId: empresa?.id, removeAcordo, refetch,
+    recorte: JSON.stringify([
+      acordoFoco, buscaConsulta, statusFiltroComputed, filtroTipo, filtroData, mesFiltro,
+      colFiltroEstado, isVisaoIndividual, filtroSetor, equipeFiltroAtivo, filtroVinculo,
+    ]),
+  });
+  const { selecionados, setSelecionados, excluindoId, toggleSelecionado, selecionarTodos, alternarDia } = exclusao;
 
   const acordosDeHoje = useMemo(() =>
     acordosHoje.filter(a => a.vencimento === hoje),
@@ -356,19 +361,6 @@ export function AcordosCofen() {
     setColFiltroEstado(''); setCurrentPage(1);
   }
 
-  function toggleSelecionado(id: string) {
-    setSelecionados(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]);
-  }
-
-  function selecionarTodos() {
-    if (selecionados.length === acordos.length) setSelecionados([]);
-    else setSelecionados(acordos.map(a => a.id));
-  }
-
-  function alternarDia(idsDoDia: string[]) {
-    setSelecionados(prev => alternarSelecaoDoDia(prev, idsDoDia));
-  }
-
   function marcarComoPago(acordo: AcordoComVinculo) {
     if (acordo.status === 'nao_pago') {
       setConfirmarPgtoAcordo(acordo);
@@ -385,16 +377,12 @@ export function AcordosCofen() {
     setAtualizandoStatus(id);
     // Recebimento é atribuído ao vencimento → grava a data escolhida no vencimento
     patchAcordo(id, { status: 'pago', vencimento: dataPagamento });
-    const updatePayload: Record<string, unknown> = {
+    const erro = await gravarNoAcordo(id, {
       status: 'pago', data_pagamento: dataPagamento, vencimento: dataPagamento,
-    };
-    let { error } = await supabase.from('acordos').update(updatePayload).eq('id', id);
-    if (error && (String(error.code) === '42703' || String(error.code) === '400' || error.message?.toLowerCase().includes('column'))) {
-      ({ error } = await supabase.from('acordos').update({ status: 'pago', vencimento: dataPagamento }).eq('id', id));
-    }
-    if (error) {
+    });
+    if (erro) {
       patchAcordo(id, { status: statusAnterior, vencimento: vencimentoAnterior });
-      toast.error('Erro ao atualizar status');
+      toast.error(`O acordo não foi marcado como pago. ${erro}`, { duration: 7000 });
     } else {
       // Por 5 min o botão de pago da linha vira «Desfazer» (08/10/2026).
       guardarPagoDesfazivel(id, {
@@ -477,60 +465,16 @@ export function AcordosCofen() {
     prepararFila(lista);
   }
 
+  // Copiar para a Lixeira e apagar acontecem juntos no banco. O par
+  // Direto/Extra e o NR são cuidados pelos gatilhos. Ver `useExclusaoDeAcordos`.
   async function excluirAcordo(a: Acordo) {
     setConfirmandoExclusao(null);
-    setExcluindoId(a.id);
-    // O par Direto/Extra é tratado no banco, no próprio DELETE
-    // (`trg_vinculo_par_del`, migration 20261030235500).
-    await enviarParaLixeira({ acordo: a, motivo: 'exclusao_manual', operadorNome: perfil?.nome ?? perfil?.email ?? undefined });
-    const { error } = await supabase.from('acordos').delete().eq('id', a.id);
-    if (error) { toast.error('Erro ao excluir acordo: ' + error.message); }
-    else {
-      liberarNrPorAcordoId(a.id);
-      // Auditada pela trigger `trg_log_acordos` (migration 20260812a).
-      removeAcordo(a.id);
-      toast.success(`Acordo #${a.nr_cliente} excluído!`);
-    }
-    setExcluindoId(null);
+    await exclusao.excluirUm(a);
   }
 
   async function excluirSelecionados() {
     setConfirmandoExclusaoLote(false);
-    const ids = [...selecionados];
-    const acordosParaExcluir = acordos.filter(a => ids.includes(a.id));
-    setExcluindoId('__lote__');
-    try {
-      await Promise.allSettled(acordosParaExcluir.map(acordo =>
-        enviarParaLixeira({ acordo, motivo: 'exclusao_manual', operadorNome: perfil?.nome ?? perfil?.email ?? undefined }),
-      ));
-      const { error } = await supabase.from('acordos').delete().in('id', ids);
-      if (error) { toast.error(`Erro ao excluir acordos: ${error.message}`); return; }
-      ids.forEach(id => liberarNrPorAcordoId(id));
-      ids.forEach(id => removeAcordo(id));
-      // Cada acordo tem seu log pela trigger. O que falta é o fato de terem
-      // saído juntos, num único clique — um log de lote em vez de N iguais.
-      void registrarLog({
-        acao: 'acordo_excluido_em_lote',
-        categoria: 'acordo',
-        severidade: 'aviso',
-        descricao: `Excluiu ${ids.length} acordo(s) em uma única ação`,
-        empresaId: empresa?.id ?? null,
-        tabela: 'acordos',
-        alvoTipo: 'acordo',
-        detalhes: {
-          quantidade: ids.length,
-          acordos: acordosParaExcluir
-            .slice(0, 50)
-            .map(a => `NR ${a.nr_cliente} — ${a.nome_cliente}`),
-          truncado: acordosParaExcluir.length > 50,
-          origem_tela: 'acordos',
-        },
-      });
-      setSelecionados([]);
-      toast.success(`${ids.length} acordo(s) excluído(s) com sucesso!`);
-    } finally {
-      setExcluindoId(null);
-    }
+    await exclusao.excluirLote();
   }
 
   const totalPages = Math.ceil(totalCount / PER_PAGE);
@@ -622,9 +566,15 @@ export function AcordosCofen() {
             </div>
           )}
 
+          {erroLeitura && acordos.length > 0 && (
+            <FalhaNaLeitura faixa oQue="os acordos" aoTentar={() => { void refetch(); }} tentando={atualizando} />
+          )}
+
           <Card className="border-border" data-tour="tabela-acordos">
             <CardContent className="p-0">
-              {loading ? <TableSkeleton /> : (
+              {loading ? <TableSkeleton /> : erroLeitura && acordos.length === 0 ? (
+                <FalhaNaLeitura oQue="os acordos" aoTentar={() => { void refetch(); }} tentando={atualizando} />
+              ) : (
                 <div className="overflow-x-auto">
                   {/* `table-fixed` + `PPColunas`: toda linha com a mesma largura de
                       coluna. Abaixo da largura mínima, rola para o lado. */}
@@ -634,7 +584,7 @@ export function AcordosCofen() {
                       <tr className="border-b border-border bg-muted/30">
                         <th className="px-3 py-3">
                           <input type="checkbox" className="rounded border-border"
-                            checked={selecionados.length === acordos.length && acordos.length > 0}
+                            checked={exclusao.paginaToda}
                             onChange={selecionarTodos}
                           />
                         </th>
@@ -715,6 +665,7 @@ export function AcordosCofen() {
           onConfirmExclusao={excluirAcordo}
           confirmandoExclusaoLote={confirmandoExclusaoLote}
           selecionados={selecionados}
+          foraDaPagina={exclusao.foraDaPagina}
           onCancelExclusaoLote={() => setConfirmandoExclusaoLote(false)}
           onConfirmExclusaoLote={excluirSelecionados}
           reagendarAcordo={reagendarAcordo}

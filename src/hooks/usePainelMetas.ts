@@ -115,6 +115,10 @@ export interface DadosPainelMetas {
   dbAtiva: boolean;
   /** Nenhuma linha de analítico no mês — mostra aviso em vez de zeros. */
   semRelatorio: boolean;
+  /** A leitura dos recebimentos falhou — o painel avisa em vez de mostrar zeros. */
+  erro: boolean;
+  tentando: boolean;
+  tentarDeNovo: () => void;
 
   diasUteisTotal: number;
   /** Feriados cadastrados do mês — os mesmos que tiram dia útil da meta. */
@@ -866,7 +870,10 @@ export function usePainelMetas(params: ParametrosPainelMetas): DadosPainelMetas 
   return {
     carregando,
     dbAtiva: ativo && analitico.dbAtiva,
-    semRelatorio: analitico.carregado && analitico.linhas.length === 0,
+    semRelatorio: analitico.carregado && !analitico.erro && analitico.linhas.length === 0,
+    erro: !!analitico.erro,
+    tentando: !!analitico.tentando,
+    tentarDeNovo: () => { void analitico.refetch(); },
 
     diasUteisTotal,
     feriados,

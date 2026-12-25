@@ -39,7 +39,7 @@ import { useTenant } from '@/lib/tenant-config';
 import { cn } from '@/lib/utils';
 import {
   buscarEquipesComOperadores, buscarResumoOperadoresAnalitico, buscarSetoresDoRetrato, buscarAlternativosDoRetrato,
-  buscarTotalOrfaosPorSetor, buscarTotalPorSetor, buscarCreditosDeOrigem, buscarAjustesComoLinhasDia,
+  buscarTotalOrfaosPorSetor, buscarTotalPorSetor, buscarCreditosDeOrigem,
   mapaSetorDaEquipe, operadoresDoSetor, operadoresDaEquipe,
   type EquipeAnalitico, type OperadorEquipeInfo, type ResumoOperadorAnalitico,
 } from '@/services/analitico/analitico.service';
@@ -437,18 +437,17 @@ export default function PainelLider() {
     if (!isPP || !empresa?.id) return;
     let cancel = false;
     setLoadingDiario(true);
-    // O gráfico da regra Cofen lê o diário; o ajuste de recebimento (que não
-    // está no diário) vem junto, cada um no dia em que foi lançado — a mesma
-    // composição de `carregarGraficoEquipe` no celular.
+    // O gráfico da regra Cofen lê o diário. O ajuste de recebimento, que não
+    // está no diário, quem soma é o `GraficoRecebimento` — e só ele: somado
+    // aqui também, cada ajuste contava duas vezes (25/12/2026).
     // O 945 do setor Cofen vem junto: com o setor inteiro em tela, o gráfico
     // lê ele em vez do diário (ver `graficoPeloPagamento`).
     void Promise.all([
       buscarResumoMensalDiario(empresa.id, mesStr),
-      buscarAjustesComoLinhasDia(empresa.id, mesStr),
       carregarPagamentoSetorPorDia(empresa.id, mesStr).catch((): PagamentoSetor | null => null),
-    ]).then(([res, ajustes, pagamento]) => {
+    ]).then(([res, pagamento]) => {
       if (cancel) return;
-      setResumoDiario({ ...res, linhasDia: [...res.linhasDia, ...ajustes] });
+      setResumoDiario(res);
       setPagamento945(pagamento);
       setLoadingDiario(false);
     });

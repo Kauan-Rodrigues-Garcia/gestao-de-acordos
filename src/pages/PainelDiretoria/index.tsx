@@ -44,6 +44,7 @@ import { KpiCard, SectionLabel, KpiSkeletons, SetorRow, CustomTooltip, CustomPie
 import { useSetoresExtras } from './useSetoresExtras';
 import { ReceitaDistribuicaoPP } from './ReceitaDistribuicaoPP';
 import { MetaSection } from './MetaSection';
+import { FalhaNaLeitura } from '@/components/FalhaNaLeitura';
 import { ExtrasSection } from './ExtrasSection';
 import { DiretoriaVisaoGeral } from './DiretoriaVisaoGeral';
 import { VisaoGeralPorCidade } from './visaoGeral/VisaoGeralPorCidade';
@@ -362,7 +363,8 @@ export default function PainelDiretoria() {
   const totalAgendadoGeral = setoresAgendamento.reduce((s, x) => s + x.totalAgendado, 0);
   const mesNome = rotuloDoMes(mesAnalise);
   const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const carregando = loading || escopoPendente;
+  // Com a leitura falhada os cards ficam em espera, com o aviso em cima: zero não é resultado.
+  const carregando = loading || escopoPendente || analiticoDash.erro;
 
   /*
    * A aba do relatório 59 é de super_admin, e o gate é por CARGO em vez de uma
@@ -640,6 +642,9 @@ export default function PainelDiretoria() {
 
       {/* ── KPIs principais ─────────────────────────────────────────────────────── */}
       <SectionLabel>Indicadores-chave do mês</SectionLabel>
+      {analiticoDash.erro && (
+        <FalhaNaLeitura oQue="os recebimentos do mês" aoTentar={() => { void analiticoDash.refetch(); }} tentando={analiticoDash.tentando} />
+      )}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         {carregando ? <KpiSkeletons count={5} /> : (
           <>

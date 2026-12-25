@@ -1023,7 +1023,7 @@ export default function AdminUsuarios() {
       empresaId:   empresaAtual?.id ?? null,
       isPaguePlay: tenant.isPaguePlay,
     });
-    if (error) { toast.error('Erro ao alterar situação'); return; }
+    if (error) { toast.error(error, { duration: 7000 }); return; }
     toast.success(
       sit === 'ativo' ? 'Usuário marcado como ativo'
       : 'Usuário desligado (sem acesso; acordos liberados para retabulação)',
@@ -1038,7 +1038,7 @@ export default function AdminUsuarios() {
     const { error } = await definirSituacao(operadorId, 'desligado', {
       empresaId: empresaAtual?.id ?? null, isPaguePlay: tenant.isPaguePlay,
     });
-    if (error) { toast.error('Erro ao desligar'); return; }
+    if (error) { toast.error(error, { duration: 7000 }); return; }
     toast.success('Usuário desligado (sem acesso; acordos liberados para retabulação)');
     recarregarSituacoes();
   }
@@ -1879,7 +1879,8 @@ export default function AdminUsuarios() {
                 // Reativar devolve `arquivado = false` e libera o login. Os
                 // vínculos de acordo NÃO voltam: eles foram soltos no
                 // arquivamento e o NR já pode estar com outra pessoa.
-                await definirSituacao(p.id, 'ativo');
+                const { error } = await definirSituacao(p.id, 'ativo');
+                if (error) toast.error(error, { duration: 7000 });
                 await fetchDados();
               }}
             />

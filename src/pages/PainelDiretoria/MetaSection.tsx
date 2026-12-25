@@ -4,6 +4,7 @@ import { Target, CheckCircle2, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatBRL } from '@/lib/money';
 import { formatarPctDaMeta } from '@/lib/projecaoMetas';
+import { metaNaUnidade } from '@/lib/unidadeValor';
 
 interface MetaSectionProps {
   meta: { meta_valor: number };
@@ -21,6 +22,10 @@ export const MetaSection = memo(function MetaSection({
   meta, percMeta, isPP, valorHOMes, valorRecebidoMes,
   valorCorenMes, valorCofenMes, projecaoMes, mesNome,
 }: MetaSectionProps) {
+  // A meta é gravada em BRUTO. Ao lado do H.O. recebido e da projeção em H.O.,
+  // ela tem que aparecer em H.O. também (25/12/2026): antes o painel dizia que
+  // a projeção ficava em ~1/4 da meta.
+  const alvo = metaNaUnidade(meta.meta_valor, isPP ? 'ho' : 'bruto') ?? 0;
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
       <div className="relative rounded-2xl border border-border/40 bg-card/95 shadow-sm overflow-hidden p-5">
@@ -78,7 +83,7 @@ export const MetaSection = memo(function MetaSection({
             {isPP ? `H.O. recebido: ${formatBRL(valorHOMes)}` : `${formatBRL(valorRecebidoMes)} recebido`}
           </span>
           <span className="text-muted-foreground">
-            Meta: <span className="font-bold text-foreground">{formatBRL(meta.meta_valor)}</span>
+            Meta: <span className="font-bold text-foreground">{formatBRL(alvo)}</span>
           </span>
           {isPP && (
             <span className="text-muted-foreground text-[11px]">
@@ -87,15 +92,15 @@ export const MetaSection = memo(function MetaSection({
           )}
         </div>
 
-        {projecaoMes > 0 && (
+        {projecaoMes > 0 && alvo > 0 && (
           <div className={cn(
             'mt-3 flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg border w-fit',
-            projecaoMes >= meta.meta_valor ? 'text-success bg-success/8 border-success/20' : 'text-warning bg-warning/8 border-warning/20'
+            projecaoMes >= alvo ? 'text-success bg-success/8 border-success/20' : 'text-warning bg-warning/8 border-warning/20'
           )}>
-            {projecaoMes >= meta.meta_valor ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-            {projecaoMes >= meta.meta_valor
+            {projecaoMes >= alvo ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+            {projecaoMes >= alvo
               ? `Projeção${isPP ? ' H.O.' : ''} indica atingimento da meta`
-              : `Projeção${isPP ? ' H.O.' : ''}: ${formatBRL(projecaoMes)} (${Math.round((projecaoMes / meta.meta_valor) * 100)}% da meta)`
+              : `Projeção${isPP ? ' H.O.' : ''}: ${formatBRL(projecaoMes)} (${Math.round((projecaoMes / alvo) * 100)}% da meta)`
             }
           </div>
         )}

@@ -50,6 +50,7 @@
  * e «PIX BOLETO» em Boleto. Ver `agregarFormas`.
  */
 
+import { FalhaNaLeitura } from '@/components/FalhaNaLeitura';
 import { useEffect, useMemo, useState } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -312,6 +313,14 @@ export function FormasPagamento({
           que ainda não está aplicada nesta base. Os demais números da aba seguem
           normais.
         </p>
+      </div>
+    );
+  }
+
+  if (atual.erro) {
+    return (
+      <div className="rounded-xl border border-border bg-card">
+        <FalhaNaLeitura oQue="as formas de pagamento" aoTentar={() => { void atual.refetch(); }} tentando={atual.tentando} />
       </div>
     );
   }

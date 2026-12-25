@@ -70,6 +70,8 @@ export interface Faixa {
 export interface TelaMobile {
   carregando: boolean;
   semRelatorio: boolean;
+  /** A leitura dos recebimentos falhou: o zero da tela não é resultado. */
+  erroLeitura: boolean;
   nome: string;
   empresaNome: string;
   isPaguePlay: boolean;
@@ -300,6 +302,7 @@ export function useTelaMobile(): TelaMobile {
   return {
     carregando: painel.carregando,
     semRelatorio: painel.semRelatorio,
+    erroLeitura: painel.erro,
     nome: perfil?.nome ?? '',
     empresaNome: empresa?.nome ?? '',
     isPaguePlay: tenant.isPaguePlay,

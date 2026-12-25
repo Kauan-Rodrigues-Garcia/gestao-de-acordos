@@ -3,7 +3,7 @@
  * O servidor do link único faz o que a Vercel fazia: estático, fallback para o
  * index.html, cabeçalhos de segurança e as funções de `api/` com corpo JSON.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -179,6 +179,9 @@ describe('repasse do Supabase', () => {
   let fora: Server;
   let urlFora: string;
   const abertos = new Set<import('node:stream').Duplex>();
+  let chegouLento = false;
+  let demorando = false;
+  let largado = false;
 
   beforeAll(async () => {
     const { createServer } = await import('node:http');
@@ -186,6 +189,17 @@ describe('repasse do Supabase', () => {
       const partes: Buffer[] = [];
       req.on('data', (b: Buffer) => partes.push(b));
       req.on('end', () => {
+        if (req.url?.startsWith('/storage/v1/object/public/perfis/tipo/')) {
+          const tipo = decodeURIComponent(req.url.split('/').pop() ?? '');
+          res.writeHead(200, { 'content-type': tipo });
+          res.end('<x/>');
+          return;
+        }
+        if (req.url?.startsWith('/rest/v1/demora')) {
+          demorando = true;
+          res.on('close', () => { if (!res.writableFinished) largado = true; });
+          return;
+        }
         res.writeHead(207, { 'content-type': 'application/json', 'x-de-dentro': 'sim' });
         res.end(JSON.stringify({
           host: req.headers.host, metodo: req.method, url: req.url,
@@ -196,6 +210,8 @@ describe('repasse do Supabase', () => {
     });
     dentro.on('upgrade', (req, socket) => {
       abertos.add(socket);
+      socket.on('error', () => socket.destroy());
+      if (req.url?.includes('lento')) { chegouLento = true; return; }
       socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Host: ' + String(req.headers.host) + '\r\n\r\n');
       socket.on('data', (b: Buffer) => socket.write(Buffer.concat([Buffer.from('eco:'), b])));
     });
@@ -255,6 +271,57 @@ describe('repasse do Supabase', () => {
     expect(recebido).toContain('101 Switching Protocols');
     expect(recebido).toContain('X-Host: supabase-acordos.bookplay.local');
     expect(recebido).toContain('eco:oi');
+  });
+
+  it('conexão que cai antes de o banco responder não derruba o servidor', async () => {
+    const { connect } = await import('node:net');
+    const porta = (fora.address() as AddressInfo).port;
+    const quedas: unknown[] = [];
+    const anotar = (e: unknown) => { quedas.push(e); };
+    process.on('uncaughtException', anotar);
+    try {
+      const s = connect(porta, '127.0.0.1', () => {
+        s.write('GET /realtime/v1/lento HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+      });
+      s.on('error', () => {});
+      await vi.waitFor(() => expect(chegouLento).toBe(true), 3000);
+      s.resetAndDestroy();
+      // Endereço que `new URL` não entende.
+      const torto = connect(porta, '127.0.0.1', () => {
+        torto.write('GET // HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+      });
+      torto.on('error', () => {});
+      await new Promise<void>(ok => torto.on('close', () => ok()));
+      await new Promise(ok => setTimeout(ok, 100));
+    } finally {
+      process.off('uncaughtException', anotar);
+    }
+    expect(quedas).toEqual([]);
+    expect((await fetch(`${urlFora}/api/eco`)).status).toBe(201);
+  });
+
+  it('quem desiste de uma leitura cancela o pedido de dentro', async () => {
+    const desistir = new AbortController();
+    const p = fetch(`${urlFora}/rest/v1/demora`, { signal: desistir.signal }).catch(() => null);
+    await vi.waitFor(() => expect(demorando).toBe(true), 3000);
+    desistir.abort();
+    await p;
+    await vi.waitFor(() => expect(largado).toBe(true), 3000);
+  });
+
+  it('arquivo que o navegador abriria como página sai sem poder rodar script', async () => {
+    const pedir = (tipo: string) => fetch(`${urlFora}/storage/v1/object/public/perfis/tipo/${encodeURIComponent(tipo)}`);
+    for (const tipo of ['image/svg+xml', 'text/html; charset=utf-8', 'application/xml']) {
+      const r = await pedir(tipo);
+      expect(r.headers.get('content-security-policy')).toContain('sandbox');
+      expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+    for (const tipo of ['image/png', 'application/pdf']) {
+      const r = await pedir(tipo);
+      expect(r.headers.get('content-security-policy')).toBeNull();
+      expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+    expect((await fetch(`${urlFora}/rest/v1/acordos`)).headers.get('content-security-policy')).toBeNull();
   });
 
   it('upgrade fora das rotas do Supabase é recusado', async () => {

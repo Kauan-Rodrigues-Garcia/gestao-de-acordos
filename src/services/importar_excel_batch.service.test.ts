@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // SUT
 import { processarImportacaoEmLote, type ProcessarBatchParams } from './importar_excel_batch.service';
 import { criarNotificacao } from './notificacoes.service';
-import { enviarParaLixeira } from './lixeira.service';
+import { transferirAcordoNoServidor } from './desligamento.service';
+import { converterParaExtra, vincularExtraAoDireto } from './diretoExtraRpc';
 import { registrarLog } from './logs.service';
 
 // ── Mock do Supabase (estilo builder thenable) ──────────────────────────
@@ -30,6 +31,7 @@ interface BuilderMock {
   delete:      () => BuilderMock;
   eq:          (col: string, val: unknown) => BuilderMock;
   maybeSingle: () => BuilderMock;
+  single:      () => BuilderMock;
   then:        (ok: (v: ResultadoMock) => unknown, erro?: (e: unknown) => unknown) => Promise<unknown>;
 }
 
@@ -57,12 +59,13 @@ function createBuilder(table: string) {
   const call: ChamadaMock = { table, operation: null, filters: [] };
   calls.push(call);
   const builder: BuilderMock = {
-    select: vi.fn((arg?: string) => { call.operation = 'select'; call.selectArg = arg; return builder; }),
+    select: vi.fn((arg?: string) => { call.operation ??= 'select'; call.selectArg = arg; return builder; }),
     insert: vi.fn((p: PayloadMock) => { call.operation = 'insert'; call.payload = p; return builder; }),
     update: vi.fn((p: PayloadMock) => { call.operation = 'update'; call.payload = p; return builder; }),
     delete: vi.fn(() => { call.operation = 'delete'; return builder; }),
     eq:     vi.fn((col: string, val: unknown) => { call.filters.push(['eq', col, val]); return builder; }),
     maybeSingle: vi.fn(() => builder),
+    single: vi.fn(() => builder),
     then: (resolve: (v: ResultadoMock) => unknown, reject?: (e: unknown) => unknown) => {
       try {
         return Promise.resolve(nextResultFor(table)).then(resolve, reject);
@@ -82,8 +85,13 @@ vi.mock('@/lib/supabase', () => ({
 vi.mock('@/services/notificacoes.service', () => ({
   criarNotificacao: vi.fn().mockResolvedValue(undefined)
 }));
-vi.mock('@/services/lixeira.service', () => ({
-  enviarParaLixeira: vi.fn().mockResolvedValue({ ok: true })
+vi.mock('@/services/diretoExtraRpc', () => ({
+  vincularExtraAoDireto: vi.fn().mockResolvedValue(null),
+  converterParaExtra:    vi.fn().mockResolvedValue(null),
+}));
+vi.mock('@/services/desligamento.service', () => ({
+  transferirAcordoNoServidor: vi.fn(),
+  mensagemErroTransferencia:  (c?: string) => `erro:${c}`,
 }));
 // Trilha de auditoria (Logs 2.0, migration 20260812a). O serviço não escreve
 // mais na tabela `logs_sistema`: chama `registrarLog`, que fala com a RPC.
@@ -119,15 +127,13 @@ describe('processarImportacaoEmLote', () => {
 
     expect(res.inseridos).toBe(1);
     expect(calls[0].table).toBe('acordos');
-    // .insert(lote).select('id') faz a última operação ser 'select'
-    expect(calls[0].operation).toBe('select');
+    expect(calls[0].operation).toBe('insert');
     expect(calls[0].payload).toEqual([{ nr_cliente: 'NR1' }]);
   });
 
   it('extra (Caso A): insere como extra + update no original + notificação', async () => {
     resultsByTable['acordos'] = [
-      { data: null, error: null }, // insert novo
-      { data: null, error: null }, // update antigo
+      { data: { id: 'novo' }, error: null }, // insert novo
     ];
 
     const params: ProcessarBatchParams = {
@@ -152,17 +158,37 @@ describe('processarImportacaoEmLote', () => {
     expect(comoObjeto(callInsert?.payload).tipo_vinculo).toBe('extra');
     expect(comoObjeto(callInsert?.payload).vinculo_operador_id).toBe('op-old');
 
-    // Update do acordo original
-    const callUpdate = calls.find(c => c.operation === 'update' && c.table === 'acordos');
-    expect(callUpdate?.filters).toContainEqual(['eq', 'id', 'old-a']);
-    expect(comoObjeto(callUpdate?.payload).vinculo_operador_id).toBe(opAtual.id);
+    // O acordo do colega só muda pela função do banco, nunca por update direto.
+    expect(vincularExtraAoDireto).toHaveBeenCalledWith(expect.objectContaining({
+      diretoId: 'old-a', extraOperadorId: opAtual.id, nrCliente: 'NR1',
+    }));
+    expect(calls.find(c => c.operation === 'update')).toBeUndefined();
 
     expect(criarNotificacao).toHaveBeenCalled();
   });
 
+  it('extra (Caso A) com vínculo recusado: desfaz o insert e avisa', async () => {
+    resultsByTable['acordos'] = [{ data: { id: 'novo' }, error: null }];
+    vi.mocked(vincularExtraAoDireto).mockResolvedValueOnce({ message: 'VINCULO_INVALIDO' });
+
+    const res = await processarImportacaoEmLote({
+      payloads: [{ linhaOriginal: 7, nr: 'NR1', registro: { nr_cliente: 'NR1' }, nomeCliente: 'C1' }],
+      classificacao: [{
+        linhaOriginal: 7, nr: 'NR1', categoria: 'extra',
+        donoAtual: { acordoId: 'old-a', operadorId: 'op-old', operadorNome: 'Antigo' },
+      }],
+      linhasAutorizadas: new Set(), operadorAtual: opAtual, empresaId, labelNr: 'NR', isPaguePlay: false,
+    });
+
+    expect(res.inseridos).toBe(0);
+    expect(res.erros[0]).toContain('VINCULO_INVALIDO');
+    expect(calls.find(c => c.operation === 'delete')?.filters).toEqual([['eq', 'id', 'novo']]);
+    expect(criarNotificacao).not.toHaveBeenCalled();
+  });
+
   it('extra órfão (aba EXTRA sem dono): insere como extra com vínculo nulo, sem update/notificação', async () => {
     resultsByTable['acordos'] = [
-      { data: null, error: null }, // insert novo (extra órfão)
+      { data: { id: 'novo' }, error: null }, // insert novo (extra órfão)
     ];
 
     const params: ProcessarBatchParams = {
@@ -189,12 +215,10 @@ describe('processarImportacaoEmLote', () => {
     expect(criarNotificacao).not.toHaveBeenCalled();
   });
 
-  it('direto cruzado (Caso B): rebaixa antigo + delete nr + insert novo + notificação', async () => {
+  it('direto cruzado (Caso B): rebaixa o antigo pelo banco + insert novo + notificação', async () => {
     resultsByTable['acordos'] = [
-      { data: null, error: null }, // update (rebaixar)
       { data: null, error: null }, // insert novo
     ];
-    resultsByTable['nr_registros'] = [{ data: null, error: null }];
 
     const params: ProcessarBatchParams = {
       payloads: [{ linhaOriginal: 1, nr: 'NR1', registro: { nr_cliente: 'NR1' }, nomeCliente: 'C1' }],
@@ -213,19 +237,31 @@ describe('processarImportacaoEmLote', () => {
 
     expect(res.inseridos).toBe(1);
 
-    // Rebaixar antigo
-    const callUpdate = calls.find(c => c.operation === 'update' && c.table === 'acordos');
-    expect(comoObjeto(callUpdate?.payload).tipo_vinculo).toBe('extra');
-
-    // Deletar NR
-    const callDelete = calls.find(c => c.operation === 'delete' && c.table === 'nr_registros');
-    expect(callDelete.filters).toContainEqual(['eq', 'acordo_id', 'old-a']);
+    expect(converterParaExtra).toHaveBeenCalledWith(expect.objectContaining({
+      acordoId: 'old-a', novoDiretoOperadorId: opAtual.id, nrCliente: 'NR1',
+    }));
+    expect(calls.filter(c => c.table === 'nr_registros')).toEqual([]);
 
     // Inserir novo DIRETO
     const callInsert = calls.find(c => c.operation === 'insert' && c.table === 'acordos');
     expect(comoObjeto(callInsert?.payload).tipo_vinculo).toBe('direto');
 
     expect(criarNotificacao).toHaveBeenCalled();
+  });
+
+  it('direto cruzado (Caso B) recusado pelo banco: o novo não entra', async () => {
+    vi.mocked(converterParaExtra).mockResolvedValueOnce({ message: 'VINCULO_INVALIDO' });
+    const res = await processarImportacaoEmLote({
+      payloads: [{ linhaOriginal: 3, nr: 'NR1', registro: { nr_cliente: 'NR1' }, nomeCliente: 'C1' }],
+      classificacao: [{
+        linhaOriginal: 3, nr: 'NR1', categoria: 'direto',
+        donoAtual: { acordoId: 'old-a', operadorId: 'op-old', operadorNome: 'Antigo' },
+      }],
+      linhasAutorizadas: new Set(), operadorAtual: opAtual, empresaId, labelNr: 'NR', isPaguePlay: false,
+    });
+    expect(res.inseridos).toBe(0);
+    expect(res.erros[0]).toContain('VINCULO_INVALIDO');
+    expect(calls).toHaveLength(0);
   });
 
   it('duplicado não autorizado: categoria "duplicado" sem autorização → fica em bloqueados', async () => {
@@ -251,11 +287,7 @@ describe('processarImportacaoEmLote', () => {
   });
 
   it('duplicado autorizado (Caso C): transferência completa', async () => {
-    resultsByTable['acordos'] = [
-      { data: { id: 'old-a', nome_cliente: 'C1' }, error: null }, // maybeSingle
-      { data: null, error: null }, // delete
-      { data: null, error: null }, // insert novo
-    ];
+    vi.mocked(transferirAcordoNoServidor).mockResolvedValueOnce({ ok: true, nome_cliente: 'C1', valor: 10 });
 
     const params: ProcessarBatchParams = {
       payloads: [{ linhaOriginal: 1, nr: 'NR1', registro: { nr_cliente: 'NR1' }, nomeCliente: 'C1' }],
@@ -264,7 +296,7 @@ describe('processarImportacaoEmLote', () => {
         donoAtual: { acordoId: 'old-a', operadorId: 'op-old', operadorNome: 'Antigo' } 
       }],
       linhasAutorizadas: new Set([1]),
-      autorizador: { uid: 'lider-1', nome: 'Lider', perfil: 'lider' },
+      autorizador: { uid: 'lider-1', nome: 'Lider', perfil: 'lider', token: 'tk-lider' },
       operadorAtual: opAtual,
       empresaId,
       labelNr: 'NR',
@@ -274,10 +306,11 @@ describe('processarImportacaoEmLote', () => {
     const res = await processarImportacaoEmLote(params);
 
     expect(res.inseridos).toBe(1);
-    expect(enviarParaLixeira).toHaveBeenCalled();
-    
-    const callDelete = calls.find(c => c.operation === 'delete' && c.table === 'acordos');
-    expect(callDelete.filters).toContainEqual(['eq', 'id', 'old-a']);
+    // Cópia e exclusão são do banco, com a sessão do líder que autorizou.
+    expect(transferirAcordoNoServidor).toHaveBeenCalledWith({
+      acordoId: 'old-a', novoOperadorId: 'op-1', token: 'tk-lider',
+    });
+    expect(calls.find(c => c.operation === 'delete')).toBeUndefined();
 
     // Auditoria: a transferência de titularidade e o resumo da importação.
     // As duas coisas são eventos distintos e as duas precisam existir — o
@@ -301,6 +334,36 @@ describe('processarImportacaoEmLote', () => {
     expect(logResumo!.detalhes).toMatchObject({ linhas_no_arquivo: 1, inseridos: 1 });
 
     expect(criarNotificacao).toHaveBeenCalled();
+  });
+
+  describe('Caso C que não completa', () => {
+    const autorizado: ProcessarBatchParams = {
+      payloads: [{ linhaOriginal: 4, nr: 'NR1', registro: { nr_cliente: 'NR1' }, nomeCliente: 'C1' }],
+      classificacao: [{
+        linhaOriginal: 4, nr: 'NR1', categoria: 'duplicado',
+        donoAtual: { acordoId: 'old-a', operadorId: 'op-old', operadorNome: 'Antigo' },
+      }],
+      linhasAutorizadas: new Set([4]),
+      autorizador: { uid: 'lider-1', nome: 'Lider', perfil: 'lider', token: 'tk-lider' },
+      operadorAtual: opAtual, empresaId, labelNr: 'NR', isPaguePlay: false,
+    };
+
+    it('transferência recusada: não grava o novo', async () => {
+      vi.mocked(transferirAcordoNoServidor).mockResolvedValueOnce({ ok: false, erro: 'nao_autorizado' });
+      const res = await processarImportacaoEmLote(autorizado);
+      expect(res.inseridos).toBe(0);
+      expect(res.erros[0]).toContain('erro:nao_autorizado');
+      expect(calls).toHaveLength(0);
+    });
+
+    it('o novo não gravou: diz que o antigo já saiu e onde está', async () => {
+      vi.mocked(transferirAcordoNoServidor).mockResolvedValueOnce({ ok: true });
+      resultsByTable['acordos'] = [{ data: null, error: { message: 'valor inválido' } }];
+      const res = await processarImportacaoEmLote(autorizado);
+      expect(res.inseridos).toBe(0);
+      expect(res.erros[0]).toMatch(/já saiu de Antigo.*Lixeira.*valor inválido/);
+      expect(criarNotificacao).not.toHaveBeenCalled();
+    });
   });
 
   it('duplicado do próprio operador: pula e adiciona aos bloqueados', async () => {

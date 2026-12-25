@@ -20,13 +20,14 @@ import { chavePagamento, type Faixa, type Pagamento, type TelaMobile } from './u
  * conforme a % alcançada desde o primeiro real — antes só aparecia depois da
  * 1ª meta (ver `escalaDaRegua`).
  */
-export function CartaoRecebido({ recebido, meta, faixas, pctMeta, unidadeHO, semRelatorio }: {
+export function CartaoRecebido({ recebido, meta, faixas, pctMeta, unidadeHO, semRelatorio, erroLeitura = false }: {
   recebido: number;
   meta: number | null;
   faixas: Faixa[];
   pctMeta: number | null;
   unidadeHO: boolean;
   semRelatorio: boolean;
+  erroLeitura?: boolean;
 }) {
   const batidas = faixas.filter(f => f.batida);
   const maior = batidas[batidas.length - 1];
@@ -54,6 +55,7 @@ export function CartaoRecebido({ recebido, meta, faixas, pctMeta, unidadeHO, sem
           marcos={escala.marcos.map((m, i) => ({ pct: m.pct, rotulo: `${m.ordem}ª`, ok: faixas[i].batida }))}
         />
       )}
+      {erroLeitura && <div className="v-aviso" role="alert">Não foi possível ler os recebimentos agora. Feche e abra o app para tentar de novo.</div>}
       {semRelatorio && <div className="v-aviso">O relatório deste mês ainda não foi importado.</div>}
     </section>
   );

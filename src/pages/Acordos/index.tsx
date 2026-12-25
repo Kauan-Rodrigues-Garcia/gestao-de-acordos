@@ -31,20 +31,19 @@ import {
   desfazerPagoNoBanco, esquecerPagoDesfazivel, guardarPagoDesfazivel, pagoDesfazivel,
 } from '@/lib/desfazerPago';
 import { useAlcanceAcordos } from './useAlcanceAcordos';
+import { useExclusaoDeAcordos } from './useExclusaoDeAcordos';
+import { FalhaNaLeitura } from '@/components/FalhaNaLeitura';
 import { AcordosCofen } from './AcordosCofen';
 import { useTenant } from '@/lib/tenant-config';
 import { acordoTemCpf } from '@/lib/cpf';
-import { alternarSelecaoDoDia } from '@/lib/acordosPorDia';
 import { deslocarMes, primeiroDiaDoMes, ultimoDiaDoMes } from '@/lib/mesReferencia';
 import { useMesGlobal } from '@/providers/MesProvider';
 import { useSubAbaUso } from '@/providers/RastreioUsoProvider';
 import { cn } from '@/lib/utils';
 import { type ItemFila } from '@/components/ModalFilaWhatsApp';
-import { liberarNrPorAcordoId }  from '@/services/nr_registros.service';
-import { enviarParaLixeira }     from '@/services/lixeira.service';
+import { gravarNoAcordo }        from '@/services/gravarNoAcordo.service';
 import { registrarLog }          from '@/services/logs.service';
 import { deduplicarVinculados, type AcordoComVinculo } from '@/lib/deduplicarVinculados';
-import { emGruposParalelos } from '@/lib/emGruposParalelos';
 import { useDiretoExtraConfig } from '@/hooks/useDiretoExtraConfig';
 import { PER_PAGE, getPageNumbers } from './helpers';
 import { useMensagensWhatsapp } from '@/hooks/useMensagensWhatsapp';
@@ -129,7 +128,6 @@ function AcordosNossoProduto() {
   const { tags: empresaTags } = useEmpresaTags();
 
   const [operadoresMap, setOperadoresMap] = useState<Record<string, string>>({});
-  const [selecionados, setSelecionados]   = useState<string[]>([]);
   const [atualizandoStatus, setAtualizandoStatus]         = useState<string | null>(null);
   const [confirmarPgtoAcordo, setConfirmarPgtoAcordo]     = useState<Acordo | null>(null);
   const [reagendarAcordo, setReagendarAcordo]             = useState<Acordo | null>(null);
@@ -137,7 +135,6 @@ function AcordosNossoProduto() {
   const [salvandoConfirmarPgto, setSalvandoConfirmarPgto] = useState(false);
   const [filaAberta, setFilaAberta]       = useState(false);
   const [filaWhatsApp, setFilaWhatsApp]   = useState<ItemFila[]>([]);
-  const [excluindoId, setExcluindoId]     = useState<string | null>(null);
   const [confirmandoExclusao, setConfirmandoExclusao] = useState<Acordo | null>(null);
   const [confirmandoExclusaoLote, setConfirmandoExclusaoLote] = useState(false);
   const [editandoInlineId, setEditandoInlineId]   = useState<string | null>(null);
@@ -240,7 +237,7 @@ function AcordosNossoProduto() {
   const bpMesInicio = (!isPP && mesFiltro) ? primeiroDiaDoMes(mesFiltro) : undefined;
   const bpMesFim    = (!isPP && mesFiltro) ? ultimoDiaDoMes(mesFiltro)   : undefined;
 
-  const { acordos, totalCount, loading, refetch, patchAcordo, removeAcordo, addAcordo, realtimeStatus } = useAcordos(acordoFoco ? {
+  const { acordos, totalCount, loading, atualizando, error: erroLeitura, refetch, patchAcordo, removeAcordo, addAcordo, realtimeStatus } = useAcordos(acordoFoco ? {
     // Um acordo só, vindo do card do chat ou da notificação: os filtros da
     // tela (mês, aba, operador) esconderiam o de outro mês ou outro status.
     ids: [acordoFoco], page: 1, perPage: PER_PAGE,
@@ -272,6 +269,15 @@ function AcordosNossoProduto() {
   // Acordo vinculado uma vez só: o servidor esconde o EXTRA cujo DIRETO a
   // pessoa também enxerga (11/11/2026). Com filtro Direto/Extra, não.
   }, filtroVinculo === 'todos'));
+
+  const exclusao = useExclusaoDeAcordos({
+    acordos, isPP, empresaId: empresa?.id, removeAcordo, refetch,
+    recorte: JSON.stringify([
+      acordoFoco, buscaConsulta, statusFiltro, filtroTipo, filtroData, mesFiltro, activeTab,
+      isVisaoIndividual, filtroOperador, filtroSetor, equipeFiltroAtivo, filtroVinculo, filtroTag,
+    ]),
+  });
+  const { selecionados, setSelecionados, excluindoId, toggleSelecionado, selecionarTodos, alternarDia } = exclusao;
 
   // Quais parcelas de cada grupo já existem — é o que decide o botão de
   // reagendar e o modal que abre ao marcar pago. Ver `useParcelasExistentes`.
@@ -429,19 +435,6 @@ function AcordosNossoProduto() {
     setFiltroData(''); setFiltroOperador(''); setFiltroTag(''); setCurrentPage(1);
   }
 
-  function toggleSelecionado(id: string) {
-    setSelecionados(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]);
-  }
-
-  function selecionarTodos() {
-    if (selecionados.length === acordos.length) setSelecionados([]);
-    else setSelecionados(acordos.map(a => a.id));
-  }
-
-  function alternarDia(idsDoDia: string[]) {
-    setSelecionados(prev => alternarSelecaoDoDia(prev, idsDoDia));
-  }
-
   function marcarComoPago(a: Acordo) {
     if (fechamento.impedirData(a.vencimento, 'mudar o status')) return;
     if (a.status === 'nao_pago') {
@@ -459,16 +452,12 @@ function AcordosNossoProduto() {
     setAtualizandoStatus(id);
     // Recebimento é atribuído ao vencimento → grava a data escolhida no vencimento
     patchAcordo(id, { status: 'pago', vencimento: dataPagamento });
-    const updatePayload: Record<string, unknown> = {
+    const erro = await gravarNoAcordo(id, {
       status: 'pago', data_pagamento: dataPagamento, vencimento: dataPagamento,
-    };
-    let { error } = await supabase.from('acordos').update(updatePayload).eq('id', id);
-    if (error && (String(error.code) === '42703' || String(error.code) === '400' || error.message?.toLowerCase().includes('column'))) {
-      ({ error } = await supabase.from('acordos').update({ status: 'pago', vencimento: dataPagamento }).eq('id', id));
-    }
-    if (error) {
+    });
+    if (erro) {
       patchAcordo(id, { status: statusAnterior, vencimento: vencimentoAnterior });
-      toast.error('Erro ao atualizar status');
+      toast.error(`O acordo não foi marcado como pago. ${erro}`, { duration: 7000 });
     } else {
       // Por 5 min o botão de pago da linha vira «Desfazer» (08/10/2026).
       guardarPagoDesfazivel(id, {
@@ -597,94 +586,18 @@ function AcordosNossoProduto() {
     prepararFila(lista);
   }
 
+  // Copiar para a Lixeira e apagar acontecem juntos no banco. O par
+  // Direto/Extra e o NR são cuidados pelos gatilhos. Ver `useExclusaoDeAcordos`.
   async function excluirAcordo(a: Acordo) {
-    if (fechamento.impedirData(a.vencimento, 'excluir o acordo')) {
-      setConfirmandoExclusao(null);
-      return;
-    }
     setConfirmandoExclusao(null);
-    setExcluindoId(a.id);
-    // O par Direto/Extra é tratado no banco, no próprio DELETE
-    // (`trg_vinculo_par_del`, migration 20261030235500).
-    await enviarParaLixeira({ acordo: a, motivo: 'exclusao_manual', operadorNome: perfil?.nome ?? perfil?.email ?? undefined });
-    const { error } = await supabase.from('acordos').delete().eq('id', a.id);
-    if (error) {
-      toast.error('Erro ao excluir acordo: ' + error.message);
-    } else {
-      liberarNrPorAcordoId(a.id);
-      // A exclusão em si já é auditada pela trigger `trg_log_acordos` (migration
-      // 20260812a), que guarda a linha inteira e diz se foi para a lixeira.
-      // Registrar aqui de novo produziria duas entradas para o mesmo fato.
-      toast.success(`Acordo #${a.nr_cliente} excluído!`);
-      removeAcordo(a.id);
-    }
-    setExcluindoId(null);
+    if (fechamento.impedirData(a.vencimento, 'excluir o acordo')) return;
+    await exclusao.excluirUm(a);
   }
 
   async function excluirSelecionados() {
-    if (fechamento.impedir('excluir em lote')) {
-      setConfirmandoExclusaoLote(false);
-      return;
-    }
     setConfirmandoExclusaoLote(false);
-    let deletedCount = 0;
-    let failedCount  = 0;
-    // Guarda o rótulo de cada acordo ANTES de excluir: depois do delete a linha
-    // não existe mais, e o resumo do lote precisa dizer quais NRs saíram.
-    const excluidos: string[] = [];
-    /*
-     * 4 NRs por vez, e o par Direto/Extra do mesmo NR sempre em fila
-     * (16/10/2026). Antes era um acordo de cada vez, cada um com 3 a 4 idas ao
-     * banco: 100 selecionados levavam o tempo de ~400 pedidos seguidos. Ver
-     * `emGruposParalelos` para o porquê do grupo.
-     */
-    const porId = new Map(acordos.map(a => [a.id, a]));
-    await emGruposParalelos(selecionados, id => {
-      const a = porId.get(id);
-      const chave = (isPP ? a?.instituicao : a?.nr_cliente)?.trim();
-      return chave ? `nr:${chave}` : `id:${id}`;
-    }, 4, async id => {
-      setExcluindoId(id);
-      const acordo = porId.get(id);
-      if (acordo) {
-        await enviarParaLixeira({ acordo, motivo: 'exclusao_manual', operadorNome: perfil?.nome ?? perfil?.email ?? undefined });
-      }
-      const { error } = await supabase.from('acordos').delete().eq('id', id);
-      if (error) { failedCount++; console.error(`[excluirSelecionados] erro ao excluir ${id}:`, error.message); }
-      else {
-        deletedCount++;
-        liberarNrPorAcordoId(id);
-        removeAcordo(id);
-        // Cada exclusão gera seu próprio log pela trigger do banco. O que a
-        // trigger NÃO sabe é que foram parte de um lote — e é isso que se
-        // registra abaixo, uma vez.
-        if (acordo) excluidos.push(`NR ${acordo.nr_cliente} — ${acordo.nome_cliente}`);
-      }
-    });
-    setExcluindoId(null);
-    setSelecionados([]);
-
-    if (deletedCount > 0) {
-      void registrarLog({
-        acao: 'acordo_excluido_em_lote',
-        categoria: 'acordo',
-        severidade: 'aviso',
-        descricao: `Excluiu ${deletedCount} acordo(s) em uma única ação`,
-        empresaId: empresa?.id ?? null,
-        tabela: 'acordos',
-        alvoTipo: 'acordo',
-        detalhes: {
-          quantidade: deletedCount,
-          falhas: failedCount,
-          // Teto de 50: um lote de 500 NRs num único campo de log não é
-          // informação, é despejo. O detalhe de cada um está no log da trigger.
-          acordos: excluidos.slice(0, 50),
-          truncado: excluidos.length > 50,
-        },
-      });
-      toast.success(`${deletedCount} acordo(s) excluído(s) com sucesso!`);
-    }
-    if (failedCount  > 0) toast.error(`${failedCount} acordo(s) não puderam ser excluídos`);
+    if (fechamento.impedir('excluir em lote')) return;
+    await exclusao.excluirLote();
   }
 
   /*
@@ -935,10 +848,16 @@ function AcordosNossoProduto() {
           </div>
         )}
 
+        {erroLeitura && acordos.length > 0 && (
+          <FalhaNaLeitura faixa className="mb-3" oQue="os acordos" aoTentar={() => { void refetch(); }} tentando={atualizando} />
+        )}
+
         {/* Tabela */}
         <Card className="border-border" data-tour="tabela-acordos">
           <CardContent className="p-0">
-            {loading ? <TableSkeleton /> : (
+            {loading ? <TableSkeleton /> : erroLeitura && acordos.length === 0 ? (
+              <FalhaNaLeitura oQue="os acordos" aoTentar={() => { void refetch(); }} tentando={atualizando} />
+            ) : (
               <div className="overflow-x-auto">
                 {/* `table-fixed`: as larguras vêm do `<colgroup>` do corpo, e
                     nenhuma linha estica por causa de um nome ou NR comprido.
@@ -947,7 +866,7 @@ function AcordosNossoProduto() {
                 <table className="w-full min-w-[1000px] table-fixed text-xs">
                   <AcordosTableBody
                     acordosParaExibir={acordosParaExibir}
-                    acordosCount={acordos.length}
+                    paginaToda={exclusao.paginaToda}
                     isPP={isPP}
                     colSpanFull={colSpanFull}
                     mostrarColunaOperador={mostrarColunaOperador}
@@ -1052,7 +971,7 @@ function AcordosNossoProduto() {
         excluirAcordo={excluirAcordo}
         confirmandoExclusaoLote={confirmandoExclusaoLote} setConfirmandoExclusaoLote={setConfirmandoExclusaoLote}
         excluirSelecionados={excluirSelecionados}
-        selecionados={selecionados} setSelecionados={setSelecionados}
+        selecionados={selecionados} setSelecionados={setSelecionados} foraDaPagina={exclusao.foraDaPagina}
         filaAberta={filaAberta} setFilaAberta={setFilaAberta}
         filaWhatsApp={filaWhatsApp}
         usuarioId={perfil?.id} empresaId={empresa?.id}

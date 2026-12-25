@@ -13,7 +13,7 @@
  * `DESFAZER_PAGO_MS`.
  */
 import { useEffect, useReducer, useSyncExternalStore } from 'react';
-import { supabase } from '@/lib/supabase';
+import { gravarNoAcordo } from '@/services/gravarNoAcordo.service';
 
 export const DESFAZER_PAGO_MS = 5 * 60_000;
 
@@ -87,19 +87,15 @@ export function useRelogioDesfazerPago(): void {
 }
 
 /**
- * Devolve no banco o que o «pago» trocou. Devolve a mensagem de erro, ou
- * `null` quando deu certo. Mesmo recuo do «pago» quando a coluna
- * `data_pagamento` não existe.
+ * Devolve no banco o que o «pago» trocou. Devolve a mensagem do que impediu
+ * (inclusive permissão, que o banco não acusa como erro), ou `null` quando deu certo.
  */
 export async function desfazerPagoNoBanco(id: string, antes: PagoDesfazivel): Promise<string | null> {
-  const base = { status: antes.statusAnterior, vencimento: antes.vencimentoAnterior };
-  let { error } = await supabase.from('acordos')
-    .update({ ...base, data_pagamento: antes.dataPagamentoAnterior } as never)
-    .eq('id', id);
-  if (error && (String(error.code) === '42703' || error.message?.toLowerCase().includes('column'))) {
-    ({ error } = await supabase.from('acordos').update(base as never).eq('id', id));
-  }
-  return error ? error.message : null;
+  return gravarNoAcordo(id, {
+    status: antes.statusAnterior,
+    vencimento: antes.vencimentoAnterior,
+    data_pagamento: antes.dataPagamentoAnterior,
+  });
 }
 
 /** «até 14:35», para o título do botão. */

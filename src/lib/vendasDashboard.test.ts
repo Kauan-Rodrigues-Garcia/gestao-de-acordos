@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   serieDoMes, ticketMedio, aproveitamento, coberturaDeRecebimento,
-  fatiasDaRegua, variacao, COR_DA_GAVETA,
+  fatiasDaRegua, variacao, metaDoRecorte, COR_DA_GAVETA,
 } from './vendasDashboard';
 import { resumirVendas, GAVETAS_EM_ORDEM, type VendaSomavel } from './vendas';
 import type { PontoDoDia } from './vendasPlacar';
@@ -158,5 +158,18 @@ describe('variacao', () => {
   it('devolve null quando o mês anterior não tem base de comparação', () => {
     expect(variacao(740_166.8, 0)).toBeNull();
     expect(variacao(740_166.8, Number.NaN)).toBeNull();
+  });
+});
+
+describe('metaDoRecorte', () => {
+  const setor  = { tipo: 'setor',  referencia_id: 's1', regua: 'valor' };
+  const equipe = { tipo: 'equipe', referencia_id: 'e1', regua: 'quantidade' };
+  const metas = [setor, equipe, { tipo: 'equipe', referencia_id: 'e2', regua: null }];
+
+  it('sem equipe, a do setor', () => { expect(metaDoRecorte(metas, setor, null)).toBe(setor); });
+  it('com equipe, a DELA', () => { expect(metaDoRecorte(metas, setor, 'e1')).toBe(equipe); });
+  it('equipe sem meta fica sem meta, e não com a do setor', () => {
+    expect(metaDoRecorte(metas, setor, 'e2')).toBeNull();
+    expect(metaDoRecorte(metas, setor, 'e9')).toBeNull();
   });
 });

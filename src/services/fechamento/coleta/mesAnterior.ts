@@ -37,7 +37,9 @@ export async function coletarMesAnterior(params: {
   const anterior = deslocarMes(params.mes, -1);
 
   try {
-    const { data: linhas } = await buscarAnaliticoDashboardMes(params.empresaId, anterior);
+    const { data: linhas, error } = await buscarAnaliticoDashboardMes(params.empresaId, anterior);
+    // Falhou: sem comparativo. «Mês anterior sem recebimento» seria mentira.
+    if (error) return null;
 
     const vazio: ComparativoMes = {
       mesAnterior: anterior,

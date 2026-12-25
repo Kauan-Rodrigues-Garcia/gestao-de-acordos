@@ -96,10 +96,10 @@
     "services/situacaoUsuario.service.ts": 1
   },
   "bancoDiretoNasPaginas": {
-    "pages/AcordoDetalhe.tsx": 4,
+    "pages/AcordoDetalhe.tsx": 3,
     "pages/AcordoForm/index.tsx": 3,
-    "pages/Acordos/AcordosCofen.tsx": 7,
-    "pages/Acordos/index.tsx": 9,
+    "pages/Acordos/AcordosCofen.tsx": 3,
+    "pages/Acordos/index.tsx": 5,
     "pages/Acordos/PixImportarDialog.tsx": 2,
     "pages/Acordos/pixTelaComum.ts": 1,
     "pages/Acordos/useAlcanceAcordos.ts": 2,

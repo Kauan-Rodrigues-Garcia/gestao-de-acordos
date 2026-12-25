@@ -17,6 +17,8 @@ export interface AcordosModalsProps {
   excluirSelecionados: () => Promise<void>;
   selecionados: string[];
   setSelecionados: (ids: string[]) => void;
+  /** Marcados que não estão na página à vista: a janela do lote avisa. */
+  foraDaPagina: number;
   filaAberta: boolean;
   setFilaAberta: (v: boolean) => void;
   filaWhatsApp: ItemFila[];
@@ -37,7 +39,7 @@ export interface AcordosModalsProps {
 export function AcordosModals({
   confirmandoExclusao, setConfirmandoExclusao, excluirAcordo,
   confirmandoExclusaoLote, setConfirmandoExclusaoLote, excluirSelecionados,
-  selecionados, setSelecionados,
+  selecionados, setSelecionados, foraDaPagina,
   filaAberta, setFilaAberta, filaWhatsApp,
   usuarioId, empresaId,
   temPermissao, prepararFila, acordos,
@@ -56,8 +58,8 @@ export function AcordosModals({
             </DialogHeader>
             <div className="py-2 space-y-4">
               <div className="text-sm text-foreground">
-                <p>Tem certeza que deseja excluir o acordo abaixo?</p>
-                <p>Esta ação não pode ser desfeita.</p>
+                <p>Excluir o acordo abaixo?</p>
+                <p className="text-muted-foreground">Ele fica 3 dias na Lixeira e pode voltar de lá. Depois some de vez.</p>
               </div>
               <div className="p-4 bg-muted/40 border border-border rounded-xl space-y-2">
                 <div className="flex justify-between text-sm">
@@ -81,7 +83,7 @@ export function AcordosModals({
                 className="bg-destructive hover:bg-destructive/90 text-white gap-2"
                 onClick={() => excluirAcordo(confirmandoExclusao)}
               >
-                <Trash2 className="w-4 h-4" /> Excluir definitivamente
+                <Trash2 className="w-4 h-4" /> Excluir acordo
               </Button>
             </div>
           </DialogContent>
@@ -93,19 +95,24 @@ export function AcordosModals({
           <DialogContent className="max-w-sm" aria-describedby="dlg-excl-lote-desc">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-destructive">
-                <Trash2 className="w-4 h-4" /> Excluir {selecionados.length} acordos
+                <Trash2 className="w-4 h-4" /> Excluir {selecionados.length === 1 ? '1 acordo' : `${selecionados.length} acordos`}
               </DialogTitle>
               <DialogDescription id="dlg-excl-lote-desc" className="sr-only">Confirmar exclusão em lote dos acordos selecionados</DialogDescription>
             </DialogHeader>
             <div className="py-2 space-y-2">
               <p className="text-sm text-foreground">
-                Tem certeza que deseja excluir os <strong>{selecionados.length}</strong> acordos selecionados? Esta ação não pode ser desfeita.
+                Excluir {selecionados.length === 1 ? 'o acordo selecionado' : <>os <strong>{selecionados.length}</strong> acordos selecionados</>}? {selecionados.length === 1 ? 'Ele fica' : 'Eles ficam'} 3 dias na Lixeira e podem voltar de lá.
               </p>
+              {foraDaPagina > 0 && (
+                <p className="text-sm font-medium text-destructive">
+                  Atenção: {foraDaPagina === 1 ? '1 deles está' : `${foraDaPagina} deles estão`} em outra página.
+                </p>
+              )}
             </div>
             <div className="flex gap-2 justify-end mt-4">
               <Button variant="outline" size="sm" onClick={() => setConfirmandoExclusaoLote(false)}>Cancelar</Button>
               <Button variant="destructive" size="sm" className="gap-1.5" onClick={excluirSelecionados}>
-                <Trash2 className="w-3.5 h-3.5" /> Excluir Tudo
+                <Trash2 className="w-3.5 h-3.5" /> {selecionados.length === 1 ? 'Excluir' : `Excluir os ${selecionados.length}`}
               </Button>
             </div>
           </DialogContent>

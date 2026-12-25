@@ -13,6 +13,7 @@
  *   `CardsMetas` e `EvolucaoDiaria`  desenham
  */
 
+import { FalhaNaLeitura } from '@/components/FalhaNaLeitura';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FileSpreadsheet, ChevronDown, ChevronUp, CalendarClock } from 'lucide-react';
@@ -148,7 +149,11 @@ export function PainelMetas({
 
       {/* Relatório ausente: a régua do mês continua útil, o resto não. Uma
           parede de R$ 0,00 pareceria desempenho ruim, e não falta de dado. */}
-      {dados.semRelatorio ? (
+      {dados.erro ? (
+        <div className="rounded-xl border border-border bg-muted/20">
+          <FalhaNaLeitura oQue="os recebimentos do mês" aoTentar={dados.tentarDeNovo} tentando={dados.tentando} />
+        </div>
+      ) : dados.semRelatorio ? (
         <div className="flex items-start gap-2.5 px-4 py-4 rounded-xl border border-border bg-muted/20">
           <FileSpreadsheet className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed">

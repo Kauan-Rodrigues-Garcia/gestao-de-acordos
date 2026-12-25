@@ -24,6 +24,8 @@ import { useFechamentoMes } from '@/hooks/useFechamentoMes';
 import { useRegistrarPixAoPagar } from '@/hooks/useRegistrarPixAoPagar';
 import { useVoltar } from '@/hooks/useVoltar';
 import { mesDaData } from '@/lib/fechamentoMes';
+import { gravarNoAcordo } from '@/services/gravarNoAcordo.service';
+import { ModalConfirmarPagamento } from '@/components/ModalConfirmarPagamento';
 
 export default function AcordoDetalhe() {
   const { id } = useParams<{ id: string }>();
@@ -38,6 +40,7 @@ export default function AcordoDetalhe() {
   const [historico, setHistorico] = useState<HistoricoAcordo[]>([]);
   const [loading, setLoading] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
+  const [escolhendoData, setEscolhendoData] = useState(false);
   const registrarPixAoPagar = useRegistrarPixAoPagar();
 
   /**
@@ -62,13 +65,28 @@ export default function AcordoDetalhe() {
 
   useEffect(() => { fetchAcordo(); }, [fetchAcordo]);
 
-  async function atualizarStatus(novoStatus: StatusAcordo) {
-    if (!acordo || !perfil) return;
+  /*
+   * O mesmo que a lista grava (25/12/2026). Aqui só mudava o `status`: o pago
+   * ficava sem `data_pagamento`, e o «não pago» que virou pago continuava no
+   * vencimento velho — e o recebimento conta pelo vencimento.
+   */
+  async function atualizarStatus(novoStatus: StatusAcordo, dataPagamento?: string) {
+    if (!acordo || !perfil || novoStatus === acordo.status) return;
     if (fechamento.impedirData(acordo.vencimento, 'mudar o status')) return;
+    if (novoStatus === 'pago' && acordo.status === 'nao_pago' && !dataPagamento) {
+      setEscolhendoData(true);
+      return;
+    }
     setAtualizando(true);
     const statusAnterior = acordo.status;
-    const { error } = await supabase.from('acordos').update({ status: novoStatus }).eq('id', acordo.id);
-    if (!error) {
+    const data = dataPagamento ?? acordo.vencimento;
+    const erro = await gravarNoAcordo(acordo.id, novoStatus === 'pago'
+      ? { status: 'pago', data_pagamento: data, vencimento: data }
+      : statusAnterior === 'pago'
+        ? { status: novoStatus, data_pagamento: null }
+        : { status: novoStatus });
+    setEscolhendoData(false);
+    if (!erro) {
       await supabase.from('historico_acordos').insert({
         acordo_id: acordo.id,
         usuario_id: perfil.id,
@@ -79,9 +97,11 @@ export default function AcordoDetalhe() {
       });
       toast.success('Status atualizado!');
       // Recorrente que passou a contar entra no Pix — ver `useRegistrarPixAoPagar`.
-      if (!isPP) void registrarPixAoPagar({ ...acordo, status: novoStatus });
+      if (!isPP) void registrarPixAoPagar({
+        ...acordo, status: novoStatus, ...(novoStatus === 'pago' ? { vencimento: data } : {}),
+      });
       fetchAcordo();
-    } else toast.error('Erro ao atualizar status');
+    } else toast.error(`O status não mudou. ${erro}`, { duration: 7000 });
     setAtualizando(false);
   }
 
@@ -104,6 +124,13 @@ export default function AcordoDetalhe() {
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
+      <ModalConfirmarPagamento
+        aberto={escolhendoData}
+        salvando={atualizando}
+        dataInicial={acordo.vencimento}
+        onConfirm={data => atualizarStatus('pago', data)}
+        onClose={() => setEscolhendoData(false)}
+      />
       <div className="flex items-center gap-3 mb-6">
         <Button variant="ghost" size="icon" onClick={voltar} className="h-8 w-8">
           <ArrowLeft className="w-4 h-4" />

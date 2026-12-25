@@ -37,6 +37,7 @@ import {
   ehTransferenciaLixeira, podeRestaurarItemLixeira, ROTULO_MOTIVO_LIXEIRA,
 } from '@/services/lixeira.service';
 import { useFechamentoMes } from '@/hooks/useFechamentoMes';
+import { FalhaNaLeitura } from '@/components/FalhaNaLeitura';
 import { escopoEfetivo } from '@/lib/permissoes-escopo';
 import { supabase } from '@/lib/supabase';
 import { formatCurrency, formatDate } from '@/lib/index';
@@ -169,6 +170,7 @@ export default function Lixeira() {
 
   const [itens, setItens]               = useState<LixeiraAcordo[]>([]);
   const [loading, setLoading]           = useState(true);
+  const [falhou, setFalhou]             = useState(false);
   const [busca, setBusca]               = useState('');
   const [filtro, setFiltro]             = useState<FiltroMotivo>('todos');
   const [detalhe, setDetalhe]           = useState<LixeiraAcordo | null>(null);
@@ -234,6 +236,7 @@ export default function Lixeira() {
         soOsProprios && perfil?.id ? { operadorId: perfil.id } : undefined,
       );
       setItens(data);
+      setFalhou(false);
 
       // Buscar foto_url dos perfis para os operadores presentes na lista
       const ids = [
@@ -253,23 +256,35 @@ export default function Lixeira() {
         });
         setFotoMap(map);
       }
+    } catch {
+      setFalhou(true);
     } finally {
       setLoading(false);
     }
   }, [empresa?.id, soOsProprios, perfil?.id]);
 
   async function handleEsvaziar() {
-    if (!empresa?.id) return;
+    // Só o que está na tela, com o filtro que estiver ligado: é o número que o
+    // aviso mostrou e a pessoa confirmou.
+    const alvo = itensFiltrados.map(i => i.id);
+    if (alvo.length === 0) return;
     setEsvaziando(true);
-    const { ok, error } = await esvaziarLixeira(empresa.id);
+    const { apagados, error } = await esvaziarLixeira(alvo);
     setEsvaziando(false);
     setConfirmEsvaziar(false);
-    if (ok) {
-      setItens([]);
-      toast.success('Lixeira esvaziada.');
-    } else {
-      toast.error('Erro ao esvaziar lixeira: ' + error);
+    const fora = new Set(apagados);
+    setItens(prev => prev.filter(i => !fora.has(i.id)));
+    if (apagados.length > 0) {
+      toast.success(`${apagados.length} ${apagados.length === 1 ? 'acordo apagado' : 'acordos apagados'} de vez.`);
     }
+    if (error) {
+      toast.error('Erro ao esvaziar a lixeira: ' + error);
+    } else if (apagados.length < alvo.length) {
+      const resto = alvo.length - apagados.length;
+      toast.error(`${resto} ${resto === 1 ? 'acordo não foi apagado' : 'acordos não foram apagados'}: você não tem permissão sobre ${resto === 1 ? 'ele' : 'eles'}.`, { duration: 7000 });
+    }
+    // Pode haver mais do que os 200 que a tela carrega.
+    void carregar();
   }
 
   async function handleRestaurar(item: LixeiraAcordo) {
@@ -404,7 +419,7 @@ export default function Lixeira() {
           >
             <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
           </Button>
-          {podeEsvaziar && itens.length > 0 && (
+          {podeEsvaziar && !loading && qtd > 0 && (
             <Button
               variant="ghost" size="sm"
               onClick={() => setConfirmEsvaziar(true)}
@@ -419,8 +434,16 @@ export default function Lixeira() {
 
       <AbasSegmentadas rotulo="Motivo" abas={ABAS_MOTIVO} ativa={filtro} onTrocar={(k: FiltroMotivo) => setFiltro(k)} />
 
+      {falhou && itens.length > 0 && !loading && (
+        <FalhaNaLeitura faixa oQue="a lixeira" aoTentar={() => { void carregar(); }} />
+      )}
+
       {/* ── Lista ── */}
-      {loading ? (
+      {falhou && itens.length === 0 && !loading ? (
+        <div className="rounded-xl border border-border bg-card">
+          <FalhaNaLeitura oQue="a lixeira" aoTentar={() => { void carregar(); }} />
+        </div>
+      ) : loading ? (
         <div className="space-y-2">
           {[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full rounded-xl" />)}
         </div>
@@ -726,8 +749,8 @@ export default function Lixeira() {
           <div className="space-y-2 px-5 pb-4 pt-5 pr-10">
             <DialogTitle className="text-base font-semibold">Esvaziar a lixeira?</DialogTitle>
             <DialogDescription id="dlg-esvaziar-desc" className="text-[12px] leading-relaxed">
-              {itens.length === 1 ? 'O acordo' : `Os ${itens.length} acordos`} da lixeira{' '}
-              {itens.length === 1 ? 'será excluído' : 'serão excluídos'} de vez.{' '}
+              {qtd === 1 ? 'O acordo' : `Os ${qtd} acordos`} {filtrando ? 'deste filtro' : 'da lixeira'}{' '}
+              {qtd === 1 ? 'será excluído' : 'serão excluídos'} de vez.{' '}
               <strong className="font-medium text-foreground">Não dá para recuperar depois.</strong>
             </DialogDescription>
           </div>
@@ -747,7 +770,7 @@ export default function Lixeira() {
               {esvaziando
                 ? <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                 : <Trash2 className="h-3.5 w-3.5" />}
-              {esvaziando ? 'Esvaziando…' : `Esvaziar ${itens.length} ${itens.length === 1 ? 'acordo' : 'acordos'}`}
+              {esvaziando ? 'Esvaziando…' : `Esvaziar ${qtd} ${qtd === 1 ? 'acordo' : 'acordos'}`}
             </Button>
           </div>
         </DialogContent>

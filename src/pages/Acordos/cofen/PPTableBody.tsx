@@ -41,19 +41,19 @@ interface Tag { id: string; nome: string; cor: string; }
 const ALTURA_LINHA = 'h-[52px]';
 const CELULA = 'px-3 py-2 align-middle';
 
-/** As larguras da tabela. Só o código/nome do cliente divide o que sobra. */
+/** As larguras da tabela. Só o código/nome do cliente divide o que sobra. Apertadas até 1536 px, como na mesa de Nosso produto. */
 export function PPColunas({ visaoAmpla }: { visaoAmpla: boolean }) {
   return (
     <colgroup>
       <col className="w-[40px]" />
       <col />
-      <col className="w-[80px]" />
-      <col className="w-[100px]" />
-      <col className="w-[110px]" />
-      <col className="w-[160px]" />
-      <col className="w-[90px]" />
-      <col className="w-[104px]" />
-      {visaoAmpla && <col className="w-[170px]" />}
+      <col className="w-[72px] 2xl:w-[80px]" />
+      <col className="w-[94px] 2xl:w-[100px]" />
+      <col className="w-[100px] 2xl:w-[110px]" />
+      <col className="w-[128px] 2xl:w-[160px]" />
+      <col className="w-[76px] 2xl:w-[90px]" />
+      <col className="w-[100px] 2xl:w-[104px]" />
+      {visaoAmpla && <col className="w-[128px] 2xl:w-[170px]" />}
       {/* 208: pendente com calendário = 5 botões + separador + setinha. */}
       <col className="w-[208px]" />
     </colgroup>

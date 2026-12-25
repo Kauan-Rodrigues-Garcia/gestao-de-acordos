@@ -102,6 +102,9 @@ export async function enviarParaLixeira(params: EnviarParaLixeiraParams): Promis
  *
  * Aceita tanto a assinatura nova `(empresaId, { operadorId?, limit? })` quanto a
  * antiga `(empresaId, limit?)` para retrocompatibilidade.
+ *
+ * Falha LANÇA (25/12/2026): devolver `[]` fazia a tela dizer «a lixeira está
+ * vazia» para quem procurava um acordo que estava lá.
  */
 export async function fetchLixeira(
   empresaId: string,
@@ -130,23 +133,38 @@ export async function fetchLixeira(
 
   if (error) {
     console.warn('[lixeira.service] fetchLixeira error:', error.message);
-    return [];
+    throw new Error(error.message);
   }
   return (data as LixeiraAcordo[]) || [];
 }
 
-/** Esvazia toda a lixeira de uma empresa (exclusão permanente) */
-export async function esvaziarLixeira(empresaId: string): Promise<{ ok: boolean; error?: string }> {
-  const { error } = await supabase
-    .from('lixeira_acordos')
-    .delete()
-    .eq('empresa_id', empresaId);
+/** Quantos itens vão em cada pedido de esvaziar (os ids viajam na URL). */
+const LOTE_ESVAZIAR = 100;
 
-  if (error) {
-    console.warn('[lixeira.service] esvaziarLixeira error:', error.message);
-    return { ok: false, error: error.message };
+/**
+ * Apaga de vez os itens informados: os que a pessoa está VENDO.
+ *
+ * Até 25/12/2026 apagava por empresa. A tela mostra os 200 mais recentes, e
+ * para o operador só os próprios: confirmar «Os 3 acordos serão excluídos»
+ * levava embora a lixeira da empresa inteira.
+ */
+export async function esvaziarLixeira(
+  ids: readonly string[],
+): Promise<{ apagados: string[]; error?: string }> {
+  const apagados: string[] = [];
+  for (let i = 0; i < ids.length; i += LOTE_ESVAZIAR) {
+    const { data, error } = await supabase
+      .from('lixeira_acordos')
+      .delete()
+      .in('id', ids.slice(i, i + LOTE_ESVAZIAR))
+      .select('id');
+    if (error) {
+      console.warn('[lixeira.service] esvaziarLixeira error:', error.message);
+      return { apagados, error: error.message };
+    }
+    apagados.push(...(data ?? []).map(l => l.id));
   }
-  return { ok: true };
+  return { apagados };
 }
 
 // ── Quem restaura o quê (28/09/2026) ────────────────────────────────────────
@@ -196,7 +214,23 @@ export function mensagemRestaurarLixeira(bruta: string): string {
     const para = /transferido para (.+?)\. /.exec(bruta)?.[1];
     return `Este acordo foi transferido${para ? ` para ${para}` : ''} — transferência não se desfaz pela lixeira.`;
   }
+  if (/LIXEIRA_REFEITO/.test(bruta)) {
+    const m = /o (.+?) foi lancado de novo em (\d\d\/\d\d \d\d:\d\d)/.exec(bruta);
+    return m
+      ? `O ${m[1].replace('Codigo', 'Código')} foi lançado de novo em ${m[2]} pelo próprio operador. Restaurar duplicaria o acordo.`
+      : 'Este acordo já foi lançado de novo pelo próprio operador. Restaurar duplicaria o acordo.';
+  }
+  if (/LIXEIRA_PARCELA_OCUPADA/.test(bruta)) {
+    const m = /a parcela (\d+) do (.+?) ja foi/.exec(bruta);
+    return m
+      ? `A parcela ${m[1]} do ${m[2].replace('Codigo', 'Código')} já foi lançada de novo. Restaurar duplicaria a parcela.`
+      : 'Esta parcela já foi lançada de novo. Restaurar duplicaria a parcela.';
+  }
   if (/LIXEIRA_NR_OCUPADO/.test(bruta)) {
+    const hoje = /o (.+?) esta com (.+?) hoje\./.exec(bruta);
+    if (hoje) {
+      return `O ${hoje[1].replace('Codigo', 'Código')} está com ${hoje[2]} hoje. Restaurar deixaria duas pessoas com o mesmo acordo.`;
+    }
     const m = /o (.+?) foi registrado (.+?) em (\d\d\/\d\d \d\d:\d\d)/.exec(bruta);
     if (m) {
       const quem = m[2].replace('proprio', 'próprio');

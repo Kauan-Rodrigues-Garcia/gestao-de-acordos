@@ -302,7 +302,26 @@ function cabecalhosParaDentro(req: IncomingMessage, alvo: URL, host: string | un
   return saida;
 }
 
-function repassarHttp(req: IncomingMessage, res: ServerResponse, sb: OpcoesSupabase): void {
+/** Arquivo que o navegador abre como PÁGINA, e por isso pode rodar script. */
+const TIPO_QUE_VIRA_PAGINA = /^\s*(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml)\b/i;
+
+/**
+ * Arquivo enviado por usuário sai pelo MESMO endereço do site (25/12/2026).
+ *
+ * Um SVG ou HTML no lugar da foto, aberto pelo link, rodaria script com a
+ * sessão de quem clicou. O `sandbox` tira o script e a origem; como imagem
+ * dentro da tela (`<img>`) nada muda. O `nosniff` impede o navegador de
+ * adivinhar que um arquivo de texto é página.
+ */
+function protegerArquivoEnviado(caminho: string, cab: Record<string, string | string[]>): void {
+  if (!caminho.startsWith('/storage/v1/')) return;
+  cab['x-content-type-options'] = 'nosniff';
+  if (TIPO_QUE_VIRA_PAGINA.test(String(cab['content-type'] ?? ''))) {
+    cab['content-security-policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+  }
+}
+
+function repassarHttp(req: IncomingMessage, res: ServerResponse, sb: OpcoesSupabase, caminho: string): void {
   const alvo = new URL(sb.alvo);
   const pedido = (alvo.protocol === 'https:' ? httpsRequest : httpRequest)({
     protocol: alvo.protocol,
@@ -316,10 +335,18 @@ function repassarHttp(req: IncomingMessage, res: ServerResponse, sb: OpcoesSupab
     for (const [nome, valor] of Object.entries(resposta.headers)) {
       if (valor !== undefined && !SALTO_A_SALTO.has(nome)) cab[nome] = valor;
     }
+    protegerArquivoEnviado(caminho, cab);
     res.writeHead(resposta.statusCode ?? 502, cab);
+    resposta.on('error', () => res.destroy());
     resposta.pipe(res);
   });
+  // Quem pediu foi embora: não segura uma consulta que ninguém vai ler. Só em
+  // leitura: gravação começada vai até o fim, mesmo com a aba fechada.
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    res.on('close', () => { if (!res.writableFinished) pedido.destroy(); });
+  }
   pedido.on('error', e => {
+    if (res.destroyed) return;
     console.error('[servidor] supabase fora do ar:', e.message);
     if (!res.headersSent) responderJson(res, 502, { error: 'Banco indisponível.' });
     else res.destroy();
@@ -327,7 +354,13 @@ function repassarHttp(req: IncomingMessage, res: ServerResponse, sb: OpcoesSupab
   req.pipe(pedido);
 }
 
-/** WebSocket do Realtime: o pedido de upgrade vai para dentro e os dois sockets ficam ligados. */
+/**
+ * WebSocket do Realtime: o pedido de upgrade vai para dentro e os dois sockets ficam ligados.
+ *
+ * O `error` do socket do navegador é ouvido desde o começo: a rede que cai
+ * ANTES de o banco responder emitia `error` sem ouvinte, e isso derruba o
+ * processo do Node inteiro, com todo mundo junto (25/12/2026).
+ */
 function repassarUpgrade(req: IncomingMessage, socket: Duplex, cabeca: Buffer, sb: OpcoesSupabase): void {
   const alvo = new URL(sb.alvo);
   const pedido = (alvo.protocol === 'https:' ? httpsRequest : httpRequest)({
@@ -338,7 +371,14 @@ function repassarUpgrade(req: IncomingMessage, socket: Duplex, cabeca: Buffer, s
     path: req.url,
     headers: cabecalhosParaDentro(req, alvo, sb.host, true),
   });
+  socket.on('error', () => socket.destroy());
+  socket.on('close', () => pedido.destroy());
   pedido.on('upgrade', (resposta, dentro, cabecaDentro) => {
+    const fechar = () => { dentro.destroy(); socket.destroy(); };
+    dentro.on('error', fechar);
+    dentro.on('close', fechar);
+    socket.on('close', fechar);
+    if (socket.destroyed) return fechar();
     const linhas = [`HTTP/1.1 ${resposta.statusCode ?? 101} ${resposta.statusMessage ?? 'Switching Protocols'}`];
     for (let i = 0; i < resposta.rawHeaders.length; i += 2) linhas.push(`${resposta.rawHeaders[i]}: ${resposta.rawHeaders[i + 1]}`);
     socket.write(linhas.join('\r\n') + '\r\n\r\n');
@@ -346,11 +386,6 @@ function repassarUpgrade(req: IncomingMessage, socket: Duplex, cabeca: Buffer, s
     if (cabeca.length) dentro.write(cabeca);
     dentro.pipe(socket);
     socket.pipe(dentro);
-    const fechar = () => { dentro.destroy(); socket.destroy(); };
-    dentro.on('error', fechar);
-    socket.on('error', fechar);
-    dentro.on('close', fechar);
-    socket.on('close', fechar);
   });
   pedido.on('response', resposta => {
     // O alvo recusou o upgrade: devolve a resposta como veio e fecha.
@@ -381,7 +416,7 @@ export function criarServidor(opcoes: {
   const servidor = createServer({ maxHeaderSize: TAMANHO_MAXIMO_CABECALHOS }, (req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://localhost');
-      if (sb && ehRotaSupabase(url.pathname)) return repassarHttp(req, res, sb);
+      if (sb && ehRotaSupabase(url.pathname)) return repassarHttp(req, res, sb, url.pathname);
       aplicarSeguranca(res);
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
         const nome = url.pathname.slice('/api/'.length).replace(/\/+$/, '');
@@ -396,8 +431,14 @@ export function criarServidor(opcoes: {
     });
   });
   servidor.on('upgrade', (req: IncomingMessage, socket: Duplex, cabeca: Buffer) => {
-    const caminho = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (sb && ehRotaSupabase(caminho)) return repassarUpgrade(req, socket, cabeca, sb);
+    // Fora de qualquer try do Node: um endereço torto aqui também derrubaria o processo.
+    try {
+      const caminho = new URL(req.url ?? '/', 'http://localhost').pathname;
+      if (sb && ehRotaSupabase(caminho)) return repassarUpgrade(req, socket, cabeca, sb);
+    } catch (e) {
+      console.error('[servidor] upgrade recusado:', e instanceof Error ? e.message : e);
+    }
+    socket.on('error', () => socket.destroy());
     socket.destroy();
   });
   return servidor;

@@ -109,9 +109,11 @@ export async function getMetasConfig(
   /** Os dias úteis próprios de quem tem (migration 20261109170000). */
   porPessoa: DiasUteisPorPessoa;
   porPessoaAtiva: boolean;
+  /** A leitura da configuração geral falhou: `data` nulo não quer dizer «sem configuração». */
+  erro?: string;
 }> {
   const [geral, setores, pessoas] = await Promise.all([
-    (async () => {
+    (async (): Promise<{ data: MetasConfigMes | null; dbAtiva: boolean; erro?: string }> => {
       try {
         const { data, error } = await supabase
           .from('metas_config_mes')
@@ -123,7 +125,7 @@ export async function getMetasConfig(
         if (error) {
           const faltando = /relation|does not exist|schema cache/i.test(error.message);
           if (!faltando) console.warn('[metasConfig] erro:', error.message);
-          return { data: null, dbAtiva: !faltando };
+          return { data: null, dbAtiva: !faltando, ...(faltando ? {} : { erro: error.message }) };
         }
         return { data: data ? normalizar(data as unknown as MetasConfigMes) : null, dbAtiva: true };
       } catch {
